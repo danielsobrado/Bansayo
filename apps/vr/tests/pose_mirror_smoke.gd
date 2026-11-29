@@ -1,5 +1,6 @@
 extends SceneTree
 
+const EngineClient := preload("res://scripts/engine_client.gd")
 const Anatomy := preload("res://scripts/pose_anatomy_2d.gd")
 
 func _initialize() -> void:
@@ -14,6 +15,10 @@ func _check(condition: bool, message: String) -> bool:
 func _run() -> void:
 	var room: Node3D = load("res://training_room.tscn").instantiate()
 	root.add_child(room)
+	# The injected observations below must not race a network retry callback.
+	for child in room.get_children():
+		if child is EngineClient:
+			child.set_process(false)
 	if not _check(room.has_method("_open_mirror"), "The training room needs a camera pose mirror."):
 		return
 	room._open_mirror()
@@ -32,6 +37,7 @@ func _run() -> void:
 	if not _check(panel.press_at(panel.intersect_ray(origin, aim)) and not mirror.view.guide_pose.is_empty(), "Flexibility should be selectable in the coaching navigation."):
 		return
 	mirror._set_mode("session")
+	mirror.connection(true)
 	var names := ["nose", "left_shoulder", "right_shoulder", "left_hip", "right_hip", "left_knee"]
 	mirror.engine_state({"devices": [{"descriptor": {"id": "camera", "camera": {
 		"landmark_schema": {"id": "test.body", "names": names}}}}]})

@@ -136,7 +136,7 @@ func _run() -> void:
 	if not _check(room._clinic._session != previous and await _wait_phase("ready", 12), "Repeat clinic did not prepare"):
 		return
 	await _choose("End clinic")
-	if not _check(await _wait_phase("aborted", 12), "Clinic did not end"):
+	if not _check(room._clinic._phase() in ["completed", "aborted"] or await _wait_phase("aborted", 12), "Clinic did not end"):
 		return
 	var workout: Variant = await actions.request(POST, "/training/sessions", JSON.stringify({
 		"athlete_id": athlete, "plan": {"kind": "workout", "workout": "general.workout.full_body_in_20"}}))

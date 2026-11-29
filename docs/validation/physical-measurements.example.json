@@ -1,0 +1,33 @@
+{
+  "format": "bansayo-physical-measurements-v1",
+  "origin": "live",
+  "commit": "",
+  "hardware": "",
+  "reference_method": "",
+  "groups": {
+    "position_mm": {
+      "reference_id": "",
+      "reference_uncertainty": null,
+      "min_samples": 20,
+      "max_p95": null,
+      "max_error": null,
+      "samples": []
+    },
+    "angle_deg": {
+      "reference_id": "",
+      "reference_uncertainty": null,
+      "min_samples": 20,
+      "max_p95": null,
+      "max_error": null,
+      "samples": []
+    },
+    "motion_to_photon_ms": {
+      "reference_id": "",
+      "reference_uncertainty": null,
+      "min_samples": 20,
+      "max_p95": null,
+      "max_error": null,
+      "samples": []
+    }
+  }
+}
