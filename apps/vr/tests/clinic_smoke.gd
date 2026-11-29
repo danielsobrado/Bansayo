@@ -18,6 +18,7 @@ func _wait_phase(phase: String, seconds: int) -> bool:
 		if room._clinic._phase() == phase:
 			return true
 		await create_timer(0.1).timeout
+	printerr("Timed out waiting for ", phase, "; clinic state: ", JSON.stringify(room._clinic._state))
 	return false
 
 func _choose(label: String) -> void:
@@ -111,7 +112,8 @@ func _run() -> void:
 	await _choose("Confirm clear area & resume")
 	if not _check(await _wait_phase("active", 12), "Clinic did not resume"):
 		return
-	await actions.request(PUT, "/simulation", JSON.stringify({"motion": "roundhouse_kick", "speed": 1}))
+	if not _check(await actions.request(PUT, "/simulation", JSON.stringify({"motion": "roundhouse_kick", "speed": 1})) is Dictionary, "Could not start scripted kick motion"):
+		return
 	if not _check(await _wait_phase("resting", 95), "First set did not finish"):
 		return
 	await actions.request(PUT, "/simulation", JSON.stringify({"motion": "standing", "speed": 1}))
@@ -133,7 +135,11 @@ func _run() -> void:
 	await _choose("Resume replay")
 	var previous: String = room._clinic._session
 	await _choose("Practise again")
-	if not _check(room._clinic._session != previous and await _wait_phase("ready", 12), "Repeat clinic did not prepare"):
+	if not _check(room._clinic._session != previous, "Repeat clinic did not create a new session"):
+		return
+	if room._clinic._phase() == "preparing" and room._clinic._menu().has("Acknowledge safety notes"):
+		await _choose("Acknowledge safety notes")
+	if not _check(await _wait_phase("ready", 12), "Repeat clinic did not prepare"):
 		return
 	await _choose("End clinic")
 	if not _check(room._clinic._phase() in ["completed", "aborted"] or await _wait_phase("aborted", 12), "Clinic did not end"):

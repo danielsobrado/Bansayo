@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.camera2.interop.Camera2CameraControl
@@ -187,7 +188,7 @@ class CameraActivity : ComponentActivity() {
                 Log.e("BansayoCamera", "Could not bind camera", error)
                 notice.show("Camera configuration failed: ${error.message}")
             }
-        }, mainExecutor)
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun send(image: ImageProxy) {

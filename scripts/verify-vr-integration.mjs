@@ -28,7 +28,7 @@ async function godot(test, url, timeoutMs) {
 try {
   await command(['build','-p','bansayo-engine']);
   await godot('pose_mirror_smoke.gd','http://127.0.0.1:1',30000);
-  const rig = await start('sim-full-body','vr-clinic');
+  const rig = await start('sim-training','vr-clinic');
   await godot('clinic_smoke.gd',rig.base.replace(/\/api\/v1$/,''),360000);
   await stop(rig.child);
 } finally { await cleanup(); }

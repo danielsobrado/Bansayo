@@ -291,7 +291,10 @@ fn one_camera_or_one_view_gives_no_point_and_the_feature_says_why() {
     assert_eq!(f.state, FeatureState::Degraded);
     assert_eq!(f.reasons[0].code, "landmarks_partially_reconstructed");
     pair.observe(Motion::Standing, 0.5, 2, NOW + 1);
-    assert_eq!(feature(&pair).state, FeatureState::Available);
+    assert_eq!(
+        pair.feature(NOW + 1, FeatureId::Landmarks3dTriangulated).state,
+        FeatureState::Available
+    );
 }
 
 #[test]

@@ -21,10 +21,22 @@ jobs:
       - run: cargo test --workspace
       - run: node scripts/verify-gate1.mjs
       - run: node scripts/verify-gate2.mjs
+
+  simulator-acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: node --test scripts/consolidate-diagnostics.test.mjs scripts/physical-measurements.test.mjs
       - run: node scripts/engine-soak.mjs --seconds 30 --warmup 8 --max-growth-mib 128 --out tmp/engine-soak/mixed.json
-      - run: node scripts/engine-soak.mjs --rig sim-six-trackers --seconds 30 --warmup 8 --max-growth-mib 128 --out tmp/engine-soak/imu.json
-      - run: node scripts/verify-mixed-faults.mjs
+      - if: always() && !cancelled()
+        run: node scripts/engine-soak.mjs --rig sim-six-trackers --seconds 30 --warmup 8 --max-growth-mib 128 --out tmp/engine-soak/imu.json
+      - if: always() && !cancelled()
+        run: node scripts/verify-mixed-faults.mjs
       - if: always()
         run: |
           mkdir -p tmp/engine-soak
@@ -141,6 +153,11 @@ jobs:
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
       - run: bash ./gradlew --no-daemon assembleDebug lintDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-lint
+          path: apps/android/app/build/reports/lint-results-debug.*
       - uses: actions/upload-artifact@v4
         with:
           name: android-debug
