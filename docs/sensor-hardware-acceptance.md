@@ -45,3 +45,7 @@ Use the actual recording file printed in the benchmark report. For 100 Hz change
 ## 5. Evidence and disposition
 
 Store raw evidence and a summary in a dated local folder; do not commit credentials, medical/body footage or large raw recordings to the public repository. Automated PASS applies only to the explicit engineering thresholds. A physical pass requires reviewed angle/distance, clock, interruption, thermal and VR evidence. If the recording is terminated by cap or reset, repeat the planned uninterrupted run. TODO: execute on physical rig and establish validated accuracy and latency requirements.
+
+## 6. Whole-system stability and device acceptance
+
+See [whole-system acceptance](validation/whole-system-acceptance.md). The simulator soak and Android build are automated; the physical SlimeVR, OpenXR, Android, camera accuracy and GPU checks require the real rig.

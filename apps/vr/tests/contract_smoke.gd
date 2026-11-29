@@ -19,6 +19,12 @@ func _initialize() -> void:
 	var buffer := PoseBuffer.new()
 	buffer.push({"t_us": 0, "pose": null}, 100000)
 	assert(buffer.sample(100000).is_empty())
+	buffer.push({"t_us": 1000, "pose": {"skeleton_rev": 1, "segments": []}}, 101000)
+	buffer.push({"t_us": 1000, "pose": {"skeleton_rev": 1, "segments": []}}, 102000)
+	assert(buffer._frames.size() == 1)
+	buffer.push({"t_us": 2000, "pose": null}, 103000)
+	assert(buffer._offsets.is_empty())
+	assert(buffer.sample(103000).is_empty())
 	var counter := MovementCounter.new()
 	for knee in [5.0, 40.0, 90.0, 60.0, 30.0, 10.0, 80.0, 20.0]: # two squats; 30 is not yet up
 		counter.update({"left_knee_flexion": knee, "right_knee_flexion": knee}, {"pelvis": 1.0 - knee / 200.0})
@@ -67,6 +73,9 @@ func _check_avatar() -> bool:
 	avatar.set_mannequin(true)
 	avatar.build({"rev": 1, "segments": [{"id": "left_foot", "tail_m": [0, -0.07, 0.19]}]})
 	var foot := {"position_m": [0, 0, 0], "rotation": [0, 0, 0, 1], "provenance": "inferred"}
+	var original_segment: Node3D = avatar._segments[0]
+	avatar.build({"rev": 1, "segments": [{"id": "left_foot", "tail_m": [0, -0.07, 0.19]}]})
+	assert(avatar._segments[0] == original_segment)
 	avatar.apply_pose({"skeleton_rev": 1, "segments": [foot]})
 	assert(avatar._segments[0].visible and avatar._meshes[0].scale.is_equal_approx(Vector3.ONE * 0.06))
 	foot["provenance"] = "derived"

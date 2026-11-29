@@ -253,7 +253,10 @@ impl SlimevrSource {
     ) {
         let key = id.clone();
         // Orientation and diagnostics are separate streams with their own sequence numbers.
-        let seq_key = (key.clone(), matches!(data, ObservationData::Diagnostics { .. }));
+        let seq_key = (
+            key.clone(),
+            matches!(data, ObservationData::Diagnostics { .. }),
+        );
         let seq = state.seq.entry(seq_key).or_insert(0);
         *seq += 1;
         let observation = SensorObservation {

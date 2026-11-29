@@ -1,0 +1,46 @@
+# Whole-system acceptance — Bansayo
+
+Status: **NOT RUN on physical hardware**. This protocol extends the sensor hardware acceptance checklist, not replaces it. Never mark a row passed without its actual evidence. The targets below are proposed operational gates; measure a baseline before tightening them.
+
+## 1. Prerequisites
+
+- Record the exact main commit, build type, OS, CPU/GPU/driver, headset/runtime, phone model/Android version, SlimeVR server and tracker firmware, camera IDs/resolution/rates, and calibration profile hashes.
+- Use a clean data directory and copy local configuration. Keep credentials, video and athlete data out of the repository. Back up the training database and calibration profiles.
+- Run the existing workspace, desktop, Godot and Android build gates. Review all logs, including errors emitted by Godot that do not set the process exit code.
+
+## 2. Simulator soak
+
+From the root, with Rust and Node 22+ installed:
+
+```sh
+node scripts/engine-soak.mjs --seconds 30 --warmup 8 --out tmp/soak-smoke.json
+node scripts/engine-soak.mjs --seconds 3600 --warmup 60 --out tmp/soak-1h.json
+node scripts/engine-soak.mjs --seconds 28800 --warmup 60 --out tmp/soak-8h.json
+node scripts/engine-soak.mjs --rig sim-six-trackers --seconds 3600 --out tmp/soak-imu.json
+```
+
+The default rig uses 12 simulated trackers and four simulated cameras. The harness creates isolated storage, enables resource/timing/reliability diagnostics, opens a persistent frame stream, alternates state-only and frame subscriptions, collects process RSS, CPU usage, device counters and API/frame rates, then requires clean shutdown. Each report is created exclusively, so use a new output file. A smoke run does not establish leak-free operation. Compare RSS after warm-up, peak and end, stage p95/p99, client sequence gaps, API latency and received FPS. Once the baseline is established, pass an explicit `--max-growth-mib N` to enforce an end-to-start RSS threshold. Do not infer GPU memory or motion-to-photon latency from the engine's RSS.
+
+## 3. Physical matrix
+
+| ID | Procedure | Provisional acceptance / evidence |
+| --- | --- | --- |
+| SL-01 | Connect configured SlimeVR trackers, then start diagnostics and move each separately. | Correct ID/segment, distinct orientation/diagnostic counters, no artificial gaps; record raw feed status and engine evidence. |
+| SL-02 | Stop server, leave socket silent using a controlled proxy, reconnect; repeat 10 times. | No stale live pose after timeout; bounded reconnect; first orientation after reconnect accepted; log each outage/recovery duration. |
+| SL-03 | Disconnect one tracker while others move; restore it and recalibrate if its reference changes. | Other trackers remain usable; no interpolated sample across link transition; verify mounting and heading validity. |
+| XR-01 | Enable `config/xr-local.example.yaml`, launch Godot on PCVR; move HMD, left grip and right grip independently. | Correct role and handedness; compare to runtime-native tracked positions, record engine rate, dropped counts and coordinate evidence. |
+| XR-02 | Occlude controller, remove headset/focus, reconnect client and restart engine; repeat 10 times. | Explicit unavailable state, no stale current grip, clean reconnect, first sequence accepted; report p95 recovery and errors. |
+| XR-03 | Recenter, align room again, repeat fixed surveyed targets, record and replay. | Raw stage poses not claimed as world measurements; measure actual alignment error and uncertainty; compare recorded/replayed device evidence. |
+| AND-01 | Build APK, install on physical phone, pair via QR, choose two slots with different resolution/rate. | Only exact slot dimensions transmitted; correct slot rates, valid preview and camera identity. |
+| AND-02 | Deny/grant permission, background/foreground, rotate or change activity, switch Wi-Fi off/on and stop/start; 10 cycles. | No crash or stale callback; background closes stream, explicit restart restores it; retain logcat and engine state. |
+| AND-03 | Stream for 60 min on intended Wi-Fi with fast movement at 1/250 and 1/500 exposure if supported. | Record resolution, received FPS, drops, exposure support, battery and thermal throttling. Compare to negotiated rate rather than assuming a particular FPS. |
+| VR-01 | Run desktop mode and PCVR with mannequin, mirror, clinic, menu, 100 repeated open/close and skeleton rebuild cycles. | Node/resource counts plateau; hidden panels stop rendering; no duplicate avatar nodes, visual regressions, or resource errors. |
+| VR-02 | Run PCVR 60 min, alternating 2–4 cameras and IMUs. | Record runtime frame time, dropped/reprojected frames, CPU, GPU utilization/VRAM and memory every 5 s; meet chosen headset refresh budget in the measured scenario. |
+| DB-01 | Save repeated sessions, duplicate event deliveries, interrupt/restart, delete a best session with a prior result. | Check SQLite integrity_check and foreign_key_check, event/repetition consistency, correct rebuilt personal record; no active session falsely finalized. |
+| MIX-01 | Repeat the sensor-hardware acceptance matrix while Android and VR are active; capture synchronized reference events. | Independent ground truth and motion-to-photon measurements; record separate timing, geometry and tracking error. |
+
+## 4. Evidence
+
+Create a local, dated folder containing `manifest.json`, sanitized configs, logs, resource CSV/JSON, screenshots, test result table and raw captures (private). Each result includes case ID, repetitions, expected/actual behavior, measured metrics with units, pass/fail/blocked, commit and hardware details. For GPU acceptance use Godot's profiler and runtime/GPU tools available on the host; no GPU metrics are fabricated by the simulator script.
+
+Run physical tests with a cleared exercise space and an observer where needed. A successful software build, synthetic replay or simulator soak cannot establish the safety or accuracy of physical martial-arts tracking.

@@ -173,7 +173,11 @@ fn run(mut conn: Connection, rx: Receiver<Write>) {
                 let _ = reply.send(r);
             }
             Write::Delete(id, reply) => {
-                let _ = reply.send(delete(&mut conn, &id).map_err(|e| e.to_string()));
+                let result = delete(&mut conn, &id).map_err(|e| e.to_string());
+                if matches!(result, Ok(true)) {
+                    sets.remove(id.as_str());
+                }
+                let _ = reply.send(result);
             }
             Write::Artefacts(id, inputs, motion) => {
                 if let Err(err) = conn.execute(
@@ -201,14 +205,38 @@ fn run(mut conn: Connection, rx: Receiver<Write>) {
 /// Removes a session, its re-analyses and the records that point at them.
 fn delete(conn: &mut Connection, id: &SessionId) -> rusqlite::Result<bool> {
     let tx = conn.transaction()?;
-    tx.execute(
-        "DELETE FROM personal_records WHERE session_id = ?1 OR session_id IN (SELECT id FROM training_sessions WHERE reanalysis_of = ?1)",
-        params![id.as_str()],
-    )?;
+    let athletes: Vec<String> = {
+        let mut q = tx.prepare(
+            "WITH RECURSIVE descendants(id) AS (
+                SELECT id FROM training_sessions WHERE id = ?1
+                UNION SELECT s.id FROM training_sessions s JOIN descendants d ON s.reanalysis_of = d.id
+            )
+            SELECT DISTINCT p.athlete_id FROM personal_records p JOIN descendants d ON p.session_id = d.id",
+        )?;
+        q.query_map(params![id.as_str()], |r| r.get(0))?
+            .collect::<Result<_, _>>()?
+    };
     let n = tx.execute(
-        "DELETE FROM training_sessions WHERE id = ?1 OR reanalysis_of = ?1",
+        "DELETE FROM training_sessions WHERE id = ?1",
         params![id.as_str()],
     )?;
+    for athlete in athletes {
+        tx.execute(
+            "DELETE FROM personal_records WHERE athlete_id = ?1",
+            params![athlete],
+        )?;
+        let sessions: Vec<String> = {
+            let mut q = tx.prepare(
+                "SELECT id FROM training_sessions WHERE athlete_id = ?1 AND origin = 'live'
+                 AND status IN ('completed', 'aborted') ORDER BY ended_utc, id",
+            )?;
+            q.query_map(params![athlete], |r| r.get(0))?
+                .collect::<Result<_, _>>()?
+        };
+        for session in sessions {
+            records(&tx, &session)?;
+        }
+    }
     tx.commit()?;
     Ok(n > 0)
 }
@@ -330,15 +358,27 @@ fn event(
 ) -> rusqlite::Result<()> {
     let sid = id.as_str();
     let tx = conn.transaction()?;
-    tx.execute(
-        "INSERT OR IGNORE INTO events (session_id, event_seq, t_us, type, body_json) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![sid, e.event_seq as i64, e.t_us as i64, e.event_type, json(e)],
+    let body = json(e);
+    let inserted = tx.execute(
+        "INSERT INTO events (session_id, event_seq, t_us, type, body_json) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(session_id, event_seq) DO NOTHING",
+        params![sid, e.event_seq as i64, e.t_us as i64, e.event_type, body],
     )?;
+    if inserted == 0 {
+        let existing: String = tx.query_row(
+            "SELECT body_json FROM events WHERE session_id = ?1 AND event_seq = ?2",
+            params![sid, e.event_seq as i64],
+            |r| r.get(0),
+        )?;
+        if existing != body {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        return tx.commit();
+    }
     let d = &e.data;
     match e.event_type.as_str() {
         "set_started" => {
             let set = d["set_index"].as_u64().unwrap_or(0) as u32;
-            sets.insert(sid.to_owned(), set);
             tx.execute(
                 "INSERT OR IGNORE INTO sets (session_id, set_index, block_id, item_id, exercise_kind, content_ref, side, target_json, status, started_t_us)
                  VALUES (?1, ?2, 'main', 'main', 'technique', ?3, ?4, ?5, 'abandoned', ?6)",
@@ -375,23 +415,32 @@ fn event(
                 params![sid, status, crate::clock::utc_now_rfc3339(), d["totals"]["active_ms"].as_i64(), summary.to_string()],
             )?;
             records(&tx, sid)?;
+        }
+        _ => {}
+    }
+    tx.commit()?;
+    match e.event_type.as_str() {
+        "set_started" => {
+            sets.insert(sid.to_owned(), d["set_index"].as_u64().unwrap_or(0) as u32);
+        }
+        "session_completed" | "session_aborted" => {
             sets.remove(sid);
         }
         _ => {}
     }
-    tx.commit()
+    Ok(())
 }
 
 /// Personal records from this session's grade-A repetition values (12 §6 "best valid").
 fn records(tx: &rusqlite::Transaction, sid: &str) -> rusqlite::Result<()> {
-    let athlete: Option<String> = tx
+    let athlete: Option<(String, String)> = tx
         .query_row(
-            "SELECT athlete_id FROM training_sessions WHERE id = ?1 AND origin = 'live'",
+            "SELECT athlete_id, ended_utc FROM training_sessions WHERE id = ?1 AND origin = 'live' AND ended_utc IS NOT NULL",
             params![sid],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    let Some(athlete) = athlete else {
+    let Some((athlete, ended_utc)) = athlete else {
         return Ok(());
     };
     let mut q = tx.prepare(
@@ -434,7 +483,7 @@ fn records(tx: &rusqlite::Transaction, sid: &str) -> rusqlite::Result<()> {
         if better {
             tx.execute(
                 "INSERT OR REPLACE INTO personal_records (athlete_id, technique_id, side, metric_id, comparability_class, session_id, rep_index, value, set_utc) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![athlete, technique, side, metric, class, sid, rep, value, crate::clock::utc_now_rfc3339()],
+                params![athlete, technique, side, metric, class, sid, rep, value, ended_utc],
             )?;
         }
     }

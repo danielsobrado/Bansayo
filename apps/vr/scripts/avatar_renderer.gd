@@ -40,6 +40,7 @@ var _tails: Array[Vector3] = []
 var _types: Array[String] = []
 var _sphere := SphereMesh.new()
 var _definition: Dictionary = {}
+var _built_mannequin := false
 var _mannequin := false
 var revision := -1
 
@@ -69,7 +70,11 @@ func set_mannequin(enabled: bool) -> void:
 		build(_definition)
 
 func build(definition: Dictionary) -> void:
-	_definition = definition
+	if definition == _definition and _built_mannequin == _mannequin and not _segments.is_empty():
+		return
+	_definition = definition.duplicate(true)
+	_built_mannequin = _mannequin
+	var capsules := {}
 	for segment in _segments:
 		remove_child(segment)
 		segment.queue_free()
@@ -92,10 +97,15 @@ func build(definition: Dictionary) -> void:
 		if _mannequin:
 			bone.mesh = _anatomical_mesh(kind)
 		else:
-			var capsule := CapsuleMesh.new()
-			capsule.radius = RADIUS_M
-			capsule.height = maxf(length + 2 * RADIUS_M, 2 * RADIUS_M)
-			bone.mesh = capsule
+			var height := maxf(length + 2 * RADIUS_M, 2 * RADIUS_M)
+			if not capsules.has(height):
+				var capsule := CapsuleMesh.new()
+				capsule.radius = RADIUS_M
+				capsule.height = height
+				capsule.radial_segments = 16
+				capsule.rings = 8
+				capsules[height] = capsule
+			bone.mesh = capsules[height]
 		bone.position = tail * 0.5
 		if length > 0.0001:
 			bone.quaternion = Quaternion(Vector3.UP, tail.normalized())
@@ -105,6 +115,8 @@ func build(definition: Dictionary) -> void:
 	visible = false
 
 func _anatomical_mesh(kind: String) -> Mesh:
+	if not PROFILES.has(kind):
+		kind = "forearm"
 	if _anatomy.has(kind):
 		return _anatomy[kind]
 	var profile: Array = PROFILES.get(kind, PROFILES["forearm"]).duplicate()
@@ -156,14 +168,18 @@ func apply_pose(pose: Dictionary) -> void:
 		bone.position = PoseBuffer.vector(item["position_m"])
 		bone.quaternion = PoseBuffer.quaternion(item["rotation"])
 		var mesh := _meshes[i]
-		mesh.material_override = _materials.get(provenance, _materials["inferred"])
+		var material: Material = _materials.get(provenance, _materials["inferred"])
+		if mesh.material_override != material:
+			mesh.material_override = material
 		if _mannequin:
 			var tail := _tails[i]
 			var kind := _types[i]
 			# An inferred extremity can indicate its origin without implying an observed orientation.
 			var unoriented := provenance not in ["measured", "derived"] and kind in ["foot", "hand"]
 			var dimensions: Vector3 = VOLUMES.get(kind, Vector3(0.35, 0.35, 1.2))
-			mesh.mesh = _sphere if unoriented else _anatomical_mesh(kind)
+			var geometry: Mesh = _sphere if unoriented else _anatomical_mesh(kind)
+			if mesh.mesh != geometry:
+				mesh.mesh = geometry
 			mesh.position = Vector3.ZERO if unoriented else tail * 0.5
 			mesh.scale = Vector3.ONE * 0.06 if unoriented else Vector3(dimensions.x, dimensions.z, dimensions.y) * maxf(0.02, tail.length())
 		bone.show()

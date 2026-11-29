@@ -62,7 +62,9 @@ class CameraActivity : ComponentActivity() {
     @Volatile private var frameSize = ""
     @Volatile private var periodNs = 1_000_000_000L / 30
     /** The slot's declared `resolution_px`: the engine accepts frames of exactly this size. */
-    private var wanted = Size(1280, 720)
+    @Volatile private var wanted = Size(1280, 720)
+    private var slotsById = emptyMap<String, JSONObject>()
+    private var cameraGeneration = 0
 
     private val permission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -108,16 +110,10 @@ class CameraActivity : ComponentActivity() {
     private fun loadSlots() {
         Engine.call(this, conn, "GET", "state") { data, error ->
             val slots = Engine.networkCameras(data as? JSONObject)
-            slot.setItems(slots.map { Engine.id(it) })
-            slots.firstOrNull()?.let { d ->
-                val descriptor = d.getJSONObject("descriptor")
-                descriptor.optDouble("nominal_rate_hz", 30.0).takeIf { it > 0 }?.let {
-                    periodNs = (1e9 / it).toLong()
-                }
-                descriptor.optJSONObject("camera")?.optJSONArray("resolution_px")?.let {
-                    wanted = Size(it.getInt(0), it.getInt(1))
-                }
-            }
+            if (isFinishing || isDestroyed) return@call
+            slotsById = slots.associateBy { Engine.id(it) }
+            slot.setItems(slotsById.keys.toList())
+            slotsById.values.firstOrNull()?.let { configureSlot(it) }
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 startCamera()
             } else {
@@ -133,10 +129,24 @@ class CameraActivity : ComponentActivity() {
         }
     }
 
+    private fun configureSlot(device: JSONObject): Boolean {
+        val descriptor = device.getJSONObject("descriptor")
+        val rate = descriptor.optDouble("nominal_rate_hz", 30.0)
+        val validRate = rate.takeIf { it.isFinite() && it > 0.0 } ?: 30.0
+        periodNs = (1e9 / validRate.coerceIn(1.0, 240.0)).toLong()
+        val resolution = descriptor.optJSONObject("camera")?.optJSONArray("resolution_px")
+        val size = if (resolution != null && resolution.length() == 2) Size(resolution.getInt(0), resolution.getInt(1)) else Size(1280, 720)
+        val changed = wanted != size
+        wanted = size
+        return changed
+    }
+
     private fun startCamera() {
+        val generation = ++cameraGeneration
+        val resolution = wanted
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
-            if (isDestroyed || isFinishing) return@addListener
+            if (isDestroyed || isFinishing || generation != cameraGeneration) return@addListener
             val provider = try {
                 future.get()
             } catch (error: Exception) {
@@ -144,11 +154,11 @@ class CameraActivity : ComponentActivity() {
                 notice.show("Camera unavailable: ${error.message}")
                 return@addListener
             }
-            val ratio = if (wanted.width * 3 == wanted.height * 4) AspectRatio.RATIO_4_3 else AspectRatio.RATIO_16_9
+            val ratio = if (resolution.width * 3 == resolution.height * 4) AspectRatio.RATIO_4_3 else AspectRatio.RATIO_16_9
             val selector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy(ratio, AspectRatioStrategy.FALLBACK_RULE_AUTO))
                 .setResolutionStrategy(
-                    ResolutionStrategy(wanted, ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                    ResolutionStrategy(resolution, ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
                 )
                 .build()
             val shown = Preview.Builder().setResolutionSelector(selector).build()
@@ -168,14 +178,26 @@ class CameraActivity : ComponentActivity() {
                     }
                 }
             }
-            provider.unbindAll()
-            camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, shown, analysis)
+            try {
+                provider.unbindAll()
+                camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, shown, analysis)
+            } catch (error: Exception) {
+                camera = null
+                disconnect()
+                Log.e("BansayoCamera", "Could not bind camera", error)
+                notice.show("Camera configuration failed: ${error.message}")
+            }
         }, mainExecutor)
     }
 
     private fun send(image: ImageProxy) {
         frameSize = "${image.width}x${image.height}"
         val ws = socket.get() ?: return
+        val resolution = wanted
+        if (image.width != resolution.width || image.height != resolution.height) {
+            skipped++
+            return
+        }
         val now = System.nanoTime()
         if (now - lastSentNs < periodNs * 9 / 10) return
         // A frame that would wait behind others is stale by the time it arrives: skip it (08 §3).
@@ -184,7 +206,8 @@ class CameraActivity : ComponentActivity() {
             return
         }
         lastSentNs = now
-        if (ws.send(jpeg(image).toByteString())) sent++ else skipped++
+        val payload = jpeg(image).toByteString()
+        if (socket.get() === ws && ws.send(payload)) sent++ else skipped++
     }
 
     private fun connect() {
@@ -192,7 +215,18 @@ class CameraActivity : ComponentActivity() {
             notice.show("No phone camera slot on the engine.", settings = true, tone = Palette.GOLD)
             return
         }
+        val device = slotsById[id] ?: return
         disconnect()
+        val changed = configureSlot(device)
+        lastSentNs = 0L
+        if (changed || camera == null) {
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                permission.launch(Manifest.permission.CAMERA)
+                notice.show("Grant camera permission, then start sending again.")
+                return
+            }
+            startCamera()
+        }
         notice.show(null)
         socket.set(
             Engine.socket(conn, "ingest/camera/$id", object : WebSocketListener() {

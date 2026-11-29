@@ -16,6 +16,7 @@ func clear() -> void:
 	_offsets.clear()
 	_latest_has_pose = false
 	_last_session_us = -1
+	_last_arrival_us = 0
 
 func push(frame: Dictionary, arrival_us: int = -1) -> void:
 	if arrival_us < 0:
@@ -28,6 +29,10 @@ func push(frame: Dictionary, arrival_us: int = -1) -> void:
 	_latest_has_pose = frame.get("pose") is Dictionary
 	if not _latest_has_pose:
 		_frames.clear()
+		_offsets.clear()
+		return
+	if not _frames.is_empty() and int(_frames.back()["t_us"]) == session_us:
+		_frames[_frames.size() - 1] = frame
 		return
 	_offsets.append(arrival_us - session_us)
 	if _offsets.size() > OFFSET_WINDOW:
@@ -41,7 +46,7 @@ func sample(now_us: int = -1) -> Dictionary:
 		now_us = Time.get_ticks_usec()
 	if not _latest_has_pose or _frames.is_empty() or now_us - _last_arrival_us > STALE_AFTER_US:
 		return {}
-	var offset: int = _offsets.min()
+	var offset: int = _offsets.min() if not _offsets.is_empty() else _last_arrival_us - _last_session_us
 	var render_us := now_us - offset - BUFFER_DELAY_US
 	if render_us < int(_frames.front()["t_us"]):
 		return _frames.front()["pose"]
@@ -62,14 +67,17 @@ static func quaternion(value: Array) -> Quaternion:
 static func interpolate(a: Dictionary, b: Dictionary, fraction: float) -> Dictionary:
 	if a.get("skeleton_rev") != b.get("skeleton_rev"):
 		return b
-	var result: Dictionary = b.duplicate(true)
+	var result: Dictionary = b.duplicate(false)
 	var segments_a: Array = a.get("segments", [])
-	var segments_b: Array = result.get("segments", [])
+	var segments_b: Array = b.get("segments", []).duplicate(false)
+	result["segments"] = segments_b
 	for i in range(mini(segments_a.size(), segments_b.size())):
 		var previous: Dictionary = segments_a[i]
 		var current: Dictionary = segments_b[i]
 		if previous.get("provenance") != current.get("provenance"):
 			continue
+		current = current.duplicate(false)
+		segments_b[i] = current
 		var position := vector(previous["position_m"]).lerp(vector(current["position_m"]), fraction)
 		var rotation := quaternion(previous["rotation"]).slerp(quaternion(current["rotation"]), fraction)
 		current["position_m"] = [position.x, position.y, position.z]

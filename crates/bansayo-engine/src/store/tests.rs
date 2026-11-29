@@ -331,3 +331,58 @@ fn invariants_and_deletion() {
     assert!(session(&c, &sid(1)).unwrap().is_none());
     assert_eq!(sessions(&c, &SessionFilter::default()).unwrap().len(), 2);
 }
+
+#[test]
+fn duplicate_events_are_idempotent_and_conflicting_duplicates_fail() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = open(&dir.path().join("duplicate.sqlite")).unwrap();
+    let session = begin(1, Origin::Live, "cal", "detector");
+    super::begin(&mut c, &session).unwrap();
+    let mut sets = Default::default();
+    let start = ev(
+        1,
+        "set_started",
+        json!({"set_index": 1, "technique": "taekwondo.dollyeo_chagi@1", "side": "right"}),
+    );
+    let attempt = ev(2, "rep_completed", rep(1, 900., "A", "c1"));
+    for e in [&start, &attempt, &attempt] {
+        event(&mut c, &session.session_id, e, "test", &mut sets).unwrap();
+    }
+    assert_eq!(count(&c, "events"), 2);
+    assert_eq!(count(&c, "reps"), 1);
+    assert_eq!(count(&c, "measurements"), 1);
+    let conflicting = ev(2, "rep_completed", rep(1, 100., "A", "c1"));
+    assert!(event(&mut c, &session.session_id, &conflicting, "test", &mut sets).is_err());
+    assert_eq!(count(&c, "events"), 2);
+}
+
+#[test]
+fn deleting_best_session_restores_previous_personal_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Writer::spawn(dir.path().join("records.sqlite")).unwrap();
+    for (id, value) in [(1, 100.), (2, 200.)] {
+        store_session(
+            &w,
+            begin(id, Origin::Live, "cal", "detector"),
+            [value; 3],
+            "A",
+            "class",
+        );
+    }
+    let mut c = w.read().unwrap();
+    assert!(delete(&mut c, &sid(2)).unwrap());
+    let restored: (String, f64) = c
+        .query_row("SELECT session_id, value FROM personal_records", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(restored, (sid(1).to_string(), 100.));
+}
+
+#[test]
+fn refuses_database_from_a_newer_engine() {
+    let mut c = Connection::open_in_memory().unwrap();
+    c.pragma_update(None, "user_version", MIGRATIONS.len() + 1)
+        .unwrap();
+    assert!(matches!(migrate(&mut c), Err(StoreError::Other(_))));
+}

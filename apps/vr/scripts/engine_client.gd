@@ -13,6 +13,7 @@ const PROTOCOL_VERSION := 1
 const INITIAL_BACKOFF_US := 500000
 const MAX_BACKOFF_US := 8000000
 const MAX_PACKETS_PER_PROCESS := 64
+const HELLO_TIMEOUT_US := 10000000
 var engine_url: String
 var _socket := WebSocketPeer.new()
 var _greeted := false
@@ -21,6 +22,7 @@ var _waiting := false
 var _attempt := 0
 var _retry_at_us := 0
 var _last_seq := -1
+var _hello_deadline_us := 0
 
 func _ready() -> void:
 	engine_url = OS.get_environment("BANSAYO_ENGINE_URL")
@@ -31,6 +33,7 @@ func _ready() -> void:
 func _connect() -> void:
 	_waiting = false
 	_greeted = false
+	_hello_deadline_us = Time.get_ticks_usec() + HELLO_TIMEOUT_US
 	_socket = WebSocketPeer.new()
 	_socket.inbound_buffer_size = 1048576
 	_socket.max_queued_packets = MAX_PACKETS_PER_PROCESS
@@ -48,6 +51,10 @@ func _process(_delta: float) -> void:
 			_connect()
 		return
 	_socket.poll()
+	if not _greeted and Time.get_ticks_usec() >= _hello_deadline_us:
+		_socket.close()
+		_disconnected("Engine handshake timed out")
+		return
 	var state := _socket.get_ready_state()
 	if state == WebSocketPeer.STATE_OPEN:
 		var processed := 0
@@ -65,6 +72,8 @@ func _process(_delta: float) -> void:
 func _handle_message(message: Dictionary) -> void:
 	var kind := str(message.get("type", ""))
 	if kind == "hello":
+		if _greeted:
+			return
 		var version := int(message.get("protocol_version", -1))
 		if version != PROTOCOL_VERSION:
 			_incompatible = true
