@@ -25,14 +25,13 @@ try {
     for (let cycle=0;cycle<3;cycle++) {
       ok(await engine.api('/simulation/devices/'+id+'/fault','POST',{action:'disconnect'}));
       const disconnected = await waitState(engine,s=>device(s,id)?.state==='disconnected');
+      const received = device(disconnected,id).stream.received;
       const before = device(disconnected,peer).stream.received;
-      // Allow in-flight packets to drain before taking the disconnected baseline.
-      await delay(150);
-      const drained = await waitState(engine,s=>device(s,id)?.state==='disconnected');
-      const received = device(drained,id).stream.received;
       const seq = live.messages.filter(m=>m.type==='frame').at(-1)?.seq ?? -1;
-      await delay(300);
-      await waitState(engine,s=>device(s,id)?.state==='disconnected'&&device(s,id).stream.received===received&&device(s,peer)?.stream.received>before);
+      // The state endpoint publishes counter-only changes at one-second cadence.
+      const next = await waitState(engine,s=>s.rev>disconnected.rev&&device(s,peer)?.stream.received>before);
+      assert.equal(device(next,id).state,'disconnected',id+' unexpectedly reconnected');
+      assert.equal(device(next,id).stream.received,received,id+' accepted observations after disconnect');
       await live.until(list=>list.find(m=>m.type==='frame'&&m.seq>seq&&m.pose));
       live.assertOpen();
       ok(await engine.api('/simulation/devices/'+id+'/fault','POST',{action:'reconnect'}));

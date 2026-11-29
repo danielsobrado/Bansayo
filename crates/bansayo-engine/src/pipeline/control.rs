@@ -146,12 +146,14 @@ impl Runtime {
                     request.action,
                     FaultAction::Disconnect | FaultAction::Reconnect
                 ) {
+                    let t_us = engine.clock.now_us();
+                    self.simulated_link_cutoffs.insert(id.clone(), t_us);
                     self.accept(
                         engine,
                         SourceEvent::DeviceLink {
                             device_id: id.clone(),
                             connected: setting.connected,
-                            t_us: engine.clock.now_us(),
+                            t_us,
                         },
                     );
                 }

@@ -29,6 +29,7 @@ pub(super) struct Runtime {
     pub landmarks: broadcast::Sender<Arc<Encoded>>,
     pub capture: Option<Capture>,
     pub busy: bool,
+    pub(super) simulated_link_cutoffs: std::collections::BTreeMap<DeviceId, u64>,
     pub(super) mounting_changed_while_saving: std::collections::BTreeSet<DeviceId>,
     pub(super) inspection_permit: Arc<tokio::sync::Semaphore>,
     pub recorder: Option<Recorder>,
@@ -68,6 +69,7 @@ impl Runtime {
             landmarks,
             capture: None,
             busy: false,
+            simulated_link_cutoffs: Default::default(),
             mounting_changed_while_saving: Default::default(),
             inspection_permit: Arc::new(tokio::sync::Semaphore::new(1)),
             recorder: None,
@@ -319,6 +321,9 @@ impl Runtime {
                         && !matches!(&event, SourceEvent::DeviceLink { device_id, .. }
                             if super::native_reference::is_native(&engine, device_id))
                     {
+                        continue;
+                    }
+                    if !self.accept_simulated_link_event(&engine, &event) {
                         continue;
                     }
                     self.accept(&mut engine, event);
@@ -634,6 +639,43 @@ impl Runtime {
             }
         }
     }
+    /// Manual simulator link changes take effect at the command boundary, not when
+    /// observations already queued by the source happen to arrive.
+    fn accept_simulated_link_event(&self, engine: &Runner, event: &SourceEvent) -> bool {
+        let (id, time) = match event {
+            SourceEvent::Observation { observation } if observation.origin == Origin::Simulated => (
+                &observation.device_id,
+                observation.device_time_us.unwrap_or(observation.t_us),
+            ),
+            SourceEvent::DeviceLink {
+                device_id, t_us, ..
+            } => (device_id, *t_us),
+            _ => return true,
+        };
+        let Some(cutoff) = self.simulated_link_cutoffs.get(id) else {
+            return true;
+        };
+        if time < *cutoff {
+            return false;
+        }
+        let faults = engine.faults.borrow();
+        let Some(setting) = faults.get(id) else {
+            return true;
+        };
+        match event {
+            SourceEvent::Observation { .. } => setting.connected,
+            SourceEvent::DeviceLink { connected, .. } => {
+                *connected == setting.connected
+                    && engine
+                        .registry
+                        .entries
+                        .get(id)
+                        .is_some_and(|entry| entry.connected != *connected)
+            }
+            _ => true,
+        }
+    }
+
     pub(super) fn accept(&mut self, engine: &mut Runner, event: SourceEvent) {
         let accepted_us = engine.clock.now_us();
         if let SourceEvent::Observation { observation } = &event {

@@ -60,3 +60,5 @@ The VR clinic runner uses `config/sim-training.yaml` (three 60 Hz cameras and lo
 ### Soak review gates
 
 Simulator soak reports now require the expected rig device count, at least 45 engine frames/s and 20 frames/s from each expected camera in each complete five-second sampling interval. The provisional 128 MiB ceiling applies to peak sampled RSS growth, not just the final sample. These are configurable engineering smoke-test defaults, not hardware performance targets. Consolidation revalidates the raw windows rather than trusting a supplied pass flag. Optical timing rejects missing camera sequence numbers instead of differentiating over dropped frames.
+
+Manual simulated disconnects now reject queued pre-transition observations and contradictory source link events at the engine command boundary. The mixed recovery gate compares distinct state revisions, since counter-only state updates are published at one-second cadence.
