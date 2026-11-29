@@ -22,11 +22,17 @@ func _wait_phase(phase: String, seconds: int) -> bool:
 
 func _choose(label: String) -> void:
 	var clinic = room._clinic
-	var index: int = clinic.panel._labels.find(label)
+	var index: int = -1
+	for i in range(120):
+		index = clinic.panel._labels.find(label)
+		if index >= 0 and not clinic._pending:
+			break
+		await create_timer(0.1).timeout
 	if not _check(index >= 0, "Missing clinic action " + label):
 		return
 	var panel = clinic.panel
 	panel.show_choice(index)
+	await process_frame
 	await process_frame
 	var point: Vector3 = panel.button_world_point(index)
 	var origin: Vector3 = clinic.camera.global_position
@@ -65,6 +71,7 @@ func _run() -> void:
 	await actions.request(PUT, "/simulation", JSON.stringify({"motion": "standing", "speed": 1}))
 	await process_frame
 	var setup = room._panel.panel
+	await process_frame
 	var from: Vector3 = room._dev.camera.global_position
 	var point: Vector3 = setup.button_world_point(0)
 	if not _check(setup.press_at(setup.intersect_ray(from, from.direction_to(point))), "Ray could not open clinic"):
@@ -73,10 +80,14 @@ func _run() -> void:
 		if not room._clinic._pending:
 			break
 		await create_timer(0.1).timeout
+	var found_athlete := false
 	for i in range(room._clinic._athletes.size()):
 		if room._clinic._athletes[i].get("id") == athlete:
 			room._clinic._athlete = i
+			found_athlete = true
 			break
+	if not _check(found_athlete, "New athlete was not loaded"):
+		return
 	room._clinic._kick = 1
 	await _choose("Prepare clinic")
 	if not _check(not room._clinic._session.is_empty(), "Clinic did not prepare"):
@@ -125,6 +136,8 @@ func _run() -> void:
 	if not _check(room._clinic._session != previous and await _wait_phase("ready", 12), "Repeat clinic did not prepare"):
 		return
 	await _choose("End clinic")
+	if not _check(await _wait_phase("aborted", 12), "Clinic did not end"):
+		return
 	var workout: Variant = await actions.request(POST, "/training/sessions", JSON.stringify({
 		"athlete_id": athlete, "plan": {"kind": "workout", "workout": "general.workout.full_body_in_20"}}))
 	if not _check(workout is Dictionary, "Timed workout did not prepare"):

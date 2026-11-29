@@ -28,7 +28,8 @@ const report = {
   format: 'bansayo-engine-soak-v1',
   origin: 'simulated',
   started_utc: new Date().toISOString(),
-  rig: rigName, seconds, warmup,
+  rig: rigName, seconds, warmup, limits: { max_growth_mib: maxGrowthMiB },
+  revision: process.env.GITHUB_SHA ?? null,
   host: { platform: os.platform(), cpu: os.cpus()[0]?.model, cores: os.cpus().length, memory_bytes: os.totalmem() },
   samples: [], failures: [],
 };
@@ -54,6 +55,8 @@ async function closeStream(connection) {
   await Promise.race([done, delay(2000)]);
 }
 let totalFrames = 0;
+let cameraFrames = 0;
+const seenCameras = new Set();
 let gaps = 0;
 let lastSeq = null;
 let connectionClosed = false;
@@ -62,10 +65,15 @@ try {
   rig = await start(rigName, 'engine-soak', yaml =>
     yaml.replace('schema_version: 1', 'schema_version: 2') +
     '\ndiagnostics:\n  timing: true\n  resources: true\n  reliability: true\n');
-  const persistent = await openStream('topics=frame,state,diagnostics');
+  const persistent = await openStream('topics=frame,state,diagnostics,landmarks_2d,training');
   persistent.ws.addEventListener('close', () => { connectionClosed = true; });
   persistent.ws.addEventListener('message', event => {
     const m = JSON.parse(event.data);
+    if (m.type === 'landmarks_2d') {
+      cameraFrames++;
+      const id = m.landmarks?.frame_meta?.device_id;
+      if (typeof id === 'string') seenCameras.add(id);
+    }
     if (m.type !== 'frame') return;
     if (lastSeq !== null) gaps += Math.max(0, m.seq - lastSeq - 1);
     lastSeq = m.seq;
@@ -73,6 +81,8 @@ try {
   });
   await delay(warmup * 1000);
   gaps = 0;
+  cameraFrames = 0;
+  seenCameras.clear();
   let priorFrames = totalFrames;
   let priorAt = performance.now();
   const startAt = priorAt;
@@ -111,13 +121,15 @@ try {
   const rss = samples.map(s => s.resident_bytes);
   const growth = rss.at(-1) - rss[0];
   report.summary = {
-    samples: samples.length, churn_connections: churn,
+    samples: samples.length, churn_connections: churn, camera_frames: cameraFrames,
+    camera_ids: [...seenCameras].sort(),
     rss_start_bytes: rss[0], rss_end_bytes: rss.at(-1), rss_peak_bytes: Math.max(...rss),
     rss_growth_bytes: growth, frame_sequence_gaps: gaps,
     min_sample_fps: Math.min(...samples.map(s => s.frame_fps)),
     max_api_cycle_ms: Math.max(...samples.map(s => s.api_cycle_ms)),
   };
   assert.ok(samples.every(s => s.frame_fps > 0), 'Frame stream stalled during a sampling window');
+  if (rigName === 'sim-multi-camera') assert.equal(seenCameras.size, 4, 'Missing camera stream evidence');
   if (maxGrowthMiB > 0) assert.ok(growth <= maxGrowthMiB * 1024 ** 2, 'RSS growth exceeds configured gate');
   await closeStream(persistent);
   await stop(rig.child);

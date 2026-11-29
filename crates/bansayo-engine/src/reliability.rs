@@ -75,6 +75,14 @@ pub fn read(path: &Path, before: Option<u64>) -> Result<Vec<Entry>, crate::app::
     }
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     db.busy_timeout(Duration::from_secs(2))?;
+    let initialized: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'reliability')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !initialized {
+        return Ok(vec![]);
+    }
     let mut stmt = db.prepare(
         "SELECT id,epoch,at_ms,t_us,devices FROM reliability
         WHERE at_ms >= ?1 AND id < ?2 ORDER BY id DESC LIMIT ?3",
@@ -167,6 +175,14 @@ pub fn spawn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_before_schema_initialization_is_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("initializing.sqlite");
+        let _writer = Connection::open(&path).unwrap();
+        assert!(read(&path, None).unwrap().is_empty());
+    }
 
     #[test]
     fn pagination_preserves_same_timestamp_rows() {

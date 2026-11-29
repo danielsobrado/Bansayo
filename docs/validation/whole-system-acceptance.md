@@ -44,3 +44,7 @@ The default rig uses 12 simulated trackers and four simulated cameras. The harne
 Create a local, dated folder containing `manifest.json`, sanitized configs, logs, resource CSV/JSON, screenshots, test result table and raw captures (private). Each result includes case ID, repetitions, expected/actual behavior, measured metrics with units, pass/fail/blocked, commit and hardware details. For GPU acceptance use Godot's profiler and runtime/GPU tools available on the host; no GPU metrics are fabricated by the simulator script.
 
 Run physical tests with a cleared exercise space and an observer where needed. A successful software build, synthetic replay or simulator soak cannot establish the safety or accuracy of physical martial-arts tracking.
+
+## 5. Automated regression gates
+
+CI runs both 30-second soak rigs with a provisional 128 MiB end-to-start RSS growth ceiling, checks mixed camera delivery and exercises repeated simulated disconnect/reconnect while unaffected inputs continue. This generous guard catches major regressions; it is not a measured production baseline. The headless Godot integration runner launches an isolated simulator for the clinic test, plus an isolated offline pose-mirror test. Neither test uses OpenXR or real sensors. Consolidated soak results retain their simulator origin and report missing/failed evidence; they cannot mark physical cases passed. Run the physical matrix above on the target PC, phone and headset before declaring acceptance.

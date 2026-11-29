@@ -21,12 +21,16 @@ jobs:
       - run: cargo test --workspace
       - run: node scripts/verify-gate1.mjs
       - run: node scripts/verify-gate2.mjs
-      - run: node scripts/engine-soak.mjs --seconds 30 --warmup 8 --out tmp/engine-soak/report.json
+      - run: node --test scripts/consolidate-diagnostics.test.mjs
+      - run: node scripts/engine-soak.mjs --seconds 30 --warmup 8 --max-growth-mib 128 --out tmp/engine-soak/mixed.json
+      - run: node scripts/engine-soak.mjs --rig sim-six-trackers --seconds 30 --warmup 8 --max-growth-mib 128 --out tmp/engine-soak/imu.json
+      - run: node scripts/verify-mixed-faults.mjs
+      - run: node scripts/consolidate-diagnostics.mjs tmp/engine-soak/summary.json tmp/engine-soak/mixed.json tmp/engine-soak/imu.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: engine-soak
-          path: tmp/engine-soak/report.json
+          path: tmp/engine-soak/
 
   desktop:
     runs-on: ubuntu-latest
@@ -46,8 +50,7 @@ jobs:
       - run: npm run build
 
   # VR client headless smokes. No OpenXR runtime or headset: geometry, wire shape and the desktop
-  # fallback only. clinic_smoke and pose_mirror_smoke are not run: they already fail on main
-  # (92f159e) and are tracked separately.
+  # fallback only; the clinic also exercises an isolated simulator engine.
   vr:
     runs-on: ubuntu-latest
     env:
@@ -64,6 +67,13 @@ jobs:
       - run: godot --headless --path apps/vr --xr-mode off --script tests/contract_smoke.gd
       - run: godot --headless --path apps/vr --xr-mode off --script tests/spatial_ui_smoke.gd
       - run: godot --headless --path apps/vr --xr-mode off --script tests/xr_observation_smoke.gd
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install
+      - run: node scripts/verify-vr-integration.mjs
+        timeout-minutes: 12
 
   firmware-host:
     runs-on: ubuntu-latest
@@ -125,7 +135,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-      - run: sdkmanager "platforms;android-36"
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
       - run: bash ./gradlew --no-daemon assembleDebug lintDebug
       - uses: actions/upload-artifact@v4
         with:
