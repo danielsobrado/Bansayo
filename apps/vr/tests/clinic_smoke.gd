@@ -29,7 +29,7 @@ func _choose(label: String) -> void:
 		if index >= 0 and not clinic._pending:
 			break
 		await create_timer(0.1).timeout
-	if not _check(index >= 0, "Missing clinic action " + label):
+	if not _check(index >= 0 and not clinic._pending, "Missing or busy clinic action " + label):
 		return
 	var panel = clinic.panel
 	panel.show_choice(index)
@@ -118,7 +118,10 @@ func _run() -> void:
 		return
 	await actions.request(PUT, "/simulation", JSON.stringify({"motion": "standing", "speed": 1}))
 	await _choose("Skip rest")
-	await actions.request(PUT, "/simulation", JSON.stringify({"motion": "roundhouse_kick", "speed": 1}))
+	if not _check(await _wait_phase("active", 12), "Second set did not become active"):
+		return
+	if not _check(await actions.request(PUT, "/simulation", JSON.stringify({"motion": "roundhouse_kick", "speed": 1})) is Dictionary, "Could not start second set motion"):
+		return
 	if not _check(await _wait_phase("completed", 95), "Second set did not finish"):
 		return
 	await actions.request(PUT, "/simulation", JSON.stringify({"motion": "standing", "speed": 1}))
