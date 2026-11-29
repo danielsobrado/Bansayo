@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,16 +21,22 @@ import java.util.concurrent.TimeUnit
 
 /** Where the engine is and the pairing token (ADR-042). Kept in the app's private preferences. */
 data class Connection(val host: String, val port: Int, val token: String) {
-    val base get() = "http://$host:$port/api/v1/"
-    val wsBase get() = "ws://$host:$port/api/v1/"
+    val base get() = HttpUrl.Builder().scheme("http").host(host).port(port).addPathSegments("api/v1/").build().toString()
+    val wsBase get() = base.replaceFirst("http://", "ws://")
 
     companion object {
         private const val PREFS = "engine"
 
+        fun validated(host: String, port: Int, token: String): Connection? {
+            if (host.isBlank() || port !in 1..65535 || token.any { it.code !in 32..126 }) return null
+            val url = runCatching { HttpUrl.Builder().scheme("http").host(host.trim()).port(port).build() }.getOrNull() ?: return null
+            return Connection(url.host, url.port, token)
+        }
+
         fun load(ctx: Context): Connection? {
             val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val host = p.getString("host", null) ?: return null
-            return Connection(host, p.getInt("port", 7700), p.getString("token", "") ?: "")
+            return validated(host, p.getInt("port", 7700), p.getString("token", "") ?: "")
         }
 
         fun save(ctx: Context, c: Connection) {
@@ -41,9 +48,10 @@ data class Connection(val host: String, val port: Int, val token: String) {
         fun fromPairingUri(uri: Uri): Connection? {
             if (uri.scheme != "bansayo" || uri.host != "pair") return null
             val host = uri.getQueryParameter("host") ?: return null
-            val port = uri.getQueryParameter("port")?.toIntOrNull() ?: 7700
+            val portText = uri.getQueryParameter("port")
+            val port = if (portText == null) 7700 else portText.toIntOrNull() ?: return null
             val token = uri.getQueryParameter("token") ?: return null
-            return Connection(host, port, token)
+            return validated(host, port, token)
         }
     }
 }
@@ -83,23 +91,35 @@ object Engine {
         body: JSONObject? = null,
         done: (data: Any?, error: String?) -> Unit,
     ) {
-        client.newCall(request(c, method, path, body)).enqueue(object : Callback {
+        fun deliver(data: Any?, error: String?) {
+            a.runOnUiThread {
+                if (!a.isDestroyed && !a.isFinishing) done(if (data == JSONObject.NULL) null else data, error)
+            }
+        }
+        val request = runCatching { request(c, method, path, body) }.getOrElse {
+            deliver(null, "Invalid engine address or request")
+            return
+        }
+        client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                a.runOnUiThread { done(null, "$UNREACHABLE at ${c.host}:${c.port}: ${e.message}") }
+                deliver(null, "$UNREACHABLE at ${c.host}:${c.port}: ${e.message}")
             }
 
             override fun onResponse(call: Call, response: Response) {
-                val text = response.body?.string().orEmpty()
-                val parsed = runCatching { JSONTokener(text).nextValue() }.getOrNull()
-                val (data, error) = when {
-                    response.code == 401 -> null to REFUSED
-                    parsed is JSONObject && parsed.has("error") && !parsed.isNull("error") ->
-                        null to (parsed.getJSONObject("error").optString("message", "Error ${response.code}"))
-                    parsed is JSONObject -> parsed.opt("data") to null
-                    response.isSuccessful -> text to null
-                    else -> null to "HTTP ${response.code}"
+                try {
+                    response.use {
+                        val parsed = runCatching { JSONTokener(it.body?.string().orEmpty()).nextValue() }.getOrNull() as? JSONObject
+                        when {
+                            it.code == 401 -> deliver(null, REFUSED)
+                            !it.isSuccessful || parsed?.optBoolean("ok") != true ->
+                                deliver(null, parsed?.optJSONObject("error")?.optString("message")?.takeIf { message -> message.isNotBlank() }
+                                    ?: if (!it.isSuccessful) "HTTP ${it.code}" else "Invalid engine response")
+                            else -> deliver(parsed.opt("data"), null)
+                        }
+                    }
+                } catch (error: IOException) {
+                    deliver(null, "$UNREACHABLE: ${error.message}")
                 }
-                a.runOnUiThread { done(if (data == JSONObject.NULL) null else data, error) }
             }
         })
     }
@@ -113,7 +133,7 @@ object Engine {
     /** Device statuses from `/state`. */
     fun devices(state: JSONObject?): List<JSONObject> {
         val arr = state?.optJSONArray("devices") ?: return emptyList()
-        return (0 until arr.length()).map { arr.getJSONObject(it) }
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { !it.optJSONObject("descriptor")?.optString("id").isNullOrBlank() }
     }
 
     fun cameras(state: JSONObject?) = devices(state).filter {
@@ -128,5 +148,5 @@ object Engine {
     fun id(device: JSONObject): String = device.getJSONObject("descriptor").getString("id")
 
     fun list(a: Any?): List<JSONObject> =
-        (a as? JSONArray)?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } } ?: emptyList()
+        (a as? JSONArray)?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } } ?: emptyList()
 }

@@ -24,6 +24,7 @@ class SettingsActivity : ComponentActivity() {
     private val exposure by lazy { field("e.g. 0.004", number = true) }
     private val gain by lazy { field("Optional", number = true) }
     private val cameraMessage by lazy { Notice(this) }
+    private var connectionAttempt = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,19 +103,24 @@ class SettingsActivity : ComponentActivity() {
             notice.show("Enter the PC address and port.", settings = false, tone = Palette.GOLD)
             return
         }
-        val c = Connection(h, p, token.text.toString().trim())
-        Connection.save(this, c)
+        val c = Connection.validated(h, p, token.text.toString().trim()) ?: run {
+            notice.show("Invalid PC address, port or token.", settings = false, tone = Palette.GOLD)
+            return
+        }
+        val attempt = ++connectionAttempt
         state.setPill("Connecting", Palette.GOLD)
         notice.show(null)
         status.text = ""
         Engine.call(this, c, "GET", "state") { data, error ->
-            if (error != null) {
+            if (attempt != connectionAttempt) return@call
+            if (error != null || data !is JSONObject) {
                 state.setPill("Offline", Palette.STRIKE)
-                notice.show(error, settings = false, tone = Palette.STRIKE)
+                notice.show(error ?: "Invalid engine state", settings = false, tone = Palette.STRIKE)
                 showDevices(null)
                 return@call
             }
-            val s = data as? JSONObject
+            val s = data
+            Connection.save(this, c)
             state.setPill("Connected", Palette.OK)
             val phones = Engine.networkCameras(s).joinToString { Engine.id(it) }
             status.text = buildString {
