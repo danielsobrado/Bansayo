@@ -643,10 +643,12 @@ impl Runtime {
     /// observations already queued by the source happen to arrive.
     fn accept_simulated_link_event(&self, engine: &Runner, event: &SourceEvent) -> bool {
         let (id, time) = match event {
-            SourceEvent::Observation { observation } if observation.origin == Origin::Simulated => (
-                &observation.device_id,
-                observation.device_time_us.unwrap_or(observation.t_us),
-            ),
+            SourceEvent::Observation { observation } if observation.origin == Origin::Simulated => {
+                (
+                    &observation.device_id,
+                    observation.device_time_us.unwrap_or(observation.t_us),
+                )
+            }
             SourceEvent::DeviceLink {
                 device_id, t_us, ..
             } => (device_id, *t_us),
