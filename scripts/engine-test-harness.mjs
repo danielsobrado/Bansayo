@@ -12,7 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = await mkdtemp(join(tmpdir(), 'bansayo-gate1-'));
 const children = new Set();
-const binary = join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'debug', process.platform === 'win32' ? 'bansayo-engine.exe' : 'bansayo-engine');
+const binary = join(resolve(root, process.env.CARGO_TARGET_DIR ?? 'target'), 'debug', process.platform === 'win32' ? 'bansayo-engine.exe' : 'bansayo-engine');
 
 async function command(args) {
   const child = spawn('cargo', args, { cwd: root, stdio: 'inherit' });
@@ -63,6 +63,9 @@ async function start(name, dataName = name, transform = yaml => yaml) {
   const child = spawn(binary, ['--config', path, '--shutdown-on-stdin-close'], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
   children.add(child);
   let logs = '';
+  let spawnError = null;
+  child.on('error', error => { spawnError = error; children.delete(child); });
+  child.stdin.on('error', error => { logs = (logs + error.message).slice(-8000); });
   child.stdout.on('data', data => { logs = (logs + data).slice(-8000); });
   child.stderr.on('data', data => { logs = (logs + data).slice(-8000); });
   const base = `http://127.0.0.1:${port}/api/v1`;
@@ -74,6 +77,7 @@ async function start(name, dataName = name, transform = yaml => yaml) {
     return { status: response.status, headers: response.headers, body: await response.json() };
   };
   for (let attempt = 0; ; attempt++) {
+    if (spawnError) throw new Error('Engine could not start', { cause: spawnError });
     assert.ok(child.exitCode === null && child.signalCode === null, `engine exited during startup:\n${logs}`);
     try {
       const health = await api('/health');
@@ -90,27 +94,39 @@ async function start(name, dataName = name, transform = yaml => yaml) {
 async function stream(base, query = 'topics=frame,state,landmarks_2d&max_rate_hz=20') {
   const ws = new WebSocket(`${base.replace('http:', 'ws:')}/stream?${query}`);
   const messages = [];
+  let failure = null;
+  ws.addEventListener('error', () => { failure = new Error('WebSocket transport failed'); });
+  ws.addEventListener('close', event => { failure ??= new Error(`WebSocket closed (${event.code})`); });
   ws.addEventListener('message', event => {
-    messages.push(JSON.parse(event.data));
+    try { messages.push(JSON.parse(event.data)); }
+    catch (error) { failure = new Error('Invalid WebSocket message', { cause: error }); return; }
     if (messages.length > 2000) messages.shift();
   });
   const until = async (predicate, timeout = 6000) => {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
+      if (failure) throw failure;
       const value = predicate(messages);
       if (value) return value;
       await delay(20);
     }
     throw new Error(`stream condition timed out; message types: ${messages.map(m => m.type).slice(-20)}`);
   };
-  await until(list => list[0]);
-  assert.equal(messages[0].type, 'hello', 'hello must be first');
-  assert.equal(messages[0].protocol_version, 1);
-  return { ws, messages, until };
+  try {
+    await until(list => list[0]);
+    assert.equal(messages[0].type, 'hello', 'hello must be first');
+    assert.equal(messages[0].protocol_version, 1);
+    return { ws, messages, until, assertOpen: () => { if (failure) throw failure; } };
+  } catch (error) {
+    ws.close();
+    throw error;
+  }
 }
 
 export async function cleanup() {
-  await Promise.allSettled([...children].map(stop));
+  const results = await Promise.allSettled([...children].map(stop));
   await rm(scratch, { recursive: true, force: true });
+  const errors = results.filter(r => r.status === 'rejected').map(r => r.reason);
+  if (errors.length) throw new AggregateError(errors, 'Engine cleanup failed');
 }
 export { root, scratch, binary, children, command, start, stop, stream };

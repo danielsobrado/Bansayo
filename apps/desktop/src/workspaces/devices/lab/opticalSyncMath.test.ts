@@ -15,6 +15,7 @@ describe("camera timing evidence",()=>{
     const v=opticalAngularSpeed([a,b]);expect(v.error).toBeNull();expect(v.points[0]?.t_us).toBe(25000);expect(v.points[0]?.value).toBeCloseTo(2);
     expect(opticalAngularSpeed([a,{...b,quality:"receive_time"}]).error).not.toBeNull();
     expect(opticalAngularSpeed([a,{...b,t_us:300000}]).error).not.toBeNull();
+    expect(opticalAngularSpeed([a,{...b,seq:3}]).error).not.toBeNull();
   });
   it("deduplicates store notifications and rejects a camera reference change",()=>{
     const rec:OpticalRecording={selection,frames:[],identity:null,origin:null,invalidReason:null};

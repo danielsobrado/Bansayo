@@ -56,3 +56,7 @@ Use `node scripts/physical-measurements.mjs INPUT.json OUTPUT.json` to evaluate 
 Example: `docs/validation/physical-measurements.example.json` is deliberately incomplete and must not pass. Replace its values with independently measured evidence, not simulated observations. TODO: collect physical data on the actual PCVR rig and record the target-specific limits before measurement.
 
 The VR clinic runner uses `config/sim-training.yaml` (three 60 Hz cameras and low synthetic pixel noise), the same recognition fixture as the Rust training integration tests. The mixed-input soak remains a separate rig and does not establish recognition accuracy. The simulator-acceptance CI job runs independently of the engine unit suite, preserving diagnostic evidence even when another gate fails.
+
+### Soak review gates
+
+Simulator soak reports now require the expected rig device count, at least 45 engine frames/s and 20 frames/s from each expected camera in each complete five-second sampling interval. The provisional 128 MiB ceiling applies to peak sampled RSS growth, not just the final sample. These are configurable engineering smoke-test defaults, not hardware performance targets. Consolidation revalidates the raw windows rather than trusting a supplied pass flag. Optical timing rejects missing camera sequence numbers instead of differentiating over dropped frames.

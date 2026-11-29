@@ -21,19 +21,21 @@ export function stationaryReport(capture:Capture,device:string,limits:Stationary
     if(capture.window&&(s.point.t_us<capture.window.start_us||s.point.t_us>=capture.window.end_us))continue;
     grouped[s.channel as Channel].push(s.point);epochs.add(s.epoch);
   }
-  const health=channels.map(channel=>({channel,...signalHealth(scalarPoints(grouped[channel],"magnitude"))}));
+  const fullHealth=channels.map(channel=>({channel,...signalHealth(scalarPoints(grouped[channel],"magnitude"))}));
   const start=Math.max(...channels.map(c=>grouped[c][0]?.t_us??Infinity));
   const end=Math.min(...channels.map(c=>grouped[c].at(-1)?.t_us??-Infinity));
   const commonSeconds=Number.isFinite(end-start)?Math.max(0,(end-start)/1e6):0;
   const common=(channel:Channel)=>grouped[channel].filter(p=>p.t_us>=start&&p.t_us<=end);
   const gyro=common("gyro"),accel=common("accel"),orientation=common("orientation");
+  const health=channels.map(channel=>({channel,...signalHealth(scalarPoints(common(channel),"magnitude"))}));
   const finite=channels.every(c=>grouped[c].length>=2&&grouped[c].every(p=>p.values.length===(c==="orientation"?4:3)&&p.values.every(Number.isFinite)&&(c!=="orientation"||Math.hypot(...p.values)>1e-6)));
   const gyroAxes=([0,1,2] as const).map(i=>axisStats(gyro,i)),accelAxes=([0,1,2] as const).map(i=>axisStats(accel,i));
   let gyroPeak=0,gravityError=0,orientationMax=0;
   for(const p of grouped.gyro)gyroPeak=Math.max(gyroPeak,Math.hypot(...p.values));
   for(const p of grouped.accel)gravityError=Math.max(gravityError,Math.abs(Math.hypot(...p.values)-GRAVITY));
   const first=orientation[0]?.values;
-  if(first)for(const p of orientation)orientationMax=Math.max(orientationMax,quaternionAngle(first,p.values)??Infinity);
+  const orientationReference=grouped.orientation[0]?.values;
+  if(orientationReference)for(const p of grouped.orientation)orientationMax=Math.max(orientationMax,quaternionAngle(orientationReference,p.values)??Infinity);
   const finalAngle=first&&orientation.length>1?quaternionAngle(first,orientation.at(-1)!.values):null;
   const gates:Gate[]=[];
   function gate(name:string,value:number|null,limit:number,direction:"min"|"max"){
@@ -52,7 +54,7 @@ export function stationaryReport(capture:Capture,device:string,limits:Stationary
   if(!confirmed)reasons.push("Confirm the tracker was rigidly stationary.");
   if(!validLimits(limits))reasons.push("Invalid acceptance limits.");
   if(!completeCapture(capture)||epochs.size!==1)reasons.push("Incomplete or incompatible capture evidence.");
-  if(!finite||[gyro,accel,orientation].some(p=>p.length<2)||health.some(h=>h.nonIncreasing||h.longIntervals))reasons.push("Missing, invalid or irregular channel samples.");
+  if(!finite||[gyro,accel,orientation].some(p=>p.length<2)||fullHealth.some(h=>h.nonIncreasing||h.longIntervals))reasons.push("Missing, invalid or irregular channel samples.");
   if(commonSeconds<limits.minSeconds)reasons.push("Insufficient common duration.");
   if(gyroPeak>limits.maxGyroPeak||gravityError>limits.maxGravityError)reasons.push("Stationary motion screen failed; noise is not isolated.");
   const status=reasons.length?"inconclusive":gates.every(g=>g.pass)?"pass":"fail";

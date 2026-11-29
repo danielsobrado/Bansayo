@@ -1,14 +1,13 @@
 /** Combine explicitly selected simulator evidence without certifying physical tracking. */
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { evaluateSoak } from './soak-evidence.mjs';
 export function consolidate(entries) {
   const required = ['sim-multi-camera','sim-six-trackers'];
   const rows = entries.map(({file,report})=>({
     file, rig:report?.rig??null, revision:report?.revision??null,
-    passed:report?.format==='bansayo-engine-soak-v1'&&report.origin==='simulated'&&report.passed===true&&
-      Number.isFinite(report.summary?.rss_growth_bytes)&&report.limits?.max_growth_mib>0&&
-      report.summary.rss_growth_bytes<=report.limits.max_growth_mib*1024**2&&report.summary.min_sample_fps>0&&
-      (report.rig!=='sim-multi-camera'||report.summary.camera_ids?.length===4),
+    passed:report?.passed===true&&Array.isArray(report.failures)&&report.failures.length===0&&evaluateSoak(report).length===0,
+    issues:evaluateSoak(report),
     summary:report?.summary??null, failures:report?.failures??[],
   }));
   const revisions = new Set(rows.map(r=>r.revision).filter(Boolean));

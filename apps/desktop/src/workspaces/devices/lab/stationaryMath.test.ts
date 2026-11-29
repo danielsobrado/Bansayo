@@ -25,6 +25,15 @@ describe("stationary acceptance",()=>{
     expect(report.status).toBe("inconclusive");
     expect(report.reasons).toContain("Stationary motion screen failed; noise is not isolated.");
   });
+  it("includes orientation excursions outside the shared channel interval",()=>{
+    const c=capture();
+    c.samples=c.samples.filter(s=>s.channel!=="gyro"||s.point.t_us>=500_000);
+    c.samples.find(s=>s.channel==="orientation"&&s.point.t_us===100_000)!.point.values=[0,0,Math.sin(.1),Math.cos(.1)];
+    const report=stationaryReport(c,"A",STATIONARY_DEFAULTS,true);
+    expect(report.commonSeconds).toBeGreaterThanOrEqual(STATIONARY_DEFAULTS.minSeconds);
+    expect(report.status).toBe("fail");
+    expect(report.orientationMax).toBeGreaterThan(2);
+  });
   it("rejects motion, missing samples and lost data",()=>{
     const c=capture();
     c.samples[0]!.point.values[0]=1;

@@ -18,7 +18,10 @@ function distribution(values){
   if(!values.length)return null;
   const sorted=[...values].sort((a,b)=>a-b);
   const percentile=p=>sorted[Math.ceil(p*sorted.length)-1];
-  return {median:percentile(.5),p95:percentile(.95),max:sorted.at(-1),rmse:Math.sqrt(values.reduce((sum,v)=>sum+v*v,0)/values.length)};
+  const mid=Math.floor(sorted.length/2),max=sorted.at(-1);
+  const median=sorted.length%2?sorted[mid]:sorted[mid-1]+(sorted[mid]-sorted[mid-1])/2;
+  const rmse=max===0?0:max*Math.sqrt(Math.min(1,values.reduce((sum,v)=>sum+(v/max)**2,0)/values.length));
+  return {median,p95:percentile(.95),max,rmse};
 }
 function evaluateGroup(kind,group){
   const problems=[];
@@ -31,10 +34,10 @@ function evaluateGroup(kind,group){
   const ids=new Set(),values=[];
   let invalid=0;
   for(const sample of samples){
-    if(!nonempty(sample?.id)||ids.has(sample.id)){invalid++;continue;}
-    ids.add(sample.id);
+    if(!nonempty(sample?.id)||ids.has(sample.id.trim())){invalid++;continue;}
+    ids.add(sample.id.trim());
     const value=errorFor(kind,sample);
-    if(value===null||!finite(value)||!finite(value*value)){invalid++;continue;}
+    if(value===null||!finite(value)){invalid++;continue;}
     values.push(value);
   }
   if(invalid)problems.push('Missing, duplicate or invalid measurements');

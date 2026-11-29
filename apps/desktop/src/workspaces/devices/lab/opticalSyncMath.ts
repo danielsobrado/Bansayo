@@ -27,7 +27,7 @@ export function opticalAngularSpeed(frames:readonly OpticalObservation[]):{point
     const a=frames[i-1]!,b=frames[i]!,dt=b.t_us-a.t_us;
     if(a.angle===null||b.angle===null||!Number.isFinite(a.angle)||!Number.isFinite(b.angle))return {points:[],error:"Low confidence or missing rigid landmark pair."};
     if(a.quality==="receive_time"||b.quality==="receive_time")return {points:[],error:"Camera uses receive-time timestamps; capture-time comparison unavailable."};
-    if(dt<=0||dt>C.maxFrameGapUs)return {points:[],error:"Camera frame timing gap."};
+    if(b.seq!==a.seq+1||dt<=0||dt>C.maxFrameGapUs)return {points:[],error:"Camera frame timing gap."};
     const delta=Math.atan2(Math.sin(b.angle-a.angle),Math.cos(b.angle-a.angle));
     if(Math.abs(delta)>C.maxAngleStepRad)return {points:[],error:"Rotation between frames too large for an unambiguous projected angle."};
     points.push({t_us:Math.floor((a.t_us+b.t_us)/2),value:Math.abs(delta)*1e6/dt});
