@@ -79,7 +79,7 @@ try {
   let churn = 0;
   do {
     await delay(Math.min(periodMs, Math.max(0, seconds * 1000 - (performance.now() - startAt))));
-    assert.ok(!connectionClosed && rig.child.exitCode === null, 'Persistent connection or engine stopped');
+    assert.ok(!connectionClosed && rig.child.exitCode === null && rig.child.signalCode === null, 'Persistent connection or engine stopped');
     const before = performance.now();
     const health = await api('/health');
     const resources = await api('/inspection/performance');
@@ -104,6 +104,7 @@ try {
     const extra = await openStream(churn++ % 2 === 0 ? 'topics=state' : 'topics=frame,state&max_rate_hz=20');
     if (churn % 2 === 0) await extra.until(messages => messages.find(m => m.type === 'frame'));
     await closeStream(extra);
+    assert.ok(!connectionClosed && rig.child.exitCode === null && rig.child.signalCode === null, 'Persistent connection or engine stopped during subscription churn');
   } while (performance.now() - startAt < seconds * 1000);
   const samples = report.samples;
   assert.ok(samples.length >= 2, "Insufficient resource samples");

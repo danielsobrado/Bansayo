@@ -116,7 +116,7 @@ impl Peak {
 
 /// Vertex of the parabola through three samples (04 §7), clamped to the outer two.
 pub fn vertex(a: (u64, f64), b: (u64, f64), c: (u64, f64)) -> (u64, f64) {
-    if !(a.0 < b.0 && b.0 < c.0) || ![a.1, b.1, c.1].iter().all(|v| v.is_finite()) {
+    if !(a.0 < b.0 && b.0 < c.0 && [a.1, b.1, c.1].iter().all(|v| v.is_finite())) {
         return b;
     }
     // Fit around the middle timestamp to avoid cancellation on long-running sessions.

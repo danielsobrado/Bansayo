@@ -30,8 +30,8 @@ export function stationaryReport(capture:Capture,device:string,limits:Stationary
   const finite=channels.every(c=>grouped[c].length>=2&&grouped[c].every(p=>p.values.length===(c==="orientation"?4:3)&&p.values.every(Number.isFinite)&&(c!=="orientation"||Math.hypot(...p.values)>1e-6)));
   const gyroAxes=([0,1,2] as const).map(i=>axisStats(gyro,i)),accelAxes=([0,1,2] as const).map(i=>axisStats(accel,i));
   let gyroPeak=0,gravityError=0,orientationMax=0;
-  for(const p of gyro)gyroPeak=Math.max(gyroPeak,Math.hypot(...p.values));
-  for(const p of accel)gravityError=Math.max(gravityError,Math.abs(Math.hypot(...p.values)-GRAVITY));
+  for(const p of grouped.gyro)gyroPeak=Math.max(gyroPeak,Math.hypot(...p.values));
+  for(const p of grouped.accel)gravityError=Math.max(gravityError,Math.abs(Math.hypot(...p.values)-GRAVITY));
   const first=orientation[0]?.values;
   if(first)for(const p of orientation)orientationMax=Math.max(orientationMax,quaternionAngle(first,p.values)??Infinity);
   const finalAngle=first&&orientation.length>1?quaternionAngle(first,orientation.at(-1)!.values):null;

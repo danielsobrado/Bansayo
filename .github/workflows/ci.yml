@@ -113,7 +113,7 @@ jobs:
           path: tmp/studio-sim-benchmark
 
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: apps/android
@@ -124,6 +124,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       - run: sdkmanager "platforms;android-36"
       - run: bash ./gradlew --no-daemon assembleDebug lintDebug
       - uses: actions/upload-artifact@v4

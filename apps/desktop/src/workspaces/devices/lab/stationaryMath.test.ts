@@ -16,6 +16,15 @@ describe("stationary acceptance",()=>{
     expect(stationaryReport(c,"A",STATIONARY_DEFAULTS,true).status).toBe("pass");
     expect(stationaryReport(c,"A",{...STATIONARY_DEFAULTS,maxGyroBias:.0001},true).status).toBe("fail");
   });
+  it("rejects motion outside the common channel interval",()=>{
+    const c=capture();
+    c.samples=c.samples.filter(s=>s.channel!=="orientation"||s.point.t_us>=500_000);
+    c.samples[0]!.point.values[0]=1;
+    const report=stationaryReport(c,"A",STATIONARY_DEFAULTS,true);
+    expect(report.commonSeconds).toBeGreaterThanOrEqual(STATIONARY_DEFAULTS.minSeconds);
+    expect(report.status).toBe("inconclusive");
+    expect(report.reasons).toContain("Stationary motion screen failed; noise is not isolated.");
+  });
   it("rejects motion, missing samples and lost data",()=>{
     const c=capture();
     c.samples[0]!.point.values[0]=1;

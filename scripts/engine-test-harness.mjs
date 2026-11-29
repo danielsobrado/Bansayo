@@ -29,7 +29,12 @@ async function freePort() {
 }
 
 async function stop(child) {
-  if (child.exitCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) {
+    children.delete(child);
+    assert.equal(child.exitCode, 0, 'engine exited before shutdown');
+    assert.equal(child.signalCode, null, 'engine terminated by signal');
+    return;
+  }
   const exited = once(child, 'exit');
   // Windows cannot signal a child; closing stdin requests the same graceful shutdown.
   if (process.platform === 'win32') child.stdin.end(); else child.kill('SIGINT');
@@ -69,7 +74,7 @@ async function start(name, dataName = name, transform = yaml => yaml) {
     return { status: response.status, headers: response.headers, body: await response.json() };
   };
   for (let attempt = 0; ; attempt++) {
-    assert.equal(child.exitCode, null, `engine exited during startup:\n${logs}`);
+    assert.ok(child.exitCode === null && child.signalCode === null, `engine exited during startup:\n${logs}`);
     try {
       const health = await api('/health');
       assert.deepEqual(health.body, { ok: true, data: { status: 'ok' } });
