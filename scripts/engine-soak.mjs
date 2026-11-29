@@ -71,7 +71,8 @@ try {
   const persistent = await openStream('topics=frame,state,diagnostics,landmarks_2d,training');
   persistent.ws.addEventListener('close', () => { connectionClosed = true; });
   persistent.ws.addEventListener('message', event => {
-    const m = JSON.parse(event.data);
+    let m;
+    try { m = JSON.parse(event.data); } catch { return; }
     if (m.type === 'landmarks_2d') {
       cameraFrames++;
       const id = m.landmarks?.frame_meta?.device_id;
@@ -123,6 +124,7 @@ try {
     const extra = await openStream(churn++ % 2 === 0 ? 'topics=state' : 'topics=frame,state&max_rate_hz=20');
     if (churn % 2 === 0) await extra.until(messages => messages.find(m => m.type === 'frame'));
     await closeStream(extra);
+    persistent.assertOpen();
     assert.ok(!connectionClosed && rig.child.exitCode === null && rig.child.signalCode === null, 'Persistent connection or engine stopped during subscription churn');
   } while (priorAt - startAt < seconds * 1000);
   const samples = report.samples;

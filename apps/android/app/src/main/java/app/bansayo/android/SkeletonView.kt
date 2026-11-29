@@ -62,7 +62,12 @@ class SkeletonView(context: Context) : View(context) {
         val oy = (height - ih * s) / 2
         image?.let { canvas.drawBitmap(it, null, RectF(ox, oy, ox + iw * s, oy + ih * s), null) }
         fun at(i: Int) = points.getOrNull(i)?.let { floatArrayOf(ox + it[0] * s, oy + it[1] * s) }
-        for (pair in if (schema.startsWith("coco17")) COCO17 else CANONICAL) {
+        val edges = when {
+            schema.startsWith("coco17") -> COCO17
+            schema == "bansayo.body.v1.points" || schema == "bansayo.body.v1.joints" -> CANONICAL
+            else -> emptyList()
+        }
+        for (pair in edges) {
             val p = at(pair.first) ?: continue
             val q = at(pair.second) ?: continue
             val color = if (pair in strikeBones) Palette.STRIKE else Palette.ACCENT

@@ -26,9 +26,11 @@ try {
       ok(await engine.api('/simulation/devices/'+id+'/fault','POST',{action:'disconnect'}));
       const disconnected = await waitState(engine,s=>device(s,id)?.state==='disconnected');
       const before = device(disconnected,peer).stream.received;
-      const received = device(disconnected,id).stream.received;
+      // Allow in-flight packets to drain before taking the disconnected baseline.
+      await delay(150);
+      const drained = await waitState(engine,s=>device(s,id)?.state==='disconnected');
+      const received = device(drained,id).stream.received;
       const seq = live.messages.filter(m=>m.type==='frame').at(-1)?.seq ?? -1;
-      // Allow in-flight packets to drain and require progress while the source remains disconnected.
       await delay(300);
       await waitState(engine,s=>device(s,id)?.state==='disconnected'&&device(s,id).stream.received===received&&device(s,peer)?.stream.received>before);
       await live.until(list=>list.find(m=>m.type==='frame'&&m.seq>seq&&m.pose));

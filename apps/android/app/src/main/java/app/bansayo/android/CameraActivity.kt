@@ -55,6 +55,9 @@ class CameraActivity : ComponentActivity() {
     private val exposure by lazy { spinner(listOf("Automatic", "1/250 s", "1/500 s", "1/1000 s")) }
     private val iso by lazy { field("800", "800", number = true) }
     private val socket = AtomicReference<WebSocket?>(null)
+    private val readySocket = AtomicReference<WebSocket?>(null)
+    private val socketLock = Any()
+    private var activeSlot: String? = null
     private val worker = Executors.newSingleThreadExecutor()
     private var camera: Camera? = null
     @Volatile private var sent = 0L
@@ -65,7 +68,7 @@ class CameraActivity : ComponentActivity() {
     /** The slot's declared `resolution_px`: the engine accepts frames of exactly this size. */
     @Volatile private var wanted = Size(1280, 720)
     private var slotsById = emptyMap<String, JSONObject>()
-    private var cameraGeneration = 0
+    @Volatile private var cameraGeneration = 0
 
     private val permission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -172,7 +175,7 @@ class CameraActivity : ComponentActivity() {
             analysis.setAnalyzer(worker) { image ->
                 image.use {
                     try {
-                        send(it)
+                        if (generation == cameraGeneration) send(it)
                     } catch (error: Exception) {
                         skipped++
                         Log.w("BansayoCamera", "Frame conversion or send failed", error)
@@ -193,7 +196,7 @@ class CameraActivity : ComponentActivity() {
 
     private fun send(image: ImageProxy) {
         frameSize = "${image.width}x${image.height}"
-        val ws = socket.get() ?: return
+        val ws = readySocket.get() ?: return
         val resolution = wanted
         if (image.width != resolution.width || image.height != resolution.height) {
             skipped++
@@ -208,7 +211,7 @@ class CameraActivity : ComponentActivity() {
         }
         lastSentNs = now
         val payload = jpeg(image).toByteString()
-        if (socket.get() === ws && ws.send(payload)) sent++ else skipped++
+        if (readySocket.get() === ws && ws.send(payload)) sent++ else skipped++
     }
 
     private fun connect() {
@@ -229,10 +232,25 @@ class CameraActivity : ComponentActivity() {
             startCamera()
         }
         notice.show(null)
-        socket.set(
-            Engine.socket(conn, "ingest/camera/$id", object : WebSocketListener() {
+        activeSlot = id
+        synchronized(socketLock) {
+            socket.set(Engine.socket(conn, "ingest/camera/$id", object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    synchronized(socketLock) {
+                        if (socket.get() === webSocket) readySocket.set(webSocket)
+                        else webSocket.close(1000, "stopped")
+                    }
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    readySocket.compareAndSet(webSocket, null)
+                    webSocket.close(1000, null)
+                }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (!socket.compareAndSet(webSocket, null)) return
+                    synchronized(socketLock) {
+                        if (!socket.compareAndSet(webSocket, null)) return
+                        readySocket.compareAndSet(webSocket, null)
+                    }
                     runOnUiThread {
                         if (isDestroyed || socket.get() != null) return@runOnUiThread
                         notice.show(if (response?.code == 401) Engine.REFUSED else "${Engine.UNREACHABLE}: connection lost (${t.message ?: response?.code})")
@@ -240,14 +258,22 @@ class CameraActivity : ComponentActivity() {
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    socket.compareAndSet(webSocket, null)
+                    synchronized(socketLock) {
+                        socket.compareAndSet(webSocket, null)
+                        readySocket.compareAndSet(webSocket, null)
+                    }
                 }
-            }),
-        )
+            }))
+        }
     }
 
     private fun disconnect() {
-        socket.getAndSet(null)?.close(1000, "stopped")
+        activeSlot = null
+        val previous = synchronized(socketLock) {
+            readySocket.set(null)
+            socket.getAndSet(null)
+        }
+        previous?.close(1000, "stopped")
     }
 
     /** Short manual exposure through Camera2 (08 §3.2); automatic otherwise. */
@@ -270,8 +296,18 @@ class CameraActivity : ComponentActivity() {
             options.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso.text.toString().toIntOrNull() ?: 800)
             options.setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, 33_333_333L)
         }
-        Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(options.build())
-        notice.show("Exposure: ${exposure.selected()}", settings = false, tone = Palette.OK)
+        val label = exposure.selected()
+        val result = Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(options.build())
+        result.addListener({
+            if (isDestroyed || isFinishing || camera !== cam) return@addListener
+            try {
+                result.get()
+                notice.show("Exposure: $label", settings = false, tone = Palette.OK)
+            } catch (error: Exception) {
+                Log.w("BansayoCamera", "Exposure request failed", error)
+                notice.show("Exposure could not be applied: ${error.message}", settings = false, tone = Palette.GOLD)
+            }
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun tick() {
@@ -281,7 +317,11 @@ class CameraActivity : ComponentActivity() {
             val warn = if (frameSize.isNotEmpty() && frameSize != "${wanted.width}x${wanted.height}")
                 "\nThis camera gives $frameSize; set resolution_px: [${frameSize.replace("x", ", ")}] for the slot on the engine."
             else ""
-            if (ws == null) live.setPill("Idle", Palette.MUTED) else live.setPill("Live · ${slot.selected()}", Palette.STRIKE)
+            when {
+                ws == null -> live.setPill("Idle", Palette.MUTED)
+                readySocket.get() !== ws -> live.setPill("Connecting · $activeSlot", Palette.GOLD)
+                else -> live.setPill("Live · $activeSlot", Palette.STRIKE)
+            }
             status.text = "sent $sent · skipped $skipped · $frameSize$warn"
             tick()
         }, 1000)
@@ -294,6 +334,7 @@ class CameraActivity : ComponentActivity() {
 
     override fun onDestroy() {
         disconnect()
+        cameraGeneration++
         worker.shutdown()
         super.onDestroy()
     }

@@ -2,6 +2,7 @@ package app.bansayo.android
 
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.widget.TextView
 import android.widget.AdapterView
@@ -33,7 +34,14 @@ class ViewerActivity : ComponentActivity() {
     private val cue by lazy { Notice(this) }
     private var socket: WebSocket? = null
     private var texts: JSONObject = JSONObject()
-    @Volatile private var running = true
+    private var running = false
+    private var generation = 0
+    private var previewCall: Call? = null
+    private var lastLandmarkMs = 0L
+    private var lastPreviewMs = 0L
+    private companion object {
+        const val STALE_MS = 1000L
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,12 +71,14 @@ class ViewerActivity : ComponentActivity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), 0, dp(16), 0)
                 addView(camera, LinearLayout.LayoutParams(-1, -2))
+                addView(label("Preview and landmarks are asynchronous; not a synchronized overlay."))
                 addView(stage, LinearLayout.LayoutParams(-1, 0, 3f).apply { topMargin = dp(10) })
                 addView(scroll(hud), LinearLayout.LayoutParams(-1, 0, 2f))
             },
             title = "Live view",
         )
         Engine.call(this, conn, "GET", "state") { data, error ->
+            if (isDestroyed || isFinishing) return@call
             val ids = Engine.cameras(data as? JSONObject).map { Engine.id(it) }
             camera.setItems(ids)
             if (error != null) cue.show(error)
@@ -76,55 +86,129 @@ class ViewerActivity : ComponentActivity() {
         }
         camera.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
-                view.setLandmarks(emptyList(), view.imageSize, view.schema)
+                clearTracking()
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         Engine.call(this, conn, "GET", "content/i18n/en") { data, _ ->
             (data as? JSONObject)?.let { texts = it.optJSONObject("texts") ?: it }
         }
-        stream()
-        pollPreview()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!::conn.isInitialized) return
+        running = true
+        val current = ++generation
+        stream(current)
+        pollPreview(current)
+        expireTracking(current)
+    }
+
+    override fun onStop() {
+        running = false
+        generation++
+        previewCall?.cancel()
+        previewCall = null
+        val previous = socket
+        socket = null
+        previous?.close(1000, "closed")
+        clearTracking()
+        showState(null)
+        super.onStop()
+    }
+
+    private fun active(current: Int) = running && current == generation && !isDestroyed && !isFinishing
+
+    private fun clearTracking() {
+        lastLandmarkMs = 0L
+        lastPreviewMs = 0L
+        view.setLandmarks(emptyList(), view.imageSize, view.schema)
+        view.image = null
+    }
+
+    private fun expireTracking(current: Int) {
+        if (!active(current)) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastLandmarkMs > 0 && now - lastLandmarkMs > STALE_MS) {
+            lastLandmarkMs = 0
+            view.setLandmarks(emptyList(), view.imageSize, view.schema)
+        }
+        if (lastPreviewMs > 0 && now - lastPreviewMs > STALE_MS) {
+            lastPreviewMs = 0
+            view.image = null
+        }
+        view.postDelayed({ expireTracking(current) }, 250)
     }
 
     private fun text(key: String) = texts.optString(key, key)
 
-    private fun stream() {
+    private fun stream(current: Int) {
+        if (!active(current)) return
         socket = Engine.socket(conn, "stream?topics=landmarks_2d,training&max_rate_hz=20", object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
-                runOnUiThread { handle(m) }
+                runOnUiThread {
+                    if (active(current) && socket === webSocket) handle(m)
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 runOnUiThread {
-                    if (response?.code == 401) cue.show(Engine.REFUSED)
-                    else cue.show("Stream lost (${t.message}); reconnecting…", settings = true, tone = Palette.GOLD)
+                    if (active(current) && socket === webSocket) streamEnded(current, response?.code == 401, t.message)
                 }
-                if (running) view.postDelayed({ if (running) stream() }, 2000)
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                runOnUiThread {
+                    if (active(current) && socket === webSocket) streamEnded(current, false, reason)
+                }
             }
         })
+    }
+
+    private fun streamEnded(current: Int, refused: Boolean, reason: String?) {
+        socket = null
+        clearTracking()
+        showState(null)
+        if (refused) cue.show(Engine.REFUSED)
+        else {
+            cue.show("Stream lost (${reason.orEmpty()}); reconnecting…", settings = true, tone = Palette.GOLD)
+            view.postDelayed({ if (active(current) && socket == null) stream(current) }, 2000)
+        }
     }
 
     private fun handle(m: JSONObject) {
         when (m.optString("type")) {
             "landmarks_2d" -> {
-                val l = m.getJSONObject("landmarks")
-                val meta = l.getJSONObject("frame_meta")
+                val l = m.optJSONObject("landmarks") ?: return
+                val meta = l.optJSONObject("frame_meta") ?: return
                 if (meta.optString("device_id") != camera.selected()) return
-                val size = meta.getJSONArray("image_size_px")
-                val pts = l.getJSONArray("points")
+                val size = meta.optJSONArray("image_size_px") ?: return
+                val dimensions = size.optInt(0) to size.optInt(1)
+                if (dimensions.first <= 0 || dimensions.second <= 0) return
+                val pts = l.optJSONArray("points") ?: return
+                lastLandmarkMs = SystemClock.elapsedRealtime()
                 view.setLandmarks(
                     (0 until pts.length()).map { i ->
-                        pts.optJSONObject(i)?.let { floatArrayOf(it.getDouble("x_px").toFloat(), it.getDouble("y_px").toFloat()) }
+                        pts.optJSONObject(i)?.let {
+                            val x = it.optDouble("x_px").toFloat()
+                            val y = it.optDouble("y_px").toFloat()
+                            if (it.optDouble("confidence") >= 0.30 && x.isFinite() && y.isFinite() &&
+                                x >= 0 && y >= 0 && x < dimensions.first && y < dimensions.second) floatArrayOf(x, y) else null
+                        }
                     },
-                    size.getInt(0) to size.getInt(1),
+                    dimensions,
                     l.optString("schema_id"),
                 )
             }
             "training_state" -> showState(m.optJSONObject("state"))
             "training_event" -> {
-                val e = m.getJSONObject("event")
+                val e = m.optJSONObject("event") ?: return
                 val c = e.optJSONObject("data")?.optJSONObject("cue")
                 if (c != null) {
                     val observed = c.optJSONObject("observed")?.optString("key")
@@ -177,6 +261,8 @@ class ViewerActivity : ComponentActivity() {
         if (counts != null) {
             unit.text = if (counts.optString("unit") == "seconds") "SECONDS" else "REPS"
             counter.text = "${counts.optInt("done")}/${counts.optInt("target")}"
+        } else {
+            counter.text = "–"
         }
         setInfo.text = s.optJSONObject("position")?.optInt("set", 0)?.takeIf { it > 0 }
             ?.let { "SET $it/${sets?.optInt("target") ?: 0}" } ?: ""
@@ -202,33 +288,43 @@ class ViewerActivity : ComponentActivity() {
         }
     }
 
-    /** The engine's preview JPEG (at most 10 per second), never stored. */
-    private fun pollPreview() {
-        if (!running) return
+    /** The engine's preview JPEG, never stored. */
+    private fun pollPreview(current: Int) {
+        if (!active(current)) return
         val id = camera.selected()
         if (id == null) {
-            view.postDelayed({ pollPreview() }, 500)
+            view.postDelayed({ pollPreview(current) }, 500)
             return
         }
-        Engine.client.newCall(Engine.request(conn, "GET", "cameras/$id/preview.jpg")).enqueue(object : Callback {
+        val call = Engine.client.newCall(Engine.request(conn, "GET", "cameras/$id/preview.jpg"))
+        previewCall = call
+        call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                view.postDelayed({ pollPreview() }, 1000)
+                runOnUiThread {
+                    if (!active(current) || previewCall !== call) return@runOnUiThread
+                    previewCall = null
+                    view.postDelayed({ pollPreview(current) }, 1000)
+                }
             }
 
             override fun onResponse(call: Call, response: Response) {
-                val bytes = response.body?.bytes()
-                val bitmap = if (response.isSuccessful && bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+                val bitmap = response.use {
+                    val bytes = if (it.isSuccessful) runCatching { it.body?.bytes() }.getOrNull() else null
+                    bytes?.let { data -> BitmapFactory.decodeByteArray(data, 0, data.size) }
+                }
                 runOnUiThread {
-                    if (bitmap != null) view.image = bitmap
-                    view.postDelayed({ pollPreview() }, 150)
+                    if (!active(current) || previewCall !== call) {
+                        bitmap?.recycle()
+                        return@runOnUiThread
+                    }
+                    previewCall = null
+                    if (bitmap != null && camera.selected() == id && socket != null) {
+                        view.image = bitmap
+                        lastPreviewMs = SystemClock.elapsedRealtime()
+                    } else bitmap?.recycle()
+                    view.postDelayed({ pollPreview(current) }, 150)
                 }
             }
         })
-    }
-
-    override fun onDestroy() {
-        running = false
-        socket?.close(1000, "closed")
-        super.onDestroy()
     }
 }
