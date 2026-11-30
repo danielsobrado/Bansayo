@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test scripts/consolidate-diagnostics.test.mjs scripts/physical-measurements.test.mjs scripts/soak-evidence.test.mjs
+      - run: node --test scripts/consolidate-diagnostics.test.mjs scripts/physical-measurements.test.mjs scripts/soak-evidence.test.mjs scripts/live-resource-evidence.test.mjs
       - run: node scripts/engine-soak.mjs --seconds 30 --warmup 8 --max-growth-mib 128 --out tmp/engine-soak/mixed.json
       - if: always() && !cancelled()
         run: node scripts/engine-soak.mjs --rig sim-six-trackers --seconds 30 --warmup 8 --max-growth-mib 128 --out tmp/engine-soak/imu.json

@@ -1,0 +1,7 @@
+{
+  "seconds": 3600,
+  "min_heap_bytes": 32768,
+  "min_largest_block_bytes": 16384,
+  "min_stack_bytes": 2048,
+  "max_heap_loss_bytes": 16384
+}

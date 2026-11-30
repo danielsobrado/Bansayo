@@ -1,0 +1,14 @@
+{
+  "engine_url": "http://127.0.0.1:7700/api/v1/",
+  "seconds": 3600,
+  "gpu_index": 0,
+  "expected_devices": {
+    "CAM1": 20,
+    "XR-HMD": 60
+  },
+  "limits": {
+    "max_rss_growth_mib": 128,
+    "max_gpu_growth_mib": 256,
+    "max_gpu_temperature_c": 85
+  }
+}

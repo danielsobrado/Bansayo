@@ -73,3 +73,16 @@ Manual simulated disconnects now reject queued pre-transition observations and c
 ESP Mosaico serial diagnostics now include internal free heap, minimum free heap, largest free block and sampling-task stack high-water mark in bytes. Save these `resource` lines alongside the sample-rate and transport logs during a physical soak. The host firmware tests do not build or run the ESP-IDF board application.
 
 Camera source restart waits for all previous capture/inference/marker threads to exit; it does not launch overlapping native sessions. A blocked third-party camera driver may still require closing the engine process. The restart delay is deliberately not bypassed to avoid duplicating GPU sessions or claiming the same camera twice.
+
+## 7. Live resource acceptance
+
+Start the real engine from the tested checkout with `diagnostics.resources: true` and `diagnostics.timing: true`. Start the actual cameras, trackers and PCVR client, let them warm up, and verify the device IDs in Studio. Copy `docs/validation/live-resources.example.json` into a private local file and set the expected minimum rates, duration, NVIDIA adapter index and measured-baseline limits. The examples are provisional, not validated hardware targets.
+
+```sh
+node scripts/capture-live-resources.mjs local-live-resources.json tmp/live-resources.json
+node scripts/check-mosaico-resources.mjs private-serial.log local-mosaico-limits.json tmp/mosaico-resources.json
+```
+
+The first command is read-only and samples the running loopback engine and selected NVIDIA adapter at approximately five-second intervals. It rejects stale resource snapshots, missing live devices, restarted engines, insufficient duration, GPU counter failures and excessive sampled growth. It measures whole-adapter VRAM, not the DirectML process in isolation. Keep other GPU workloads stable. Verify the actual binaries' build revision separately, and capture OpenXR compositor frame times/dropped/reprojected frames using the headset runtime profiler. During deliberate reconnect tests, use a separate capture or annotate the outage; continuous-rate acceptance must not silently omit failures.
+
+The second command evaluates raw serial logs from one physical Mosaico after warm-up. Copy `docs/validation/mosaico-resources.example.json`, adjust the provisional minimum heap/largest block/stack and maximum heap loss, and retain the entire serial log. It rejects gaps, resets, insufficient duration and resource-limit violations. Hardware logs are not authenticated; retain the firmware build details and independently review provenance. Neither evaluator marks physical tracking accuracy or motion-to-photon latency as passed. Run the independent measurement evaluator in §6 and the physical matrix in §3 as well.
