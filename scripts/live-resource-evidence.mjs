@@ -28,7 +28,7 @@ export function evaluateHost(report){
   if(!Array.isArray(report?.failures)||report.failures.length)issues.push('Capture reported failures');
   if(samples.length<2)issues.push('Insufficient samples');
   let previous=-Infinity,previousTime=-1,epoch=null,gpu=null;
-  const rss=[],vram=[],temps=[];
+  const counters=new Map(),rss=[],vram=[],temps=[];
   for(const s of samples){
     if(!finite(s?.elapsed_s)||s.elapsed_s<0||s.elapsed_s<=previous||
        (previous!==-Infinity&&s.elapsed_s-previous>10))issues.push('Missing or invalid sampling window');
@@ -47,14 +47,20 @@ export function evaluateHost(report){
     if(count(g?.used_mib))vram.push(g.used_mib);
     if(finite(g?.temperature_c))temps.push(g.temperature_c);
     for(const [id,minRate] of Object.entries(expected)){
-      const d=s?.devices?.find?.(d=>d.id===id);
+      const d=Array.isArray(s?.devices)?s.devices.find(d=>d?.id===id):null;
       if(d?.origin!=='live'||!finite(d.rate_hz)||d.rate_hz<minRate||
          !count(d.received)||!count(d.dropped))issues.push('Missing or underperforming live device: '+id);
+      else {
+        const prior=counters.get(id);
+        if(prior&&(d.received<=prior.received||d.dropped<prior.dropped))issues.push('Stalled or reset device counters: '+id);
+        counters.set(id,{received:d.received,dropped:d.dropped});
+      }
     }
   }
   if(!finite(previous)||previous<report?.seconds||samples[0]?.elapsed_s>10)issues.push('Requested duration not covered');
-  const growth=values=>values.length?Math.max(...values)-values[0]:null;
-  const rssGrowth=growth(rss),gpuGrowth=growth(vram),peakTemp=temps.length?Math.max(...temps):null;
+  const maximum=values=>values.reduce((a,b)=>Math.max(a,b),-Infinity);
+  const growth=values=>values.length?maximum(values)-values[0]:null;
+  const rssGrowth=growth(rss),gpuGrowth=growth(vram),peakTemp=temps.length?maximum(temps):null;
   if(rssGrowth!==null&&rssGrowth>limits.max_rss_growth_mib*1024**2)issues.push('Engine RSS growth exceeds limit');
   if(gpuGrowth!==null&&gpuGrowth>limits.max_gpu_growth_mib)issues.push('Adapter VRAM growth exceeds limit');
   if(peakTemp!==null&&peakTemp>limits.max_gpu_temperature_c)issues.push('GPU temperature exceeds limit');
@@ -85,7 +91,7 @@ export function evaluateMosaico(text,limits){
     if(dt<=0||dt>10_000_000)issues.push('Reboot or missing serial samples');
   }
   const duration=samples.length?(samples.at(-1).uptime_us-samples[0].uptime_us)/1e6:0;
-  const min=key=>samples.length?Math.min(...samples.map(s=>s[key])):null;
+  const min=key=>samples.length?samples.reduce((value,s)=>Math.min(value,s[key]),Infinity):null;
   const heap=min('heap_min_bytes'),largest=min('heap_largest_bytes'),stack=min('task_stack_min_bytes');
   const loss=samples.length?samples[0].heap_free_bytes-min('heap_free_bytes'):null;
   if(duration<limits?.seconds)issues.push('Requested duration not covered');

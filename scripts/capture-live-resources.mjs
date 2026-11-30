@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {readFile,writeFile} from 'node:fs/promises';
+import {readFile,open} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {parseGpu,evaluateHost,SAMPLE_PERIOD_MS} from './live-resource-evidence.mjs';
 const exec=promisify(execFile);
@@ -14,7 +14,7 @@ assert.ok(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url
 url.pathname=url.pathname.replace(/\/?$/,'/');
 assert.ok(Number.isSafeInteger(settings.seconds)&&settings.seconds>=60&&settings.seconds<=86400,'Duration must be 60–86400 seconds');
 assert.ok(Number.isSafeInteger(settings.gpu_index)&&settings.gpu_index>=0,'Select a GPU index');
-assert.ok(settings.expected_devices&&Object.keys(settings.expected_devices).length>0,'Declare expected device ids and minimum rates');
+assert.ok(settings.expected_devices&&typeof settings.expected_devices==='object'&&!Array.isArray(settings.expected_devices)&&Object.keys(settings.expected_devices).length>0,'Declare expected device ids and minimum rates');
 for(const rate of Object.values(settings.expected_devices))assert.ok(Number.isFinite(rate)&&rate>0,'Invalid device rate');
 for(const key of ['max_rss_growth_mib','max_gpu_growth_mib','max_gpu_temperature_c'])
   assert.ok(Number.isFinite(settings.limits?.[key])&&settings.limits[key]>0,'Missing limit '+key);
@@ -33,9 +33,15 @@ async function gpu(){
     '--query-gpu=uuid,memory.used,memory.total,utilization.gpu,temperature.gpu','--format=csv,noheader,nounits'],{timeout:3000});
   return parseGpu(stdout);
 }
+const file=await open(output,'wx');
+let interrupted=false;
+const interrupt=()=>{interrupted=true;};
+process.on('SIGINT',interrupt);
+process.on('SIGTERM',interrupt);
 const start=performance.now();
 try{
   do{
+    if(interrupted)throw new Error('Capture interrupted by operator');
     const [state,resources,g]=await Promise.all([api('state'),api('inspection/performance'),gpu()]);
     assert.ok(resources.enabled,'Enable diagnostics.resources in the local config');
     const latest=resources.samples.at(-1);
@@ -44,6 +50,7 @@ try{
       engine:latest,gpu:g,stages:resources.stages,
       devices:state.devices.map(d=>({id:d.descriptor.id,origin:d.descriptor.origin,kind:d.descriptor.kind,
         state:d.state,rate_hz:d.stream.measured_rate_hz,received:d.stream.received,dropped:d.stream.dropped}))});
+    if(interrupted)throw new Error('Capture interrupted by operator');
     if(report.samples.at(-1).elapsed_s>=settings.seconds)break;
     await delay(SAMPLE_PERIOD_MS);
   }while(true);
@@ -52,7 +59,10 @@ try{
 }finally{
   report.finished_utc=new Date().toISOString();
   report.evaluation=evaluateHost(report);
-  await writeFile(output,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+  process.off('SIGINT',interrupt);
+  process.off('SIGTERM',interrupt);
+  try{await file.writeFile(JSON.stringify(report,null,2)+'\n');await file.sync();}
+  finally{await file.close();}
   console.log(JSON.stringify({output,...report.evaluation},null,2));
   if(!report.evaluation.passed)process.exitCode=1;
 }

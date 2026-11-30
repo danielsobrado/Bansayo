@@ -18,6 +18,8 @@ test('host gate rejects absent physical evidence, stale counters, duration gaps 
     r=>r.samples[2].gpu.used_mib+=257,
     r=>r.samples[2].engine.resident_bytes+=129*1024**2,
     r=>r.samples[2].devices[0].rate_hz=0,
+    r=>r.samples[2].devices[0].received=r.samples[1].devices[0].received,
+    r=>r.samples[2].devices=null,
     r=>r.samples.pop(),
     r=>r.failures.push('GPU unavailable')
   ]){const r=host();edit(r);assert.equal(evaluateHost(r).passed,false);}
