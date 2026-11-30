@@ -87,7 +87,8 @@ impl SlimevrSource {
 #[derive(Default)]
 struct State {
     seq: BTreeMap<(DeviceId, bool), u64>,
-    last: BTreeMap<DeviceId, ([u32; 4], u64)>,
+    last: BTreeMap<DeviceId, ([u32; 4], u64, bool)>,
+    generated_owners: BTreeMap<DeviceId, String>,
     diagnostics: BTreeMap<DeviceId, u64>,
     announced: BTreeSet<DeviceId>,
     linked: BTreeSet<DeviceId>,
@@ -121,6 +122,14 @@ impl SlimevrSource {
             return None;
         }
         let id = generated_id(&t.key)?;
+        if self.spec.trackers.iter().any(|(configured, _)| configured == &id)
+            || state.generated_owners.get(&id).is_some_and(|key| key != &t.key)
+        {
+            if state.ignored.insert(t.key.clone()) {
+                tracing::warn!(source=%self.spec.id, tracker=%t.key, device=%id, "SlimeVR identity collision; configure an explicit tracker id");
+            }
+            return None;
+        }
         if !state.announced.contains(&id) {
             let rate = t.poll_rate_hz.filter(|r| r.is_finite() && *r > 0.0);
             if !send(
@@ -131,6 +140,7 @@ impl SlimevrSource {
             ) {
                 return None;
             }
+            state.generated_owners.insert(id.clone(), t.key.clone());
             state.announced.insert(id.clone());
             tracing::info!(source=%self.spec.id, tracker=%t.key, device=%id, "SlimeVR tracker announced");
         }
@@ -218,15 +228,17 @@ impl SlimevrSource {
             return;
         };
         let bits = q.map(f32::to_bits);
-        if let Some((last, at)) = state.last.get(&id)
+        let healthy = t.status == Some(solarxr::STATUS_OK);
+        if let Some((last, at, was_healthy)) = state.last.get(&id)
             && *last == bits
+            && *was_healthy == healthy
             && now.saturating_sub(*at) < KEEP_ALIVE_US
         {
             return;
         }
-        state.last.insert(id.clone(), (bits, now));
+        state.last.insert(id.clone(), (bits, now, healthy));
         // Occluded or busy: the server still sends its latest rotation; it counts as degraded.
-        let confidence = if t.status == Some(solarxr::STATUS_OK) {
+        let confidence = if healthy {
             1.0
         } else {
             0.4

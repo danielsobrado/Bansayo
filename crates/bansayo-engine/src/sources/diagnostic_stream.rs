@@ -8,7 +8,7 @@ use std::{
 };
 
 const CAPACITY: usize = 16_384;
-const BATCH_LIMIT: usize = 4096;
+pub(crate) const BATCH_LIMIT: usize = 4096;
 const LEASE: Duration = Duration::from_secs(10);
 static NEXT_EPOCH: AtomicU64 = AtomicU64::new(1);
 

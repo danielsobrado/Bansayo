@@ -105,3 +105,7 @@ sample-and-hold. A test asserts replay-to-replay equality.
 | Export | Solved frames to CSV (joint angles), BVH or glTF animation (pose), from a replay pass without real-time pacing |
 | Session index | SQLite: sessions, tags, per-session measurement summaries |
 | Annotations | Markers and labelled intervals stored in `session.json`, later in SQLite |
+
+### Recording integrity and privacy
+
+New input recordings omit RTSP connection URLs, SlimeVR connection endpoints and the LAN token-file path from their stored configuration. Existing recordings created before this change may contain camera credentials; treat them as sensitive, and rotate exposed credentials if such a recording was shared. A recording that loses queued events remains on disk for recovery but is not marked finalised or accepted for replay. Replay verifies the final file length against session metadata. This does not authenticate a recording or guarantee physical sensor accuracy.

@@ -229,6 +229,15 @@ sources:
     let metadata: Value =
         serde_json::from_slice(&std::fs::read(sessions.join(&id).join("session.json")).unwrap())
             .unwrap();
+    let metadata_path = sessions.join(&id).join("session.json");
+    let mut mismatched = metadata.clone();
+    mismatched["size_bytes"] = json!(metadata["size_bytes"].as_u64().unwrap() + 1);
+    std::fs::write(&metadata_path, mismatched.to_string()).unwrap();
+    let mismatch = reader::load(dir.path(), &SessionId::new(&id).unwrap())
+        .err()
+        .unwrap();
+    assert!(mismatch.contains("size does not match"));
+    std::fs::write(&metadata_path, metadata.to_string()).unwrap();
     let fake = |suffix: &str, size: u64| {
         let fake_id = format!("{}-{suffix}", &id[..id.len() - 5]);
         let path = sessions.join(&fake_id);

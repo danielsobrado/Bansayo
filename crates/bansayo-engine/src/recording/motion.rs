@@ -180,13 +180,22 @@ pub fn read_range(
     t0_us: u64,
     t1_us: u64,
 ) -> Result<Vec<(u64, Vec<u8>)>, String> {
+    if t0_us > t1_us {
+        return Err("Invalid motion time range.".into());
+    }
+    let start_ns = t0_us.checked_mul(1000).ok_or("Motion time range overflows.")?;
+    let end_ns = t1_us
+        .checked_mul(1000)
+        .and_then(|t| t.checked_add(1))
+        .ok_or("Motion time range overflows.")?;
     let mut file = std::fs::File::open(path)
         .map_err(|_| "Motion was not recorded for this session.".to_owned())?;
+    let file_size = file.metadata().map_err(|e| e.to_string())?.len();
     let summary = summary(&mut file)?;
     let options = mcap::sans_io::indexed_reader::IndexedReaderOptions::new()
         .include_topics([topic])
-        .starting_at(t0_us * 1000)
-        .ending_before(t1_us * 1000 + 1);
+        .starting_at(start_ns)
+        .ending_before(end_ns);
     let mut reader =
         mcap::sans_io::indexed_reader::IndexedReader::new_with_options(&summary, options)
             .map_err(|e| e.to_string())?;
@@ -198,6 +207,9 @@ pub fn read_range(
                 offset,
                 length,
             } => {
+                if offset.checked_add(length as u64).is_none_or(|end| end > file_size) {
+                    return Err("Motion chunk extends beyond the file.".into());
+                }
                 file.seek(SeekFrom::Start(offset))
                     .map_err(|e| e.to_string())?;
                 buffer.resize(length, 0);
@@ -242,5 +254,7 @@ mod tests {
         assert_eq!(got[0].0, 5_000_000);
         assert_eq!(read_range(&path, FRAME, 0, 100_000).unwrap().len(), 6);
         assert!(read_range(&dir.path().join("none.mcap"), FRAME, 0, 1).is_err());
+        assert!(read_range(&path, FRAME, 10, 1).is_err());
+        assert!(read_range(&path, FRAME, 0, u64::MAX).is_err());
     }
 }

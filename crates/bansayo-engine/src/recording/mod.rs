@@ -32,6 +32,26 @@ pub struct Context {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_room: Option<String>,
 }
+// Replay uses recorded observations, not live camera or WebSocket connections.
+fn recording_config(config: &Config) -> Config {
+    let mut config = config.clone();
+    config.api.lan.token_file = None;
+    for source in &mut config.sources {
+        match source {
+            crate::config::SourceConfig::Camera(source) => {
+                for camera in &mut source.cameras {
+                    camera.rtsp = None;
+                }
+            }
+            crate::config::SourceConfig::SlimevrSolarxr(source) => {
+                source.endpoint = "ws://127.0.0.1:21110".into();
+            }
+            _ => {}
+        }
+    }
+    config
+}
+
 impl Context {
     pub fn snapshot(
         registry: &Registry,
@@ -57,7 +77,7 @@ impl Context {
                 .values()
                 .flat_map(|e| e.latest.values().cloned())
                 .collect(),
-            config: config.clone(),
+            config: recording_config(config),
             links: registry
                 .entries
                 .iter()
@@ -244,4 +264,22 @@ pub fn recompress(src: &std::path::Path, dst: &std::path::Path) -> Result<(), St
     }
     w.finish().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod config_tests {
+    use super::*;
+
+    #[test]
+    fn recording_configuration_omits_connection_secrets() {
+        let config: Config = serde_saphyr::from_str(
+            "schema_version: 2\napi: {lan: {token_file: private-token}}\nsources:\n  - kind: camera\n    id: cameras\n    cameras: [{id: CAM1, rtsp: 'rtsp://user:secret@camera/live'}]\n  - {kind: slimevr_solarxr, id: trackers, endpoint: 'ws://user:password@server:21110'}\n",
+        )
+        .unwrap();
+        let safe = serde_json::to_string(&recording_config(&config)).unwrap();
+        assert!(!safe.contains("secret"));
+        assert!(!safe.contains("password"));
+        assert!(!safe.contains("private-token"));
+        assert_eq!(config.sources.len(), 2);
+    }
 }

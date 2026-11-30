@@ -1,7 +1,7 @@
 //! One bounded, engine-owned diagnostic recording; disk I/O stays off the tracking actor.
 use crate::{
     clock::SessionClock,
-    sources::{RuntimeMap, inspection},
+    sources::{RuntimeMap, diagnostic_stream::BATCH_LIMIT, inspection},
 };
 use bansayo_contracts::{DeviceId, EngineMode, SystemState};
 use serde::Serialize;
@@ -248,6 +248,7 @@ fn run(env: &Environment, job: Job) -> io::Result<()> {
         if matches!(env.state.borrow().engine.mode, EngineMode::Replay) {
             break "Engine entered replay";
         }
+        let mut backlog = false;
         for (id, cursor) in job.ids.iter().zip(&mut cursors) {
             let batch = inspection::batch(&env.runtime, id, Some(cursor.0), cursor.1);
             if batch.reset || batch.epoch == 0 {
@@ -257,6 +258,7 @@ fn run(env: &Environment, job: Job) -> io::Result<()> {
             if batch.entries.is_empty() && batch.lost == 0 {
                 continue;
             }
+            backlog |= batch.entries.len() == BATCH_LIMIT;
             let count = batch.entries.len() as u64;
             let lost = batch.lost;
             let value = json!({"type":"batch","device":id,"batch":batch});
@@ -277,14 +279,16 @@ fn run(env: &Environment, job: Job) -> io::Result<()> {
         }
         writer.flush()?;
         publish(env, &status);
-        if now >= end.saturating_add(DRAIN_US) {
+        if now >= end.saturating_add(DRAIN_US) && !backlog {
             break if requested_stop < scheduled_end {
                 "Stopped by operator"
             } else {
                 "Duration completed"
             };
         }
-        std::thread::sleep(POLL);
+        if !backlog {
+            std::thread::sleep(POLL);
+        }
     };
     let ended = scheduled_end
         .min(job.stop.load(Ordering::Relaxed))

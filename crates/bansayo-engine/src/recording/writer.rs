@@ -90,6 +90,8 @@ impl Recorder {
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
         let (result_tx, result) = tokio::sync::oneshot::channel();
         let started = context.started_t_us;
+        let dropped = Arc::new(AtomicU64::new(0));
+        let writer_dropped = dropped.clone();
         std::thread::Builder::new()
             .name("bansayo-recorder".into())
             .spawn(move || {
@@ -134,6 +136,10 @@ impl Recorder {
                                 .into_inner()
                                 .map_err(|e| e.to_string())?;
                             file.sync_all().map_err(|e| e.to_string())?;
+                            let lost = writer_dropped.load(Ordering::Relaxed);
+                            if lost != 0 {
+                                return Err(format!("Recording incomplete: {lost} queued events were lost."));
+                            }
                             let mut session = session;
                             session.duration_us = duration;
                             session.size_bytes = std::fs::metadata(path.join("recording.mcap"))
@@ -164,7 +170,7 @@ impl Recorder {
                 dropped_events: 0,
             },
             tx,
-            dropped: Arc::new(AtomicU64::new(0)),
+            dropped,
             result,
         })
     }
