@@ -212,93 +212,143 @@ impl Source for CameraSource {
             fresh: Mutex::new(false),
             wake: Condvar::new(),
         });
-        for (index, camera) in self.spec.cameras.iter().enumerate() {
-            if let Ok(mut s) = self.settings.write() {
-                s.entry(camera.id.clone()).or_insert(RequestedSettings {
-                    generation: 0,
-                    exposure_s: camera.exposure_s,
-                    gain: camera.gain,
-                });
-            }
-            let (camera, slots, stop, context, settings, timing, feeds, runtime, data_dir) = (
-                camera.clone(),
-                slots.clone(),
-                stop.clone(),
-                context.clone(),
-                self.settings.clone(),
-                self.timing.clone(),
-                self.feeds.clone(),
-                self.runtime.clone(),
-                self.data_dir.clone(),
-            );
-            let management = self.management.clone();
-            let previews = self.previews.clone();
-            let fiducials = self.fiducials.clone();
-            std::thread::Builder::new()
-                .name(format!("capture-{}", camera.id))
-                .spawn(move || {
-                    let shared = Shared {
-                        settings: &settings,
-                        timing: &timing,
-                        feeds: &feeds,
-                        runtime: &runtime,
-                        data_dir: &data_dir,
-                        management: &management,
-                        previews: &previews,
-                        fiducials: &fiducials,
-                    };
-                    capture_loop(index, &camera, &slots, &stop, &context, &shared)
-                })
-                .map_err(|e| SourceError(e.to_string()))?;
-        }
-        let (fatal_tx, fatal_rx) = tokio::sync::oneshot::channel();
-        {
-            let (source, slots, stop, context) =
-                (self.clone(), slots.clone(), stop.clone(), context.clone());
-            std::thread::Builder::new()
-                .name(format!("pose-{}", self.spec.id))
-                .spawn(move || {
-                    // ONNX Runtime loading panics when its library is missing; report it instead.
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        inference_loop(&source, &slots, &stop, &context)
-                    }))
-                    .unwrap_or_else(|panic| {
-                        Err(panic
-                            .downcast_ref::<String>()
-                            .cloned()
-                            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-                            .map(|m| format!("{m} (see models/README.md)"))
-                            .unwrap_or_else(|| "pose inference panicked".into()))
+        let mut workers = Vec::new();
+        let result = async {
+            let (fatal_tx, mut fatal_rx) = tokio::sync::mpsc::channel::<String>(1);
+            for (index, camera) in self.spec.cameras.iter().enumerate() {
+                if let Ok(mut s) = self.settings.write() {
+                    s.entry(camera.id.clone()).or_insert(RequestedSettings {
+                        generation: 0,
+                        exposure_s: camera.exposure_s,
+                        gain: camera.gain,
                     });
-                    if let Err(e) = result {
-                        let _ = fatal_tx.send(e);
-                    }
-                })
-                .map_err(|e| SourceError(e.to_string()))?;
-        }
-        if self.spec.fiducials.enabled && self.spec.cameras.iter().any(|c| c.fiducials) {
-            let (source, slots, stop, context) =
-                (self.clone(), slots.clone(), stop.clone(), context.clone());
-            std::thread::Builder::new()
-                .name(format!("apriltag-{}", self.spec.id))
-                .spawn(move || {
-                    if let Err(message) = marker_loop(&source, &slots, &stop, &context) {
-                        tracing::error!(source=%source.spec.id, %message, "AprilTag unavailable");
-                        let _ = context.events.try_send(Ingest::Notice {
-                            code: "apriltag_unavailable".into(),
-                            message,
+                }
+                let (camera, slots, stop, context, settings, timing, feeds, runtime, data_dir) = (
+                    camera.clone(),
+                    slots.clone(),
+                    stop.clone(),
+                    context.clone(),
+                    self.settings.clone(),
+                    self.timing.clone(),
+                    self.feeds.clone(),
+                    self.runtime.clone(),
+                    self.data_dir.clone(),
+                );
+                let management = self.management.clone();
+                let previews = self.previews.clone();
+                let fiducials = self.fiducials.clone();
+                let fatal = fatal_tx.clone();
+                let worker = std::thread::Builder::new()
+                    .name(format!("capture-{}", camera.id))
+                    .spawn(move || {
+                        let shared = Shared {
+                            settings: &settings,
+                            timing: &timing,
+                            feeds: &feeds,
+                            runtime: &runtime,
+                            data_dir: &data_dir,
+                            management: &management,
+                            previews: &previews,
+                            fiducials: &fiducials,
+                        };
+                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            capture_loop(index, &camera, &slots, &stop, &context, &shared);
+                        }));
+                        if result.is_err() {
+                            let _ = fatal.try_send(format!("{}: capture worker panicked", camera.id));
+                        }
+                    })
+                    .map_err(|e| SourceError(e.to_string()))?;
+                workers.push(worker);
+            }
+            {
+                let (source, slots, stop, context) =
+                    (self.clone(), slots.clone(), stop.clone(), context.clone());
+                let fatal = fatal_tx.clone();
+                let worker = std::thread::Builder::new()
+                    .name(format!("pose-{}", self.spec.id))
+                    .spawn(move || {
+                        // ONNX Runtime loading panics when its library is missing; report it instead.
+                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            inference_loop(&source, &slots, &stop, &context)
+                        }))
+                        .unwrap_or_else(|panic| {
+                            Err(panic
+                                .downcast_ref::<String>()
+                                .cloned()
+                                .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                                .map(|m| format!("{m} (see models/README.md)"))
+                                .unwrap_or_else(|| "pose inference panicked".into()))
                         });
-                    }
-                })
-                .map_err(|e| SourceError(e.to_string()))?;
-        }
-        tokio::select! {
-            _ = context.cancel.cancelled() => Ok(()),
-            Ok(message) = fatal_rx => {
-                tracing::error!(source=%self.spec.id, %message, "Pose inference failed");
-                Err(SourceError(message))
+                        if let Err(e) = result {
+                            let _ = fatal.try_send(e);
+                        }
+                    })
+                    .map_err(|e| SourceError(e.to_string()))?;
+                workers.push(worker);
+            }
+            if self.spec.fiducials.enabled && self.spec.cameras.iter().any(|c| c.fiducials) {
+                let (source, slots, stop, context) =
+                    (self.clone(), slots.clone(), stop.clone(), context.clone());
+                let worker = std::thread::Builder::new()
+                    .name(format!("apriltag-{}", self.spec.id))
+                    .spawn(move || {
+                        if let Err(message) = marker_loop(&source, &slots, &stop, &context) {
+                            tracing::error!(source=%source.spec.id, %message, "AprilTag unavailable");
+                            let _ = context.events.try_send(Ingest::Notice {
+                                code: "apriltag_unavailable".into(),
+                                message,
+                            });
+                        }
+                    })
+                    .map_err(|e| SourceError(e.to_string()))?;
+                workers.push(worker);
+            }
+            drop(fatal_tx);
+            tokio::select! {
+                _ = context.cancel.cancelled() => Ok(()),
+                message = fatal_rx.recv() => {
+                    let message = message.unwrap_or_else(|| "Camera workers stopped unexpectedly".into());
+                    tracing::error!(source=%self.spec.id, %message, "Camera worker failed");
+                    Err(SourceError(message))
+                }
             }
         }
+        .await;
+        stop.store(true, Ordering::Relaxed);
+        slots.wake.notify_all();
+        slots.marker_wake.notify_all();
+        for worker in &workers {
+            worker.thread().unpark();
+        }
+        // Do not start a replacement inference/capture worker while a previous
+        // native driver or GPU call is still executing.
+        let mut warned = false;
+        let started = std::time::Instant::now();
+        while workers.iter().any(|worker| !worker.is_finished()) {
+            if !warned && started.elapsed() >= Duration::from_secs(5) {
+                warned = true;
+                tracing::warn!(source=%self.spec.id, "Waiting for camera native workers to stop; restart deferred");
+            }
+            tokio::select! {
+                _ = context.cancel.cancelled() => return result,
+                _ = tokio::time::sleep(Duration::from_millis(25)) => {}
+            }
+        }
+        for worker in workers {
+            if worker.join().is_err() {
+                tracing::error!(source=%self.spec.id, "Camera worker panicked during shutdown");
+            }
+        }
+        for camera in &self.spec.cameras {
+            if let Ok(mut previews) = self.previews.write() {
+                previews.remove(&camera.id);
+            }
+            if let Ok(mut fiducials) = self.fiducials.write() {
+                fiducials.remove(&camera.id);
+            }
+        }
+        result
     }
 }
 
@@ -485,7 +535,7 @@ fn capture_loop(
             }
             connected = false;
         }
-        std::thread::sleep(REOPEN_AFTER);
+        std::thread::park_timeout(REOPEN_AFTER);
     }
 }
 

@@ -71,3 +71,5 @@ Manual simulated disconnects now reject queued pre-transition observations and c
 - Review database and recording disk consumption before enabling any automatic deletion. Training artifact retention is opt-in (`storage.retention.enabled: true`). The engine checks closed training sessions hourly, protects the current session, and preserves analytics. Video retention is not implemented because there is no video recorder. Back up recordings before enabling the policy.
 
 ESP Mosaico serial diagnostics now include internal free heap, minimum free heap, largest free block and sampling-task stack high-water mark in bytes. Save these `resource` lines alongside the sample-rate and transport logs during a physical soak. The host firmware tests do not build or run the ESP-IDF board application.
+
+Camera source restart waits for all previous capture/inference/marker threads to exit; it does not launch overlapping native sessions. A blocked third-party camera driver may still require closing the engine process. The restart delay is deliberately not bypassed to avoid duplicating GPU sessions or claiming the same camera twice.

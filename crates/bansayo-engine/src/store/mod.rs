@@ -208,7 +208,8 @@ fn run(mut conn: Connection, rx: Receiver<Write>) {
                 }
             }
             Write::Retention(dir, policy, protected) => {
-                if let Err(error) = retention::expire(&mut conn, &dir, &policy, protected.as_ref()) {
+                if let Err(error) = retention::expire(&mut conn, &dir, &policy, protected.as_ref())
+                {
                     tracing::error!(%error, "Training retention sweep failed");
                 }
             }

@@ -430,8 +430,14 @@ fn retention_is_opt_in_and_preserves_analytics_and_recent_files() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("motion.mcap"), b"recent").unwrap();
     std::fs::write(folder.join("recording.mcap"), b"old").unwrap();
-    let old_time = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
-    std::fs::File::open(folder.join("recording.mcap")).unwrap().set_modified(old_time).unwrap();
+    let old_time =
+        std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(folder.join("recording.mcap"))
+        .unwrap()
+        .set_modified(old_time)
+        .unwrap();
     let mut policy = crate::config::Retention::default();
     super::retention::expire(&mut c, dir.path(), &policy, None).unwrap();
     assert!(folder.join("recording.mcap").exists());
@@ -442,10 +448,27 @@ fn retention_is_opt_in_and_preserves_analytics_and_recent_files() {
     assert!(!folder.join("recording.mcap").exists());
     assert!(folder.join("inputs.expired").exists());
     assert!(folder.join("motion.mcap").exists());
-    let flags: (bool, bool) = c.query_row(
-        "SELECT has_inputs, has_motion FROM training_sessions WHERE id=?1",
-        [id.as_str()],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    ).unwrap();
+    let flags: (bool, bool) = c
+        .query_row(
+            "SELECT has_inputs, has_motion FROM training_sessions WHERE id=?1",
+            [id.as_str()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
     assert_eq!(flags, (false, true));
+    // Simulate a crash after unlinking and before the database flag is updated.
+    c.execute(
+        "UPDATE training_sessions SET has_inputs=1 WHERE id=?1",
+        [id.as_str()],
+    )
+    .unwrap();
+    super::retention::expire(&mut c, dir.path(), &policy, None).unwrap();
+    let inputs: bool = c
+        .query_row(
+            "SELECT has_inputs FROM training_sessions WHERE id=?1",
+            [id.as_str()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(!inputs);
 }

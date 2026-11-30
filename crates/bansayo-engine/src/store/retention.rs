@@ -106,8 +106,7 @@ fn expire_file(dir: &Path, artifact: &Artifact) -> std::io::Result<bool> {
     }
     let file = dir.join(artifact.file);
     let marker = dir.join(artifact.marker);
-    let marker_exists = std::fs::symlink_metadata(&marker)
-        .is_ok_and(|m| m.file_type().is_file());
+    let marker_exists = std::fs::symlink_metadata(&marker).is_ok_and(|m| m.file_type().is_file());
     let meta = match std::fs::symlink_metadata(&file) {
         Ok(meta) => meta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(marker_exists),
