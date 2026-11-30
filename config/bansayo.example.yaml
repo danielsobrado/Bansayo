@@ -59,3 +59,11 @@ sources:
       - { at_s: 26, device: SIM-T03, action: reconnect }
       - { at_s: 34, device: SIM-T02, action: degrade, quality: 0.3 }
       - { at_s: 42, device: SIM-T02, action: restore }
+
+# Optional schema-version 2 training artifact retention (disabled by default).
+# storage:
+#   retention:
+#     enabled: false
+#     inputs_days: 90
+#     motion_days: 365
+#     video_days: 14  # reserved; no video recorder yet

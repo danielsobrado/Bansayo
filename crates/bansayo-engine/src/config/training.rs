@@ -188,6 +188,8 @@ impl Default for ProgressSection {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Retention {
+    /// Explicit opt-in: existing recordings are never expired by default.
+    pub enabled: bool,
     pub inputs_days: u32,
     pub motion_days: u32,
     pub video_days: u32,
@@ -195,6 +197,7 @@ pub struct Retention {
 impl Default for Retention {
     fn default() -> Self {
         Self {
+            enabled: false,
             inputs_days: 90,
             motion_days: 365,
             video_days: 14,
@@ -222,7 +225,7 @@ impl Default for RecordDefaults {
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct StorageSection {
-    /// Read and validated; retention jobs are not part of roadmap Phase 1.
+    /// Expire supported training recording artifacts only when explicitly enabled.
     pub retention: Retention,
     pub record_defaults: RecordDefaults,
 }

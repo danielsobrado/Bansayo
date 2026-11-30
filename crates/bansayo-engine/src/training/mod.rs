@@ -309,6 +309,7 @@ fn evidence_reason(code: &str, message: &str) -> Reason {
 impl Actor {
     async fn run(mut self, mut requests: mpsc::Receiver<Request>, cancel: CancellationToken) {
         let mut second = tokio::time::interval(std::time::Duration::from_secs(1));
+        let mut retention_due = std::time::Instant::now() + std::time::Duration::from_secs(60);
         loop {
             tokio::select! {
                 _ = cancel.cancelled() => break,
@@ -327,6 +328,17 @@ impl Actor {
                         self.emit(events);
                     }
                     self.drain();
+                    if std::time::Instant::now() >= retention_due {
+                        let policy = self.r.config.storage().retention;
+                        let queued = !policy.enabled || self.r.writer.as_ref().is_none_or(|writer| {
+                            writer.try_write(Write::Retention(
+                                self.r.config.engine.data_dir.clone(),
+                                policy,
+                                self.current.as_ref().map(|c| c.session.session_id().clone()),
+                            )).is_ok()
+                        });
+                        retention_due = std::time::Instant::now() + std::time::Duration::from_secs(if queued { 3600 } else { 60 });
+                    }
                     self.publish(true);
                 }
             }

@@ -413,3 +413,39 @@ fn refuses_database_from_a_newer_engine() {
         .unwrap();
     assert!(matches!(migrate(&mut c), Err(StoreError::Other(_))));
 }
+
+#[test]
+fn retention_is_opt_in_and_preserves_analytics_and_recent_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db/bansayo.sqlite");
+    let mut c = open(&path).unwrap();
+    let old = begin(1, Origin::Live, "cal", "det");
+    let id = old.session_id.clone();
+    super::begin(&mut c, &old).unwrap();
+    c.execute(
+        "UPDATE training_sessions SET status='completed', ended_utc='2000-01-01T00:00:00Z', has_inputs=1, has_motion=1 WHERE id=?1",
+        [id.as_str()],
+    ).unwrap();
+    let folder = dir.path().join("sessions").join(id.as_str());
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("motion.mcap"), b"recent").unwrap();
+    std::fs::write(folder.join("recording.mcap"), b"old").unwrap();
+    let old_time = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    std::fs::File::open(folder.join("recording.mcap")).unwrap().set_modified(old_time).unwrap();
+    let mut policy = crate::config::Retention::default();
+    super::retention::expire(&mut c, dir.path(), &policy, None).unwrap();
+    assert!(folder.join("recording.mcap").exists());
+    policy.enabled = true;
+    super::retention::expire(&mut c, dir.path(), &policy, Some(&id)).unwrap();
+    assert!(folder.join("recording.mcap").exists());
+    super::retention::expire(&mut c, dir.path(), &policy, None).unwrap();
+    assert!(!folder.join("recording.mcap").exists());
+    assert!(folder.join("inputs.expired").exists());
+    assert!(folder.join("motion.mcap").exists());
+    let flags: (bool, bool) = c.query_row(
+        "SELECT has_inputs, has_motion FROM training_sessions WHERE id=?1",
+        [id.as_str()],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    ).unwrap();
+    assert_eq!(flags, (false, true));
+}

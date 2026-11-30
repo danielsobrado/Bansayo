@@ -5,6 +5,7 @@
 #include "tracker_config.h"
 #include "bsp/battery.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -127,6 +128,11 @@ void app_main(void)
             ESP_LOGI(TAG, "%s rate=%u sent=%lu failed=%lu imu_errors=%u rssi=%d",
                 status, actual_rate, (unsigned long)sent, (unsigned long)failed,
                 read_errors, (int)sample.rssi_dbm);
+            ESP_LOGI(TAG, "resource uptime_us=%lld heap_free_bytes=%u heap_min_bytes=%u heap_largest_bytes=%u task_stack_min_bytes=%u",
+                (long long)now, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)uxTaskGetStackHighWaterMark(NULL));
         }
 #ifdef CONFIG_BANSAYO_MAG_DIAGNOSTICS
         if (calibrated && now - last_mag >= TRACKER_MAG_INTERVAL_US) {

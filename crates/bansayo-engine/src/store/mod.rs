@@ -3,6 +3,7 @@
 //! writer thread. Rows are derived from training events; measurements and scores are only
 //! ever inserted (I1).
 pub mod read;
+mod retention;
 
 use bansayo_contracts::*;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -121,6 +122,7 @@ pub enum Write {
     ),
     /// Rows still `active` from an earlier run become `interrupted` (12 §4).
     Interrupt,
+    Retention(PathBuf, crate::config::Retention, Option<SessionId>),
     Flush(tokio::sync::oneshot::Sender<()>),
 }
 
@@ -203,6 +205,11 @@ fn run(mut conn: Connection, rx: Receiver<Write>) {
                     [],
                 ) {
                     tracing::error!(%err, "marking interrupted sessions failed");
+                }
+            }
+            Write::Retention(dir, policy, protected) => {
+                if let Err(error) = retention::expire(&mut conn, &dir, &policy, protected.as_ref()) {
+                    tracing::error!(%error, "Training retention sweep failed");
                 }
             }
             Write::Flush(reply) => {

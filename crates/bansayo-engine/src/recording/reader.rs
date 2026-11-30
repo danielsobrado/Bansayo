@@ -176,7 +176,13 @@ pub fn sessions(dir: &Path) -> Result<(Vec<RecordingSession>, Vec<String>), Stri
         else {
             continue;
         };
-        match finalised(&entry.path(), &id) {
+        let path = entry.path();
+        if !path.join("recording.mcap").exists()
+            && (path.join("inputs.expired").is_file() || !path.join("session.json").exists())
+        {
+            continue;
+        }
+        match finalised(&path, &id) {
             Ok(session) => sessions.push(session),
             Err(_) => damaged.push(id.to_string()),
         }
