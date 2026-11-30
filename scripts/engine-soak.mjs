@@ -154,5 +154,5 @@ try {
   report.passed = report.failures.length === 0;
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
-  console.log(JSON.stringify({ output, passed: report.passed, summary: report.summary }, null, 2));
+  console.log(JSON.stringify({ output, passed: report.passed, summary: report.summary, failures: report.failures }, null, 2));
 }

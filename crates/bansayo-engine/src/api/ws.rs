@@ -173,9 +173,10 @@ async fn stream(
     }
     let mut landmarks = api.streams.landmarks.subscribe();
     let mut notices = api.streams.notices.subscribe();
-    // shortcut: one ticker thread per socket, fine for a few local clients; share one ticker
-    // per rate if many-client load ever matters.
-    let mut timer = (wants_frame || wants_observables)
+    // Full-rate subscribers follow the publisher directly. Sampling a watch channel
+    // with an independent nominally equal ticker aliases frames when either clock jitters.
+    let follow_frames = wants_frame && rate >= api.publish_rate;
+    let mut timer = (!follow_frames && (wants_frame || wants_observables))
         .then(|| crate::ticker::ticker(Duration::from_secs_f64(1.0 / rate.min(api.publish_rate))));
     let mut last_seq = None;
     let mut last_skeleton_rev = api.streams.skeleton.borrow().rev;
@@ -189,6 +190,7 @@ async fn stream(
             Input(Option<Result<Message, axum::Error>>),
             State(Result<(), tokio::sync::watch::error::RecvError>),
             Frame,
+            FrameSourceClosed,
             Landmark(Result<Arc<Encoded>, tokio::sync::broadcast::error::RecvError>),
             Training(Result<(), tokio::sync::watch::error::RecvError>),
             TrainingIncrement(
@@ -201,6 +203,7 @@ async fn stream(
             notice=notices.recv()=>Event::Notice(notice),
             input=incoming.next()=>Event::Input(input),
             changed=api.streams.state.changed(),if wants_state=>Event::State(changed),
+            changed=api.streams.frame.changed(),if follow_frames=>if changed.is_ok() {Event::Frame} else {Event::FrameSourceClosed},
             _=async { match timer.as_mut() { Some(t) => t.recv().await, None => std::future::pending().await } }=>Event::Frame,
             changed=api.training_streams.state.changed(),if wants_training=>Event::Training(changed),
             e=training_events.recv(),if wants_training=>Event::TrainingIncrement(e),
@@ -271,6 +274,7 @@ async fn stream(
             Event::TrainingIncrement(Err(tokio::sync::broadcast::error::RecvError::Closed)) => {
                 break;
             }
+            Event::FrameSourceClosed => break,
             Event::Frame if !wants_frame => {
                 if !send_observables(&mut sink, &api, &extra, &mut last_observables).await {
                     break;
@@ -299,7 +303,7 @@ async fn stream(
                     }
                 }
 
-                let frame = api.streams.frame.borrow().clone();
+                let frame = api.streams.frame.borrow_and_update().clone();
                 if last_seq == Some(frame.sequence) {
                     continue;
                 }
