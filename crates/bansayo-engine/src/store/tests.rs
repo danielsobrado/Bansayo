@@ -164,6 +164,33 @@ fn clinic_review_uses_the_recorded_set_for_an_attempt_spanning_a_boundary() {
 }
 
 #[test]
+fn concurrent_migrations_recheck_version_under_write_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("concurrent.sqlite");
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..2)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut c = Connection::open(&path).unwrap();
+                    configure(&c).unwrap();
+                    barrier.wait();
+                    migrate(&mut c).unwrap();
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+    });
+    let c = open(&path).unwrap();
+    let version: usize = c
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, MIGRATIONS.len());
+}
+
+#[test]
 fn migration_round_trip_and_settings() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("db/bansayo.sqlite");

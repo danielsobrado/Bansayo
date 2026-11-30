@@ -141,9 +141,10 @@ impl Store {
                 if !valid_profile(p) {
                     s.state = CalibrationState::Invalid;
                 } else if self.stale.contains(&p.id)
-                    || p.subject.device_id.as_ref().is_some_and(|id| {
-                        self.identity_unconfirmed.contains(id)
-                    })
+                    || p.subject
+                        .device_id
+                        .as_ref()
+                        .is_some_and(|id| self.identity_unconfirmed.contains(id))
                 {
                     s.state = CalibrationState::Stale;
                 }

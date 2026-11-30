@@ -75,9 +75,10 @@ impl Context {
                         .profiles
                         .values()
                         .filter(|p| {
-                            p.subject.device_id.as_ref().is_some_and(|id| {
-                                store.identity_unconfirmed.contains(id)
-                            })
+                            p.subject
+                                .device_id
+                                .as_ref()
+                                .is_some_and(|id| store.identity_unconfirmed.contains(id))
                         })
                         .map(|p| p.id.clone()),
                 )

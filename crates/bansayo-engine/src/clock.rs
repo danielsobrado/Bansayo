@@ -96,7 +96,9 @@ impl OffsetEstimator {
                 self.blocks.push_back((device_us, raw));
             }
         }
-        device_us.saturating_add_signed(self.offset()).min(receive_us)
+        device_us
+            .saturating_add_signed(self.offset())
+            .min(receive_us)
     }
 
     fn offset(&self) -> i64 {
@@ -237,7 +239,7 @@ mod tests {
             assert!(est.observe(u64::MAX, 50) <= 50);
         }
         assert_eq!(est.uncertainty_us(), Some(0));
-        assert!(est.observe(1, u64::MAX) <= u64::MAX);
+        assert_eq!(est.observe(1, u64::MAX), i64::MAX as u64 + 1);
         assert_eq!(est.resets(), 1);
     }
 

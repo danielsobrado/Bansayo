@@ -50,6 +50,7 @@ export class MotionViewport {
   private pointerX = 0;
   private pointerY = 0;
   private active = true;
+  private disposed = false;
 
   constructor(
     private readonly host: HTMLElement,
@@ -107,7 +108,8 @@ export class MotionViewport {
     this.renderer.domElement.addEventListener("pointerdown", this.down);
     this.renderer.domElement.addEventListener("pointerup", this.pick);
     this.renderer.domElement.addEventListener("dblclick", this.centre);
-    this.draw();
+    document.addEventListener("visibilitychange", this.syncAnimation);
+    this.syncAnimation();
   }
 
   setView(view: ViewPreset): void {
@@ -134,13 +136,17 @@ export class MotionViewport {
   }
   setActive(active: boolean): void {
     this.active = active;
+    this.syncAnimation();
   }
   /** Frustums for these cameras; `selected` is highlighted. */
   setCameras(cameras: readonly CameraPose[], selected: string | null): void {
     this.frustums.set(cameras, selected);
   }
   dispose(): void {
-    cancelAnimationFrame(this.animation);
+    if (this.disposed) return;
+    this.disposed = true;
+    this.syncAnimation();
+    document.removeEventListener("visibilitychange", this.syncAnimation);
     this.resize.disconnect();
     this.theme.disconnect();
     this.controls.dispose();
@@ -152,6 +158,7 @@ export class MotionViewport {
     this.frustums.dispose();
     this.grid.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
   private createGrid(palette: Palette): GridHelper {
@@ -168,9 +175,18 @@ export class MotionViewport {
     this.camera.aspect = w / Math.max(h, 1);
     this.camera.updateProjectionMatrix();
   }
+  private syncAnimation = (): void => {
+    const shouldRun = !this.disposed && this.active && !document.hidden;
+    if (shouldRun && !this.animation) this.animation = requestAnimationFrame(this.draw);
+    if (!shouldRun && this.animation) {
+      cancelAnimationFrame(this.animation);
+      this.animation = 0;
+    }
+  };
   private draw = (): void => {
+    this.animation = 0;
+    if (this.disposed || document.hidden || !this.active) return;
     this.animation = requestAnimationFrame(this.draw);
-    if (document.hidden || !this.active) return;
     const now = performance.now();
     const frame = frameStore.frame;
     const pose = this.poseSource ? this.poseSource(now) : frame?.pose;

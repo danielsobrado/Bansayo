@@ -153,7 +153,10 @@ mod tests {
             ..Default::default()
         };
         let mut state = HeadingState::default();
-        assert_eq!(step(&mut state, 0.2, 1000, &cfg), Err(Suppressed::Degenerate));
+        assert_eq!(
+            step(&mut state, 0.2, 1000, &cfg),
+            Err(Suppressed::Degenerate)
+        );
         assert_eq!(state, HeadingState::default());
     }
 

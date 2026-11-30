@@ -246,9 +246,10 @@ pub fn promote(data_dir: &Path, session: &str, golden_dir: &Path, rig: &str) -> 
         coaching: profile.coaching.level,
         tolerance_scale: profile.coaching.tolerance_scale,
     };
-    let mut metadata: crate::recording::SessionFile =
-        serde_json::from_slice(&std::fs::read(src.join("session.json")).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+    let mut metadata: crate::recording::SessionFile = serde_json::from_slice(
+        &std::fs::read(src.join("session.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     let original_size = std::fs::metadata(src.join("recording.mcap"))
         .map_err(|e| e.to_string())?
         .len();

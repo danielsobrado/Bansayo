@@ -200,10 +200,13 @@ impl XrLink {
         let interval = (1e6 / config.max_ingest_rate_hz) as u64;
         let jitter = interval / 2;
         let next = self.next_allowed_us.unwrap_or(received_us);
-        if received_us + jitter < next {
+        if received_us.saturating_add(jitter) < next {
             return Err(XrValidationError::OverRate);
         }
-        self.next_allowed_us = Some(next.max(received_us.saturating_sub(jitter)) + interval);
+        self.next_allowed_us = Some(
+            next.max(received_us.saturating_sub(jitter))
+                .saturating_add(interval),
+        );
         let mut queued = 0;
         for sample in &frame.samples {
             let i = index(sample.role);

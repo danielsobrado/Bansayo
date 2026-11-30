@@ -156,6 +156,9 @@ impl Detector {
     /// Person boxes `[x1, y1, x2, y2, score]` in image pixels, best first.
     pub fn people(&mut self, img: &RgbImage) -> Result<Vec<[f32; 5]>, String> {
         let (w, h) = img.dimensions();
+        if w == 0 || h == 0 {
+            return Err("Empty camera image.".into());
+        }
         let s = (DET_SIZE as f32 / w as f32).min(DET_SIZE as f32 / h as f32);
         // Half-pixel centres, as a resize does; outside the scaled image is the 114 pad.
         let input = sample(
@@ -173,16 +176,29 @@ impl Detector {
             .det
             .run(ort::inputs!["input" => tensor])
             .map_err(|e| e.to_string())?;
-        let (_, dets) = out["dets"]
+        let (_, dets) = out
+            .get("dets")
+            .ok_or("Detector output dets is missing.")?
             .try_extract_tensor::<f32>()
             .map_err(|e| e.to_string())?;
-        let (_, labels) = out["labels"]
+        let (_, labels) = out
+            .get("labels")
+            .ok_or("Detector output labels is missing.")?
             .try_extract_tensor::<i64>()
             .map_err(|e| e.to_string())?;
+        if dets.len() % 5 != 0 || dets.len() / 5 != labels.len() {
+            return Err("Detector output dimensions do not match.".into());
+        }
         let mut people: Vec<[f32; 5]> = dets
             .chunks_exact(5)
             .zip(labels)
-            .filter(|(d, l)| **l == 0 && d[4] >= self.min_person_score)
+            .filter(|(d, l)| {
+                **l == 0
+                    && d.iter().all(|v| v.is_finite())
+                    && d[4] >= self.min_person_score
+                    && d[2] > d[0]
+                    && d[3] > d[1]
+            })
             .map(|(d, _)| [d[0] / s, d[1] / s, d[2] / s, d[3] / s, d[4]])
             .collect();
         people.sort_by(|a, b| b[4].total_cmp(&a[4]));
@@ -191,6 +207,14 @@ impl Detector {
 
     /// Keypoints of the person in `bbox`.
     pub fn keypoints(&mut self, img: &RgbImage, bbox: [f32; 4]) -> Result<Detection, String> {
+        if img.width() == 0
+            || img.height() == 0
+            || bbox.iter().any(|v| !v.is_finite())
+            || bbox[2] <= bbox[0]
+            || bbox[3] <= bbox[1]
+        {
+            return Err("Invalid pose crop.".into());
+        }
         let [cx, cy] = [(bbox[0] + bbox[2]) / 2.0, (bbox[1] + bbox[3]) / 2.0];
         let mut bw = (bbox[2] - bbox[0]) * 1.25;
         let mut bh = (bbox[3] - bbox[1]) * 1.25;
@@ -218,12 +242,21 @@ impl Detector {
             .pose
             .run(ort::inputs!["input" => tensor])
             .map_err(|e| e.to_string())?;
-        let (_, x) = out["simcc_x"]
+        let (_, x) = out
+            .get("simcc_x")
+            .ok_or("Pose output simcc_x is missing.")?
             .try_extract_tensor::<f32>()
             .map_err(|e| e.to_string())?;
-        let (_, y) = out["simcc_y"]
+        let (_, y) = out
+            .get("simcc_y")
+            .ok_or("Pose output simcc_y is missing.")?
             .try_extract_tensor::<f32>()
             .map_err(|e| e.to_string())?;
+        if x.len() != KEYPOINTS * POSE_W * SIMCC_SPLIT as usize
+            || y.len() != KEYPOINTS * POSE_H * SIMCC_SPLIT as usize
+        {
+            return Err("Unexpected SimCC output dimensions.".into());
+        }
         let (nx, ny) = (x.len() / KEYPOINTS, y.len() / KEYPOINTS);
         let argmax = |row: &[f32]| {
             row.iter().enumerate().fold(
@@ -235,6 +268,9 @@ impl Detector {
             .map(|k| {
                 let (ix, vx) = argmax(&x[k * nx..(k + 1) * nx]);
                 let (iy, vy) = argmax(&y[k * ny..(k + 1) * ny]);
+                if !vx.is_finite() || !vy.is_finite() || vx == f32::MIN || vy == f32::MIN {
+                    return None;
+                }
                 let confidence = vx.min(vy).clamp(0.0, 1.0);
                 (confidence >= self.min_keypoint_score).then(|| Landmark2D {
                     x_px: ix as f32 / SIMCC_SPLIT * sx + cx - bw / 2.0,

@@ -45,8 +45,8 @@ pub fn open(path: &Path) -> Result<Connection, StoreError> {
         std::fs::create_dir_all(dir).map_err(|e| StoreError::Other(e.to_string()))?;
     }
     let mut c = Connection::open(path)?;
-    c.pragma_update(None, "journal_mode", "WAL")?;
     configure(&c)?;
+    c.pragma_update(None, "journal_mode", "WAL")?;
     migrate(&mut c)?;
     Ok(c)
 }
@@ -60,14 +60,24 @@ pub fn migrate(c: &mut Connection) -> Result<(), StoreError> {
             MIGRATIONS.len()
         )));
     }
+    if current == MIGRATIONS.len() {
+        return Ok(());
+    }
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let current: usize = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if current > MIGRATIONS.len() {
+        return Err(StoreError::Other(format!(
+            "Database schema version {current} is newer than supported version {}",
+            MIGRATIONS.len()
+        )));
+    }
     for (i, (name, sql)) in MIGRATIONS.iter().enumerate().skip(current) {
-        let tx = c.transaction()?;
         tx.execute_batch(sql)
             .map_err(|source| StoreError::Migration { name, source })?;
         tx.pragma_update(None, "user_version", i + 1)
             .map_err(|source| StoreError::Migration { name, source })?;
-        tx.commit()?;
     }
+    tx.commit()?;
     Ok(())
 }
 

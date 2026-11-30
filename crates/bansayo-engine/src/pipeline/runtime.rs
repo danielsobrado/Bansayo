@@ -471,7 +471,12 @@ impl Runtime {
                         }
                     } else {
                         engine.timing.tick(now);
-                        engine.store.identity_unconfirmed = engine.registry.unconfirmed_cameras();
+                        let unconfirmed = engine.registry.unconfirmed_cameras();
+                        if unconfirmed != engine.store.identity_unconfirmed {
+                            engine.store.identity_unconfirmed = unconfirmed;
+                            self.record_context(&engine);
+                            self.publish_state(&engine);
+                        }
                         let started = engine.timing.on().then(std::time::Instant::now);
                         let solved = solve(
                             &engine.skeleton,
