@@ -183,7 +183,9 @@ pub fn read_range(
     if t0_us > t1_us {
         return Err("Invalid motion time range.".into());
     }
-    let start_ns = t0_us.checked_mul(1000).ok_or("Motion time range overflows.")?;
+    let start_ns = t0_us
+        .checked_mul(1000)
+        .ok_or("Motion time range overflows.")?;
     let end_ns = t1_us
         .checked_mul(1000)
         .and_then(|t| t.checked_add(1))
@@ -207,7 +209,10 @@ pub fn read_range(
                 offset,
                 length,
             } => {
-                if offset.checked_add(length as u64).is_none_or(|end| end > file_size) {
+                if offset
+                    .checked_add(length as u64)
+                    .is_none_or(|end| end > file_size)
+                {
                     return Err("Motion chunk extends beyond the file.".into());
                 }
                 file.seek(SeekFrom::Start(offset))

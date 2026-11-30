@@ -75,7 +75,7 @@ pub fn load(dir: &Path, id: &SessionId) -> Result<Recording, String> {
             "/bansayo/context" => {
                 let context: Context = serde_json::from_slice(&message.data)
                     .map_err(|_| "Recording context is invalid.")?;
-                if context.started_t_us != message.log_time / 1000 {
+                if initial.is_none() && context.started_t_us != message.log_time / 1000 {
                     return Err("Recording context timestamp does not match its message.".into());
                 }
                 let (restored, _, _) = context.restore()?;

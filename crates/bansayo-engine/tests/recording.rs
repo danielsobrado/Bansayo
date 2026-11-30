@@ -10,6 +10,7 @@ use bansayo_engine::{
         command::{Client, Command, ControlRequest},
     },
     recording::{
+        Recorder,
         reader::{self, RecordedData},
         replay::Replay,
     },
@@ -223,6 +224,23 @@ sources:
         .seek(accepted_us - recording.initial.started_t_us)
         .unwrap();
     assert_eq!(landmark_seqs(&replay.preview()), [seq]);
+
+    let incomplete_dir = tempfile::tempdir().unwrap();
+    let recorder = Recorder::start(
+        incomplete_dir.path().to_path_buf(),
+        None,
+        recording.initial.clone(),
+    )
+    .unwrap();
+    let incomplete_id = recorder.state.session_id.clone();
+    recorder
+        .dropped
+        .store(1, std::sync::atomic::Ordering::Relaxed);
+    assert!(recorder.finish(1_000).await.is_err());
+    let (listed, damaged) = reader::sessions(incomplete_dir.path()).unwrap();
+    assert!(listed.is_empty());
+    assert_eq!(damaged, [incomplete_id.to_string()]);
+    assert!(reader::load(incomplete_dir.path(), &incomplete_id).is_err());
 
     // A valid recording too large to replay is still listed; an unfinalised one is not.
     let sessions = dir.path().join("sessions");

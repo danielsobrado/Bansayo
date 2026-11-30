@@ -122,8 +122,15 @@ impl SlimevrSource {
             return None;
         }
         let id = generated_id(&t.key)?;
-        if self.spec.trackers.iter().any(|(configured, _)| configured == &id)
-            || state.generated_owners.get(&id).is_some_and(|key| key != &t.key)
+        if self
+            .spec
+            .trackers
+            .iter()
+            .any(|(configured, _)| configured == &id)
+            || state
+                .generated_owners
+                .get(&id)
+                .is_some_and(|key| key != &t.key)
         {
             if state.ignored.insert(t.key.clone()) {
                 tracing::warn!(source=%self.spec.id, tracker=%t.key, device=%id, "SlimeVR identity collision; configure an explicit tracker id");
@@ -236,22 +243,19 @@ impl SlimevrSource {
         {
             return;
         }
-        state.last.insert(id.clone(), (bits, now, healthy));
         // Occluded or busy: the server still sends its latest rotation; it counts as degraded.
-        let confidence = if healthy {
-            1.0
-        } else {
-            0.4
-        };
+        let confidence = if healthy { 1.0 } else { 0.4 };
         let frame = FrameRef::SensorReference { id: id.clone() };
-        self.emit(
+        if self.emit(
             &id,
             t_us,
             Some(confidence),
             ObservationData::Orientation { frame, q },
             state,
             context,
-        );
+        ) {
+            state.last.insert(id.clone(), (bits, now, healthy));
+        }
     }
 
     fn emit(
@@ -262,7 +266,7 @@ impl SlimevrSource {
         data: ObservationData,
         state: &mut State,
         context: &SourceContext,
-    ) {
+    ) -> bool {
         let key = id.clone();
         // Orientation and diagnostics are separate streams with their own sequence numbers.
         let seq_key = (
@@ -283,14 +287,14 @@ impl SlimevrSource {
             confidence,
             data,
         };
-        if context
+        let sent = context
             .events
             .try_send(Ingest::Event(SourceEvent::Observation { observation }))
-            .is_err()
-            && let Some(c) = context.dropped.get(id)
-        {
+            .is_ok();
+        if !sent && let Some(c) = context.dropped.get(id) {
             c.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
+        sent
     }
 
     /// One connection: request the feed, then decode until the server goes away.

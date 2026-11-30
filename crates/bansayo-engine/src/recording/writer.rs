@@ -138,7 +138,9 @@ impl Recorder {
                             file.sync_all().map_err(|e| e.to_string())?;
                             let lost = writer_dropped.load(Ordering::Relaxed);
                             if lost != 0 {
-                                return Err(format!("Recording incomplete: {lost} queued events were lost."));
+                                return Err(format!(
+                                    "Recording incomplete: {lost} queued events were lost."
+                                ));
                             }
                             let mut session = session;
                             session.duration_us = duration;
