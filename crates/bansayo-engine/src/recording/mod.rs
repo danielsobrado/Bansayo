@@ -66,7 +66,22 @@ impl Context {
             skeleton: skeleton.definition.clone(),
             assignments: registry.assignments.clone(),
             profiles: store.profiles.values().cloned().collect(),
-            stale: store.stale.clone(),
+            stale: store
+                .stale
+                .iter()
+                .cloned()
+                .chain(
+                    store
+                        .profiles
+                        .values()
+                        .filter(|p| {
+                            p.subject.device_id.as_ref().is_some_and(|id| {
+                                store.identity_unconfirmed.contains(id)
+                            })
+                        })
+                        .map(|p| p.id.clone()),
+                )
+                .collect(),
             devices: registry
                 .entries
                 .values()

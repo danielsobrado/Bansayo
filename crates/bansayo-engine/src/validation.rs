@@ -246,9 +246,28 @@ pub fn promote(data_dir: &Path, session: &str, golden_dir: &Path, rig: &str) -> 
         coaching: profile.coaching.level,
         tolerance_scale: profile.coaching.tolerance_scale,
     };
+    let mut metadata: crate::recording::SessionFile =
+        serde_json::from_slice(&std::fs::read(src.join("session.json")).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    let original_size = std::fs::metadata(src.join("recording.mcap"))
+        .map_err(|e| e.to_string())?
+        .len();
+    if metadata.session.id != id
+        || metadata.session.size_bytes == 0
+        || metadata.session.size_bytes != original_size
+    {
+        return Err("Cannot promote an incomplete recording.".into());
+    }
     std::fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
     crate::recording::recompress(&src.join("recording.mcap"), &dst.join("recording.mcap"))?;
-    std::fs::copy(src.join("session.json"), dst.join("session.json")).map_err(|e| e.to_string())?;
+    metadata.session.size_bytes = std::fs::metadata(dst.join("recording.mcap"))
+        .map_err(|e| e.to_string())?
+        .len();
+    crate::registry::persistence::atomic_write(
+        &dst.join("session.json"),
+        &serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     let file = TrainingFile {
         original: Original::from_events(plan, athlete, &events),
         snapshots,

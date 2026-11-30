@@ -71,18 +71,19 @@ impl OffsetEstimator {
     pub fn observe(&mut self, device_us: u64, receive_us: TimeUs) -> TimeUs {
         if self
             .last_device_us
-            .is_some_and(|last| (device_us as i64) < last as i64 - DEVICE_CLOCK_JUMP_US)
+            .is_some_and(|last| last.saturating_sub(device_us) > DEVICE_CLOCK_JUMP_US as u64)
         {
             // Reboot or reset: earlier samples describe another clock.
             self.window.clear();
             self.blocks.clear();
-            self.resets += 1;
+            self.resets = self.resets.saturating_add(1);
         }
         self.last_device_us = Some(device_us);
         if self.window.len() == OFFSET_WINDOW {
             self.window.pop_front();
         }
-        let raw = receive_us as i64 - device_us as i64;
+        let raw = (i128::from(receive_us) - i128::from(device_us))
+            .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
         self.window.push_back(raw);
         match self.blocks.back_mut() {
             Some((start, min)) if device_us < start.saturating_add(DRIFT_BLOCK_US) => {
@@ -95,9 +96,7 @@ impl OffsetEstimator {
                 self.blocks.push_back((device_us, raw));
             }
         }
-        u64::try_from(device_us as i64 + self.offset())
-            .unwrap_or(0)
-            .min(receive_us)
+        device_us.saturating_add_signed(self.offset()).min(receive_us)
     }
 
     fn offset(&self) -> i64 {
@@ -118,7 +117,7 @@ impl OffsetEstimator {
         let mut sorted: Vec<i64> = self.window.iter().copied().collect();
         sorted.sort_unstable();
         let p10 = sorted[sorted.len() / 10];
-        u32::try_from(p10 - sorted[0]).ok()
+        u32::try_from(p10.abs_diff(sorted[0])).ok()
     }
 
     /// Device clock rate error from a least-squares line through per-second offset minima.
@@ -229,6 +228,17 @@ mod tests {
         }
         let device = 1_000_000 + 5 * 10_000;
         assert_eq!(last, (device as i64 + offset + 200) as u64);
+    }
+
+    #[test]
+    fn extreme_device_clock_does_not_overflow() {
+        let mut est = OffsetEstimator::default();
+        for _ in 0..20 {
+            assert!(est.observe(u64::MAX, 50) <= 50);
+        }
+        assert_eq!(est.uncertainty_us(), Some(0));
+        assert!(est.observe(1, u64::MAX) <= u64::MAX);
+        assert_eq!(est.resets(), 1);
     }
 
     #[test]

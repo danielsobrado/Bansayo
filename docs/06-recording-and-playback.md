@@ -109,3 +109,5 @@ sample-and-hold. A test asserts replay-to-replay equality.
 ### Recording integrity and privacy
 
 New input recordings omit RTSP connection URLs, SlimeVR connection endpoints and the LAN token-file path from their stored configuration. Existing recordings created before this change may contain camera credentials; treat them as sensitive, and rotate exposed credentials if such a recording was shared. A recording that loses queued events remains on disk for recovery but is not marked finalised or accepted for replay. Replay verifies the final file length against session metadata. This does not authenticate a recording or guarantee physical sensor accuracy.
+
+Golden promotion verifies the original completed file and writes the actual compressed size to its copied metadata. Calibration profiles excluded because the camera identity is unconfirmed are preserved as stale in new recording contexts.

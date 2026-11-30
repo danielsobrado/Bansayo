@@ -89,7 +89,10 @@ pub fn heading_error(
     }
     let cam = camera * axis;
     let imu = corrected(mounted, heading) * axis;
-    let min = min_tilt_deg.to_radians().sin();
+    if !heading.is_finite() || !min_tilt_deg.is_finite() {
+        return Err(Suppressed::Degenerate);
+    }
+    let min = min_tilt_deg.to_radians().sin().max(1e-9);
     let horizontal = |v: &V3| v.x.hypot(v.z);
     if horizontal(&cam) < min || horizontal(&imu) < min {
         return Err(Suppressed::Degenerate);
@@ -104,7 +107,16 @@ pub fn step(
     t_us: u64,
     cfg: &FusionConfig,
 ) -> Result<f64, Suppressed> {
-    if !error.is_finite() || state.last_us.is_some_and(|last| t_us <= last) {
+    if !error.is_finite()
+        || !state.yaw_rad.is_finite()
+        || !cfg.max_heading_correction_deg_s.is_finite()
+        || cfg.max_heading_correction_deg_s < 0.0
+        || !cfg.heading_time_constant_s.is_finite()
+        || cfg.heading_time_constant_s <= 0.0
+        || !cfg.heading_outlier_deg.is_finite()
+        || cfg.heading_outlier_deg <= 0.0
+        || state.last_us.is_some_and(|last| t_us <= last)
+    {
         return Err(Suppressed::Degenerate);
     }
     let dt = state
@@ -132,6 +144,17 @@ mod tests {
 
     fn shin_down() -> V3 {
         V3::new(0.0, -0.4, 0.0)
+    }
+
+    #[test]
+    fn invalid_replayed_parameters_do_not_poison_heading() {
+        let cfg = FusionConfig {
+            max_heading_correction_deg_s: -1.0,
+            ..Default::default()
+        };
+        let mut state = HeadingState::default();
+        assert_eq!(step(&mut state, 0.2, 1000, &cfg), Err(Suppressed::Degenerate));
+        assert_eq!(state, HeadingState::default());
     }
 
     #[test]

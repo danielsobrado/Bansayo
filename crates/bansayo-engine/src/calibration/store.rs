@@ -140,7 +140,11 @@ impl Store {
                 let mut s = summary(p);
                 if !valid_profile(p) {
                     s.state = CalibrationState::Invalid;
-                } else if self.stale.contains(&p.id) {
+                } else if self.stale.contains(&p.id)
+                    || p.subject.device_id.as_ref().is_some_and(|id| {
+                        self.identity_unconfirmed.contains(id)
+                    })
+                {
                     s.state = CalibrationState::Stale;
                 }
                 s

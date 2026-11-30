@@ -57,6 +57,8 @@ void app_main(void)
     uint32_t sent = 0, failed = 0;
     unsigned count = 0, actual_rate = 0, read_errors = 0;
     int64_t previous = 0, last_diag = esp_timer_get_time(), last_ui = 0;
+    const TickType_t period_ticks = pdMS_TO_TICKS(TRACKER_PERIOD_MS) > 0 ?
+        pdMS_TO_TICKS(TRACKER_PERIOD_MS) : 1;
     TickType_t wake = xTaskGetTickCount();
 #ifdef CONFIG_BANSAYO_MAG_DIAGNOSTICS
     int64_t last_mag = 0;
@@ -64,7 +66,7 @@ void app_main(void)
     unsigned mag_index = 0;
 #endif
     for (;;) {
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(TRACKER_PERIOD_MS));
+        vTaskDelayUntil(&wake, period_ticks);
         if (tracker_display_recalibrate()) {
             calibrated = false;
             memset(&calibration, 0, sizeof(calibration));
@@ -145,7 +147,7 @@ void app_main(void)
         }
         /* Do not emit catch-up bursts after slow peripheral work. */
         const TickType_t current = xTaskGetTickCount();
-        if ((TickType_t)(current - wake) >= pdMS_TO_TICKS(TRACKER_PERIOD_MS))
+        if ((TickType_t)(current - wake) >= period_ticks)
             wake = current;
     }
 }
