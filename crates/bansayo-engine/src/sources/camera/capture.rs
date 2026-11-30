@@ -40,6 +40,8 @@ pub fn host_of(url: &str) -> String {
     rest.split('/').next().unwrap_or_default().to_owned()
 }
 
+const MAX_JPEG_BUFFER_BYTES: usize = 32 * 1024 * 1024;
+
 /// Takes the first complete JPEG (SOI … EOI) from the front of `buf`, dropping bytes before it.
 pub fn take_jpeg(buf: &mut Vec<u8>) -> Option<Vec<u8>> {
     let start = buf.windows(2).position(|w| w == [0xFF, 0xD8])?;
@@ -100,7 +102,7 @@ impl Ffmpeg {
             ])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
+            .stderr(std::process::Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -135,19 +137,14 @@ impl Ffmpeg {
         let _ = self.child.kill();
     }
 
-    /// Why ffmpeg stopped: its last error line, without credentials.
+    /// Avoid a blocked stderr pipe and never expose ffmpeg's unredacted diagnostics.
     fn failure(&mut self) -> String {
+        let status = self.child.try_wait().ok().flatten();
         self.stop();
-        let mut err = String::new();
-        if let Some(mut e) = self.child.stderr.take() {
-            let _ = std::io::Read::read_to_string(&mut e, &mut err);
+        match status {
+            Some(status) => format!("{}: ffmpeg exited ({status})", self.label),
+            None => format!("{}: ffmpeg stream ended", self.label),
         }
-        let last = err
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("stream ended");
-        format!("{}: {}", self.label, redact(last))
     }
 }
 
@@ -160,7 +157,13 @@ impl Capture for Ffmpeg {
             let mut chunk = [0u8; 65536];
             match std::io::Read::read(&mut self.out, &mut chunk) {
                 Ok(0) | Err(_) => return Err(self.failure()),
-                Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
+                Ok(n) => {
+                    if self.buf.len() + n > MAX_JPEG_BUFFER_BYTES {
+                        self.stop();
+                        return Err(format!("{}: JPEG buffer limit exceeded", self.label));
+                    }
+                    self.buf.extend_from_slice(&chunk[..n]);
+                }
             }
         };
         let started = Instant::now();

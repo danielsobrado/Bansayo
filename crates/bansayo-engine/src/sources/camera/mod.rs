@@ -174,6 +174,7 @@ impl CameraSource {
 struct Frame {
     image: Arc<RgbImage>,
     t_us: u64,
+    generation: u64,
     settings: Option<CameraSettingsStatus>,
     recorded: Option<Vec<Option<Landmark2D>>>,
 }
@@ -181,6 +182,7 @@ struct Frame {
 /// Newest frame per camera plus a wake-up for the inference thread.
 struct Slots {
     frames: Vec<Mutex<Option<Frame>>>,
+    generations: Vec<Mutex<u64>>,
     marker_frames: Vec<Mutex<Option<Frame>>>,
     marker_fresh: Mutex<bool>,
     marker_wake: Condvar,
@@ -203,6 +205,7 @@ impl Source for CameraSource {
         let _guard = StopOnDrop(stop.clone());
         let slots = Arc::new(Slots {
             frames: self.spec.cameras.iter().map(|_| Mutex::new(None)).collect(),
+            generations: self.spec.cameras.iter().map(|_| Mutex::new(0)).collect(),
             marker_frames: self.spec.cameras.iter().map(|_| Mutex::new(None)).collect(),
             marker_fresh: Mutex::new(false),
             marker_wake: Condvar::new(),
@@ -229,6 +232,8 @@ impl Source for CameraSource {
                 self.data_dir.clone(),
             );
             let management = self.management.clone();
+            let previews = self.previews.clone();
+            let fiducials = self.fiducials.clone();
             std::thread::Builder::new()
                 .name(format!("capture-{}", camera.id))
                 .spawn(move || {
@@ -239,6 +244,8 @@ impl Source for CameraSource {
                         runtime: &runtime,
                         data_dir: &data_dir,
                         management: &management,
+                        previews: &previews,
+                        fiducials: &fiducials,
                     };
                     capture_loop(index, &camera, &slots, &stop, &context, &shared)
                 })
@@ -295,14 +302,23 @@ impl Source for CameraSource {
     }
 }
 
-fn link(context: &SourceContext, id: &DeviceId, connected: bool) {
-    let _ = context
-        .events
-        .try_send(Ingest::Event(SourceEvent::DeviceLink {
-            device_id: id.clone(),
-            connected,
-            t_us: context.clock.now_us(),
-        }));
+fn link(context: &SourceContext, id: &DeviceId, connected: bool, stop: &AtomicBool) -> bool {
+    let mut event = Ingest::Event(SourceEvent::DeviceLink {
+        device_id: id.clone(),
+        connected,
+        t_us: context.clock.now_us(),
+    });
+    while !stop.load(Ordering::Relaxed) && !context.cancel.is_cancelled() {
+        match context.events.try_send(event) {
+            Ok(()) => return true,
+            Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => return false,
+            Err(tokio::sync::mpsc::error::TrySendError::Full(pending)) => {
+                event = pending;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+    false
 }
 
 /// What a capture thread shares with the rest of the engine.
@@ -313,6 +329,8 @@ struct Shared<'a> {
     runtime: &'a crate::sources::RuntimeMap,
     data_dir: &'a std::path::Path,
     management: &'a crate::config::CameraManagementConfig,
+    previews: &'a Previews,
+    fiducials: &'a FiducialPreviews,
 }
 
 fn capture_loop(
@@ -331,6 +349,7 @@ fn capture_loop(
     } = *shared;
     let mut last_failure = String::new();
     let mut connected = true;
+    let mut generation = 0;
     let mut time = crate::clock::SourceTime::default();
     let mut life = lifecycle::Lifecycle::new(camera, shared.runtime, shared.data_dir);
     let requested = || {
@@ -383,6 +402,9 @@ fn capture_loop(
                             );
                         }
                         Ok(image) => {
+                            if stop.load(Ordering::Relaxed) {
+                                return;
+                            }
                             // Arrival is the closest instant to acquisition this API exposes.
                             let now = context.clock.now_us();
                             timing.record(
@@ -393,12 +415,15 @@ fn capture_loop(
                             let (t_us, _) = time.map(None, now, camera.latency_us);
                             life.frame(now, capture.decode_us(), shared.management.warn_fps_ratio);
                             if !connected {
+                                if !link(context, &camera.id, true, stop) {
+                                    return;
+                                }
                                 connected = true;
-                                link(context, &camera.id, true);
                             }
                             let frame = Frame {
                                 image: Arc::new(image),
                                 t_us,
+                                generation,
                                 settings: applied.as_ref().map(|(_, s)| s.clone()),
                                 recorded: capture.recorded_landmarks(),
                             };
@@ -438,8 +463,27 @@ fn capture_loop(
         }
         life.lost(&failure);
         if connected {
+            let Ok(mut current) = slots.generations[index].lock() else {
+                return;
+            };
+            generation += 1;
+            *current = generation;
+            if let Ok(mut frame) = slots.frames[index].lock() {
+                *frame = None;
+            }
+            if let Ok(mut frame) = slots.marker_frames[index].lock() {
+                *frame = None;
+            }
+            if let Ok(mut previews) = shared.previews.write() {
+                previews.remove(&camera.id);
+            }
+            if let Ok(mut fiducials) = shared.fiducials.write() {
+                fiducials.remove(&camera.id);
+            }
+            if !link(context, &camera.id, false, stop) {
+                return;
+            }
             connected = false;
-            link(context, &camera.id, false);
         }
         std::thread::sleep(REOPEN_AFTER);
     }
@@ -457,6 +501,7 @@ fn inference_loop(
     let n = spec.cameras.len();
     let mut tracks: Vec<pose::Track> = (0..n).map(|_| pose::Track::default()).collect();
     let mut seqs = vec![0u64; n];
+    let mut generations = vec![0u64; n];
     let mut last_preview = vec![0u64; n];
     let mut next = 0;
     while !stop.load(Ordering::Relaxed) {
@@ -480,6 +525,10 @@ fn inference_loop(
         };
         next = i + 1;
         let camera = &spec.cameras[i];
+        if generations[i] != frame.generation {
+            generations[i] = frame.generation;
+            tracks[i] = pose::Track::default();
+        }
         let started = source.timing.on().then(std::time::Instant::now);
         let detection = match frame.recorded.clone() {
             Some(points) => Some(pose::Detection {
@@ -519,6 +568,10 @@ fn inference_loop(
                 found
             }
         };
+        let current = slots.generations[i].lock().map_err(|e| e.to_string())?;
+        if *current != frame.generation || stop.load(Ordering::Relaxed) {
+            continue;
+        }
         lifecycle::inferred(&source.runtime, &camera.id, frame.t_us);
         if let Some(s) = started {
             let now = context.clock.now_us();
@@ -659,6 +712,10 @@ fn marker_loop(
                 context.clock.now_us(),
                 started.elapsed().as_micros() as u64,
             );
+        }
+        let current = slots.generations[i].lock().map_err(|e| e.to_string())?;
+        if *current != frame.generation || stop.load(Ordering::Relaxed) {
+            continue;
         }
         let camera = &source.spec.cameras[i];
         let snapshot = fiducial::Snapshot {

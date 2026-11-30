@@ -190,10 +190,14 @@ impl AtomState {
             self.known = false;
             self.since = None;
             self.prev = None;
+            self.reset_latch();
             return;
         };
         let Some(r) = refs.value(a) else {
             self.known = false;
+            self.since = None;
+            self.prev = None;
+            self.reset_latch();
             return;
         };
         self.known = true;
@@ -205,6 +209,7 @@ impl AtomState {
             self.known = false;
             self.since = None;
             self.prev = None;
+            self.reset_latch();
             return;
         }
         let prev = self.prev;
@@ -434,6 +439,7 @@ impl Machine {
             .values
             .iter()
             .filter_map(|v| v.evidence.t_obs_us)
+            .filter(|t| *t <= frame.t_us)
             .max()
             .unwrap_or(frame.t_us);
         if self.finished() {

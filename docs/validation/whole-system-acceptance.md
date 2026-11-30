@@ -62,3 +62,10 @@ The VR clinic runner uses `config/sim-training.yaml` (three 60 Hz cameras and lo
 Simulator soak reports now require the expected rig device count, at least 45 engine frames/s and 20 frames/s from each expected camera in each complete five-second sampling interval. The provisional 128 MiB ceiling applies to peak sampled RSS growth, not just the final sample. These are configurable engineering smoke-test defaults, not hardware performance targets. Consolidation revalidates the raw windows rather than trusting a supplied pass flag. Optical timing rejects missing camera sequence numbers instead of differentiating over dropped frames.
 
 Manual simulated disconnects now reject queued pre-transition observations and contradictory source link events at the engine command boundary. The mixed recovery gate compares distinct state revisions, since counter-only state updates are published at one-second cadence.
+
+### Additional hardware review checks
+
+- Disconnect and reconnect one physical camera while pose inference is busy. Confirm old landmarks, fiducials and preview images do not survive the link transition, and other cameras keep tracking. Mixed-schema cameras must not disable a compatible reconstruction group.
+- Validate DirectML inference on the actual installed ONNX models and GPU, including model-load failures and invalid/empty output recovery.
+- Measure ESP Mosaico heap, task stack high-water marks, sample cadence, and transport gaps during a long hardware run. Host firmware tests do not exercise the board BSP.
+- Review database and recording disk consumption before enabling any automatic deletion. The existing retention configuration is validated but not enforced by a background retention job. Do not delete user recordings implicitly during migration or review.

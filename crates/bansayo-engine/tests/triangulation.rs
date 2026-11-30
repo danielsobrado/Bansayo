@@ -762,3 +762,18 @@ fn duplicate_and_nearly_opposing_rays_are_not_independent_geometry() {
     assert!(point(&[(&first.id, &c1, &a), (&first.id, &c1, &a)], &cfg).is_none());
     assert!(point(&[(&first.id, &c1, &a), (&second.id, &c2, &b)], &cfg).is_none());
 }
+
+#[test]
+fn a_newer_incompatible_schema_does_not_disable_compatible_cameras() {
+    let mut rig = rig(&RING[..3], 0.0, false);
+    let truth = rig.truth(Motion::Standing, 0.5);
+    for i in 0..2 {
+        let frame = rig.view(i, &truth, 1, NOW);
+        rig.see(frame);
+    }
+    let mut unrelated = rig.view(2, &truth, 1, NOW + 1_000);
+    unrelated.schema_id = "other-schema".into();
+    rig.see(unrelated);
+    let points = rig.points(NOW + 1_000);
+    assert!(points.iter().flatten().count() > 5);
+}

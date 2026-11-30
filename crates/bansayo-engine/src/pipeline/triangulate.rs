@@ -309,15 +309,29 @@ pub fn triangulate_with_noise_floor(
             Some((id, camera, frames, [intrinsics, extrinsics]))
         })
         .collect();
+    let newest_us = views
+        .iter()
+        .filter_map(|v| v.2.last().map(|l| l.frame_meta.t_us))
+        .max()?;
+    // Choose the largest compatible group within the current time window. One
+    // newer camera using another landmark schema must not disable the others.
     let newest = views
         .iter()
-        .map(|v| *v.2.last().unwrap_or_else(|| unreachable!()))
-        .max_by_key(|l| l.frame_meta.t_us)?;
-    let (newest_us, schema, len) = (
-        newest.frame_meta.t_us,
-        newest.schema_id.clone(),
-        newest.points.len(),
-    );
+        .filter_map(|v| v.2.last().copied())
+        .filter(|l| newest_us - l.frame_meta.t_us <= skew_us)
+        .max_by_key(|candidate| {
+            let count = views
+                .iter()
+                .filter_map(|v| v.2.last().copied())
+                .filter(|l| {
+                    newest_us - l.frame_meta.t_us <= skew_us
+                        && l.schema_id == candidate.schema_id
+                        && l.points.len() == candidate.points.len()
+                })
+                .count();
+            (count, candidate.frame_meta.t_us)
+        })?;
+    let (schema, len) = (newest.schema_id.clone(), newest.points.len());
     views.retain(|(_, _, frames, _)| {
         frames.last().is_some_and(|l| {
             newest_us - l.frame_meta.t_us <= skew_us
