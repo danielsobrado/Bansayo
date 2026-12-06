@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Pairing links used to open this screen; Settings owns them now.
-        if (intent?.data != null) startActivity(Intent(this, SettingsActivity::class.java).setData(intent.data))
+        intent?.let(::routePairing)
         // Fits one phone screen; the scroll is only a fallback for large fonts or small displays.
         screen(
             scroll(
@@ -71,7 +71,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.data != null) startActivity(Intent(this, SettingsActivity::class.java).setData(intent.data))
+        routePairing(intent)
+    }
+
+    private fun routePairing(intent: Intent) {
+        val uri = intent.data ?: return
+        val target = if (uri.scheme == "bansayo" && uri.host == "sensor-pair") SensorPairingActivity::class.java else SettingsActivity::class.java
+        startActivity(Intent(this, target).setData(uri))
+        intent.data = null
     }
 
     override fun onResume() {

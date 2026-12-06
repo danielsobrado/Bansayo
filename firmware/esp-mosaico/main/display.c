@@ -4,6 +4,7 @@
 #include "bsp/esp_mosaico.h"
 #include "esp_log.h"
 #include <stdatomic.h>
+#include <string.h>
 
 static atomic_bool recalibrate;
 static atomic_bool setup_requested;
@@ -11,6 +12,9 @@ static atomic_bool setup_requested;
 static lv_obj_t *details;
 static lv_obj_t *setup_button;
 static lv_obj_t *calibrate_button;
+#if LV_USE_QRCODE
+static lv_obj_t *pairing_qr;
+#endif
 static void on_setup(lv_event_t *event)
 {
     (void)event;
@@ -98,9 +102,40 @@ void tracker_display_setup(const char *ssid, const char *password)
     if (!details || !bsp_display_lock(1000)) return;
     lv_obj_add_flag(setup_button, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(calibrate_button, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text_fmt(details, "Join Wi-Fi: %s\nPassword: %s\nOpen http://192.168.4.1\nSetup closes after 5 minutes.", ssid, password);
+    lv_obj_set_width(details, 440);
+#if LV_USE_QRCODE
+    if (pairing_qr) { lv_obj_delete(pairing_qr); pairing_qr = NULL; }
+#endif
+    lv_label_set_text_fmt(details, "%s\n%s", ssid, password);
     bsp_display_unlock();
 #else
     (void)ssid; (void)password;
+#endif
+}
+
+void tracker_display_pairing(const char *ssid, const char *password, const char *uri)
+{
+#if CONFIG_BANSAYO_DISPLAY && CONFIG_BSP_DISPLAY_LVGL_ENABLE
+    if (!details || !bsp_display_lock(1000)) return;
+    lv_obj_add_flag(setup_button, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(calibrate_button, LV_OBJ_FLAG_HIDDEN);
+#if LV_USE_QRCODE
+    lv_obj_set_width(details, 205);
+    lv_label_set_text_fmt(details, "Scan in Bansayo\n\nWi-Fi: %s\nPassword: %s\n\nJoin this network.\nExpires in 5 min.", ssid, password);
+    lv_obj_t *qr = lv_qrcode_create(lv_screen_active());
+    pairing_qr = qr;
+    lv_qrcode_set_size(qr, 220);
+    lv_qrcode_set_dark_color(qr, lv_color_black());
+    lv_qrcode_set_light_color(qr, lv_color_white());
+    lv_obj_set_style_border_color(qr, lv_color_white(), 0);
+    lv_obj_set_style_border_width(qr, 8, 0);
+    lv_obj_align(qr, LV_ALIGN_RIGHT_MID, -14, 12);
+    lv_qrcode_update(qr, uri, strlen(uri));
+#else
+    lv_label_set_text_fmt(details, "Join Wi-Fi: %s\nPassword: %s\nEnter code in Bansayo:\n%s\nExpires in 5 min.", ssid, password, uri);
+#endif
+    bsp_display_unlock();
+#else
+    (void)ssid; (void)password; (void)uri;
 #endif
 }

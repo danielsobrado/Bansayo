@@ -10,3 +10,5 @@ void tracker_display_update(const char *status, const bimu_sample_t *sample,
 
 bool tracker_display_setup_requested(void);
 void tracker_display_setup(const char *ssid, const char *password);
+
+void tracker_display_pairing(const char *ssid, const char *password, const char *uri);

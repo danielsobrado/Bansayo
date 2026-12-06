@@ -17,11 +17,12 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <stdatomic.h>
+#include "pairing_crypto.h"
 
 static const char *TAG = "tracker_setup";
 static const char *NS = "bansayo_wifi";
 static atomic_bool saved;
-static char form_token[33];
+static uint8_t pairing_key[PAIRING_KEY_BYTES];
 enum { SETUP_SECONDS = 300, FORM_MAX = 768 };
 
 static bool valid(const tracker_wifi_settings_t *s)
@@ -121,49 +122,63 @@ static esp_err_t page(httpd_req_t *req)
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'");
-    char html[1200];
-    const int size = snprintf(html, sizeof(html),
-        "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
-        "<title>Bansayo sensor setup</title><h1>Bansayo sensor setup</h1>"
-        "<p>Enter the training Wi-Fi and the receiver address shown in Sensor Lab before joining this setup network.</p>"
-        "<form method=post action=/save autocomplete=off><input type=hidden name=token value=%s>"
-        "<p>Wi-Fi name <input name=ssid maxlength=32 required></p>"
-        "<p>Wi-Fi password <input name=password type=password minlength=8 maxlength=63 required></p>"
-        "<p>Receiver IPv4 <input name=target maxlength=15 required></p>"
-        "<p>UDP port <input name=port type=number min=1 max=65535 value=7710 required></p>"
-        "<button>Save and restart</button></form>", form_token);
-    if (size < 0 || (size_t)size >= sizeof(html)) return ESP_FAIL;
-    return httpd_resp_send(req, html, size);
+    return httpd_resp_sendstr(req, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<title>Bansayo sensor setup</title><h1>Open Bansayo to pair</h1>"
+        "<p>Scan the code on the sensor in Bansayo. Wi-Fi credentials are accepted only in encrypted setup requests.</p>");
 }
 
 static esp_err_t save(httpd_req_t *req)
 {
-    if (atomic_load(&saved) || req->content_len == 0 || req->content_len >= FORM_MAX)
+    if (atomic_load(&saved) || req->content_len <= PAIRING_OVERHEAD || req->content_len >= FORM_MAX)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid request");
+    uint8_t encrypted[FORM_MAX];
     char body[FORM_MAX];
     size_t used = 0;
     while (used < req->content_len) {
-        int n = httpd_req_recv(req, body + used, req->content_len - used);
+        int n = httpd_req_recv(req, (char *)encrypted + used, req->content_len - used);
         if (n <= 0) return ESP_FAIL;
         used += (size_t)n;
     }
-    body[used] = 0;
-    char token[33];
-    if (!field(body, "token", token, sizeof(token)) || strcmp(token, form_token) != 0)
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid setup token");
+    size_t plain_size = 0;
+    if (!pairing_decrypt(pairing_key, encrypted, used, (uint8_t *)body, sizeof(body) - 1, &plain_size))
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid encrypted setup request");
+    if (memchr(body, 0, plain_size)) {
+        pairing_wipe(body, sizeof(body));
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid setup fields");
+    }
+    body[plain_size] = 0;
     tracker_wifi_settings_t s = {0};
     char port[6];
-    if (!field(body, "ssid", s.ssid, sizeof(s.ssid)) ||
-        !field(body, "password", s.password, sizeof(s.password)) ||
-        !field(body, "target", s.target, sizeof(s.target)) ||
-        !field(body, "port", port, sizeof(port)))
+    const bool fields_ok = field(body, "ssid", s.ssid, sizeof(s.ssid)) &&
+        field(body, "password", s.password, sizeof(s.password)) &&
+        field(body, "target", s.target, sizeof(s.target)) &&
+        field(body, "port", port, sizeof(port));
+    pairing_wipe(body, sizeof(body));
+    if (!fields_ok) {
+        pairing_wipe(&s, sizeof(s));
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid fields");
+    }
     for (const char *p = port; *p; ++p)
-        if (!isdigit((unsigned char)*p)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid port");
+        if (!isdigit((unsigned char)*p)) {
+            pairing_wipe(&s, sizeof(s));
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid port");
+        }
     const unsigned long number = strtoul(port, NULL, 10);
-    if (!number || number > 65535) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid port");
+    if (!number || number > 65535) {
+        pairing_wipe(&s, sizeof(s));
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid port");
+    }
     s.port = (uint16_t)number;
-    if (!valid(&s)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid Wi-Fi or receiver settings");
+    if (!valid(&s)) {
+        pairing_wipe(&s, sizeof(s));
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid Wi-Fi or receiver settings");
+    }
+    uint8_t reply[PAIRING_OVERHEAD + 2];
+    size_t reply_size = 0;
+    if (!pairing_encrypt_reply(pairing_key, encrypted, reply, sizeof(reply), &reply_size)) {
+        pairing_wipe(&s, sizeof(s));
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Setup response unavailable");
+    }
     nvs_handle_t h;
     esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
     if (err == ESP_OK) {
@@ -171,11 +186,12 @@ static esp_err_t save(httpd_req_t *req)
         if (err == ESP_OK) err = nvs_commit(h);
         nvs_close(h);
     }
+    pairing_wipe(&s, sizeof(s));
     if (err != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Settings not saved");
-    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    err = httpd_resp_sendstr(req, "Saved. Sensor will restart. Rejoin training Wi-Fi and open Sensor Lab to verify packets.");
     atomic_store(&saved, true);
-    return err;
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_set_type(req, "application/octet-stream");
+    return httpd_resp_send(req, (const char *)reply, reply_size);
 }
 
 esp_err_t tracker_provision_run(void)
@@ -199,9 +215,11 @@ esp_err_t tracker_provision_run(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_AP), TAG, "mode");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_AP, &ap), TAG, "AP config");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "AP start");
-    snprintf(form_token, sizeof(form_token), "%08lx%08lx%08lx%08lx",
-        (unsigned long)esp_random(), (unsigned long)esp_random(),
-        (unsigned long)esp_random(), (unsigned long)esp_random());
+    esp_fill_random(pairing_key, sizeof(pairing_key));
+    char uri[96] = "bansayo://sensor-pair#";
+    const size_t prefix = strlen(uri);
+    for (size_t i = 0; i < sizeof(pairing_key); ++i)
+        snprintf(uri + prefix + 2*i, 3, "%02x", (unsigned)pairing_key[i]);
     httpd_handle_t server = NULL;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.recv_wait_timeout = 5;
@@ -212,11 +230,14 @@ esp_err_t tracker_provision_run(void)
     if (result == ESP_OK) result = httpd_register_uri_handler(server, &get);
     if (result == ESP_OK) result = httpd_register_uri_handler(server, &post);
     if (result == ESP_OK) {
-        tracker_display_setup((char *)ap.ap.ssid, (char *)ap.ap.password);
+        tracker_display_pairing((char *)ap.ap.ssid, (char *)ap.ap.password, uri);
+        pairing_wipe(uri, sizeof(uri));
         for (unsigned i = 0; i < SETUP_SECONDS && !atomic_load(&saved); ++i)
             vTaskDelay(pdMS_TO_TICKS(1000));
     }
     if (server) httpd_stop(server);
+    pairing_wipe(pairing_key, sizeof(pairing_key));
+    pairing_wipe(uri, sizeof(uri));
     esp_wifi_stop();
     if (atomic_load(&saved)) {
         vTaskDelay(pdMS_TO_TICKS(500));
