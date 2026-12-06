@@ -4,6 +4,7 @@ import { Dialog } from "../../ui/Dialog";
 import { useSampled } from "../../engine/hooks";
 import { freshLandmarks } from "../../engine/stores";
 import { cameraReadiness } from "./cameraReadiness";
+import { CameraLabPanel } from "./CameraLabPanel";
 import styles from "./cameraSetup.module.css";
 
 const steps = ["Connect and identify", "Calibrate lenses and floor", "Check timing and coverage", "Verify reconstruction"] as const;
@@ -31,8 +32,7 @@ export function CameraSetupWizard({ cameras, feature, onClose }: {
       <label><input type="checkbox" checked={mounted} onChange={e => setMounted(e.target.checked)} /> I have verified camera identities and mounting.</label>
     </>}
     {step === 1 && <>
-      <p>For a new rig, stop the engine and run the ChArUco capture tool. Press Space for varied stationary lens views and F for the board flat on the floor. Restart the engine and import the solved profiles. Use the measured square size and matching camera IDs and resolution.</p>
-      <p className="subtle">External capture is required in this version. See README → Attach physical cameras. You can close and reopen this guide after calibration.</p>
+      <p>Use the integrated lab below to capture, solve and review calibration without stopping the engine. For non-USB cameras or named rooms, use the external calibration procedure in the README.</p>
       <label><input type="checkbox" checked={floor} onChange={e => setFloor(e.target.checked)} /> I have verified the floor reference and camera placement.</label>
     </>}
     {step === 2 && <>
@@ -44,6 +44,7 @@ export function CameraSetupWizard({ cameras, feature, onClose }: {
       <p>3D feature: <strong>{feature?.state ?? "Unavailable"}</strong>. Inspect the floor grid, joint positions, reprojection errors and both camera feeds while standing and moving.</p>
       <p className="subtle">Finishing this guide does not certify physical accuracy. Record a known-distance static target and slow movements before testing fast kicks.</p>
     </>}
+    <CameraLabPanel cameras={cameras} step={step} />
     <div className={styles.tableWrap}><table className={styles.table}>
       <thead><tr><th>Camera</th><th>Connection / identity</th><th>Calibration / size</th><th>Capture / inference</th><th>Landmarks</th><th>Jitter / replaced</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.id}>

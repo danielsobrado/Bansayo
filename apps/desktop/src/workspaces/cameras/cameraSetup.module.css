@@ -3,3 +3,7 @@
 .table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .table th, .table td { text-align: left; padding: 0.55rem; border-bottom: 1px solid var(--line); }
 .table small { color: var(--ink-2); }
+
+.lab { display: grid; gap: 0.65rem; padding: 0.8rem; border: 1px solid var(--line); border-radius: var(--radius-float); }
+.controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lab input[type="number"] { width: 7rem; }

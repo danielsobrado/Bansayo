@@ -60,7 +60,7 @@ export function verticalFov(i: CameraIntrinsicsData): number {
   return 2 * Math.atan(i.image_size_px[1] / 2 / i.fy_px);
 }
 
-const UNUSABLE: ReadonlySet<string> = new Set(["missing", "invalid"]);
+const UNUSABLE: ReadonlySet<string> = new Set(["missing", "invalid", "stale"]);
 
 /** The room an extrinsics profile belongs to; `null` is the default room. */
 export function roomOf(c: CalibrationProfileSummary): string | null {

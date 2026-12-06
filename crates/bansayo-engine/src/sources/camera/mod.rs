@@ -9,6 +9,9 @@ pub mod capture;
 pub mod controls;
 pub mod fiducial;
 pub mod identity;
+pub mod lab;
+mod lab_solver;
+mod lab_timing;
 pub mod lifecycle;
 pub mod modes;
 pub mod pose;
@@ -119,6 +122,7 @@ pub fn apply_settings(
 pub struct CameraSource {
     pub spec: CameraSourceSpec,
     pub previews: Previews,
+    pub lab: lab::CameraLab,
     pub fiducials: FiducialPreviews,
     pub settings: CameraSettings,
     pub timing: crate::diagnostics::Timings,
@@ -236,6 +240,7 @@ impl Source for CameraSource {
                 );
                 let management = self.management.clone();
                 let previews = self.previews.clone();
+                let lab = self.lab.clone();
                 let fiducials = self.fiducials.clone();
                 let fatal = fatal_tx.clone();
                 let worker = std::thread::Builder::new()
@@ -249,6 +254,7 @@ impl Source for CameraSource {
                             data_dir: &data_dir,
                             management: &management,
                             previews: &previews,
+                            lab: &lab,
                             fiducials: &fiducials,
                         };
                         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -341,6 +347,7 @@ impl Source for CameraSource {
             }
         }
         for camera in &self.spec.cameras {
+            self.lab.forget(&camera.id);
             if let Ok(mut previews) = self.previews.write() {
                 previews.remove(&camera.id);
             }
@@ -380,6 +387,7 @@ struct Shared<'a> {
     data_dir: &'a std::path::Path,
     management: &'a crate::config::CameraManagementConfig,
     previews: &'a Previews,
+    lab: &'a lab::CameraLab,
     fiducials: &'a FiducialPreviews,
 }
 
@@ -422,6 +430,7 @@ fn capture_loop(
                 tracing::info!(camera=%camera.id, format=%capture.describe(), "Camera opened");
                 last_failure.clear();
                 life.opened(capture.negotiated());
+                let opened_at = std::time::Instant::now();
                 // Applied after the stream is open: the device then holds them while streaming.
                 let mut applied: Option<(u64, CameraSettingsStatus)> = None;
                 loop {
@@ -477,6 +486,9 @@ fn capture_loop(
                                 settings: applied.as_ref().map(|(_, s)| s.clone()),
                                 recorded: capture.recorded_landmarks(),
                             };
+                            if matches!(&camera.backend, Backend::Device(_)) {
+                                shared.lab.observe(&camera.id, &frame.image, now, opened_at);
+                            }
                             if camera.fiducials {
                                 if let Ok(mut target) = slots.marker_frames[index].lock() {
                                     *target = Some(frame.clone());
@@ -512,6 +524,7 @@ fn capture_loop(
             last_failure = failure.clone();
         }
         life.lost(&failure);
+        shared.lab.forget(&camera.id);
         if connected {
             let Ok(mut current) = slots.generations[index].lock() else {
                 return;

@@ -135,7 +135,12 @@ still requires recapture.
 
 Open Cameras → Setup guide to compare camera identities, calibration, live landmark coverage,
 capture/inference rates, jitter and latest frame timestamp spread. The guide is a readiness
-check, not a physical accuracy certificate. Capture and solve still use the external script.
+check, not a physical accuracy certificate. With local USB cameras the integrated lab captures full-resolution
+frames directly from the running engine, saves a dataset under the engine data directory (camera-lab),
+runs the bundled ChArUco solver with local Python 3.11+ / OpenCV / NumPy, and lets you review RMS
+before explicitly applying default-room profiles. It also measures relative arrival timing from the
+actual USB capture threads using a common light. Keep the board and camera mounts stationary during
+each calibration capture. External scripts remain available for other camera types and named rooms.
 
 For an optical timing check, stop the engine and aim both cameras at the same steady light
 source occupying the central fifth of each image. Keep the light off during warmup, then

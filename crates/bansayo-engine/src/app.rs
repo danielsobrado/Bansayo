@@ -103,6 +103,7 @@ pub async fn start(config: Validated) -> Result<EngineHandle, EngineError> {
         (1e6 / config.config.engine.publish_rate_hz) as u64,
     );
     let previews = Previews::default();
+    let camera_lab = crate::sources::camera::lab::CameraLab::default();
     let fiducials = crate::sources::camera::FiducialPreviews::default();
     let camera_settings = crate::sources::camera::CameraSettings::default();
     let runtime = crate::sources::RuntimeMap::default();
@@ -123,6 +124,7 @@ pub async fn start(config: Validated) -> Result<EngineHandle, EngineError> {
         let source = CameraSource {
             spec: spec.clone(),
             previews: previews.clone(),
+            lab: camera_lab.clone(),
             fiducials: fiducials.clone(),
             settings: camera_settings.clone(),
             timing: timing.clone(),
@@ -301,6 +303,7 @@ pub async fn start(config: Validated) -> Result<EngineHandle, EngineError> {
         publish_rate: config.config.engine.publish_rate_hz,
         cancel: cancel.clone(),
         previews,
+        camera_lab,
         fiducials,
         camera_settings,
         runtime: runtime.clone(),

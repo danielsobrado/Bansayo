@@ -111,5 +111,6 @@ describe("camera calibration to pose and frustum", () => {
       ),
     ).toEqual([]);
     expect(calibratedCameras(profiles().slice(1))).toEqual([]);
+    expect(calibratedCameras(profiles().map(p => ({ ...p, state: "stale" as const })))).toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
 //! HTTP boundary: only pipeline commands and shared contracts cross into the engine.
+mod camera_lab;
 mod control;
 mod diagnostic_recording;
 mod inspection;
@@ -28,6 +29,7 @@ pub struct Api {
     pub publish_rate: f64,
     pub cancel: CancellationToken,
     pub previews: crate::sources::camera::Previews,
+    pub camera_lab: crate::sources::camera::lab::CameraLab,
     pub fiducials: crate::sources::camera::FiducialPreviews,
     pub camera_settings: crate::sources::camera::CameraSettings,
     pub runtime: crate::sources::RuntimeMap,
@@ -82,6 +84,7 @@ pub fn router(api: Api) -> Router {
         .route("/api/v1/calibration/reference-pose", post(capture))
         .route("/api/v1/calibration/profiles", post(import_profiles))
         .route("/api/v1/stream", get(ws::upgrade))
+        .route("/api/v1/camera-lab", post(camera_lab::action))
         .route("/api/v1/cameras/{id}/preview.jpg", get(preview))
         .route("/api/v1/cameras/{id}/fiducials", get(fiducials))
         .route("/api/v1/cameras/{id}/settings", put(camera_settings))
