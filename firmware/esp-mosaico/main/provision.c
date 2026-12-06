@@ -24,6 +24,8 @@ static const char *TAG = "tracker_setup";
 static const char *NS = "bansayo_wifi";
 static atomic_bool saved;
 static uint8_t pairing_key[PAIRING_KEY_BYTES];
+enum { SENSOR_ID_CAPACITY = 22 };
+static char station_id[SENSOR_ID_CAPACITY];
 enum { SETUP_SECONDS = 300, FORM_MAX = 768 };
 
 static bool valid(const tracker_wifi_settings_t *s)
@@ -38,17 +40,35 @@ static bool valid(const tracker_wifi_settings_t *s)
     return ip != 0 && ip != UINT32_MAX && (ip >> 24) != 127 && (ip >> 28) < 14;
 }
 
+static bool has_telemetry_key(const tracker_wifi_settings_t *s)
+{
+    uint8_t nonzero = 0;
+    for (size_t i = 0; i < sizeof(s->telemetry_key); ++i) nonzero |= s->telemetry_key[i];
+    return nonzero != 0;
+}
+
 bool tracker_settings_load(tracker_wifi_settings_t *out)
 {
     memset(out, 0, sizeof(*out));
     nvs_handle_t handle;
-    if (nvs_open(NS, NVS_READONLY, &handle) == ESP_OK) {
+    const esp_err_t opened = nvs_open(NS, NVS_READONLY, &handle);
+    if (opened == ESP_OK) {
         size_t size = sizeof(*out);
         const esp_err_t result = nvs_get_blob(handle, "settings", out, &size);
         nvs_close(handle);
-        if (result == ESP_OK && (size == sizeof(*out) || size == offsetof(tracker_wifi_settings_t, telemetry_key)) && valid(out)) return true;
-    }
-    memset(out, 0, sizeof(*out));
+        if (result == ESP_OK) {
+            if (size == sizeof(*out) && valid(out) && has_telemetry_key(out)) return true;
+#ifdef CONFIG_BANSAYO_ALLOW_LEGACY_UDP
+            if (size == offsetof(tracker_wifi_settings_t, telemetry_key) && valid(out)) return true;
+#endif
+        }
+        pairing_wipe(out, sizeof(*out));
+        // A damaged or obsolete saved configuration must not activate compiled credentials.
+        if (result != ESP_ERR_NVS_NOT_FOUND) return false;
+    } else if (opened != ESP_ERR_NVS_NOT_FOUND) return false;
+#ifndef CONFIG_BANSAYO_ALLOW_LEGACY_UDP
+    return false;
+#else
     if (strlen(CONFIG_BANSAYO_WIFI_SSID) >= sizeof(out->ssid) ||
         strlen(CONFIG_BANSAYO_WIFI_PASSWORD) >= sizeof(out->password) ||
         strlen(CONFIG_BANSAYO_SERVER_IP) >= sizeof(out->target)) return false;
@@ -57,6 +77,7 @@ bool tracker_settings_load(tracker_wifi_settings_t *out)
     strcpy(out->target, CONFIG_BANSAYO_SERVER_IP);
     out->port = CONFIG_BANSAYO_SERVER_PORT;
     return valid(out);
+#endif
 }
 
 esp_err_t tracker_settings_request_setup(void)
@@ -149,12 +170,14 @@ static esp_err_t save(httpd_req_t *req)
     }
     body[plain_size] = 0;
     tracker_wifi_settings_t s = {0};
-    char port[6];
+    char port[6], requested_id[SENSOR_ID_CAPACITY];
     char secret[65] = {0};
     const bool fields_ok = field(body, "ssid", s.ssid, sizeof(s.ssid)) &&
         field(body, "password", s.password, sizeof(s.password)) &&
         field(body, "target", s.target, sizeof(s.target)) &&
         field(body, "port", port, sizeof(port)) &&
+        field(body, "sensor_id", requested_id, sizeof(requested_id)) &&
+        strcmp(requested_id, station_id) == 0 &&
         field(body, "telemetry_key", secret, sizeof(secret)) && strlen(secret) == 64;
     bool key_ok = fields_ok;
     for (size_t i = 0; key_ok && i < sizeof(s.telemetry_key); ++i) {
@@ -164,9 +187,7 @@ static esp_err_t save(httpd_req_t *req)
     }
     pairing_wipe(secret, sizeof(secret));
     pairing_wipe(body, sizeof(body));
-    uint8_t nonzero = 0;
-    for (size_t i = 0; i < sizeof(s.telemetry_key); ++i) nonzero |= s.telemetry_key[i];
-    if (!fields_ok || !key_ok || !nonzero) {
+    if (!fields_ok || !key_ok || !has_telemetry_key(&s)) {
         pairing_wipe(&s, sizeof(s));
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid fields");
     }
@@ -218,6 +239,9 @@ esp_err_t tracker_provision_run(void)
     uint8_t mac[6], station[6];
     ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_AP, mac), TAG, "MAC");
     ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_STA, station), TAG, "station MAC");
+    snprintf(station_id, sizeof(station_id), "%02X:%02X:%02X:%02X:%02X:%02X/%u",
+             station[0], station[1], station[2], station[3], station[4], station[5],
+             (unsigned)TRACKER_SENSOR_NUMBER);
     wifi_config_t ap = {0};
     snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Bansayo-%02X%02X%02X", mac[3], mac[4], mac[5]);
     snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%08lx%04lx",

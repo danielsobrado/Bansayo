@@ -1,6 +1,7 @@
 #include "display.h"
 #include "tracker_config.h"
 #include "provision.h"
+#include "pairing_crypto.h"
 #include "bsp/esp_mosaico.h"
 #include "esp_log.h"
 #include <stdatomic.h>
@@ -73,14 +74,23 @@ void tracker_display_update(const char *status, const bimu_sample_t *s,
 {
 #if CONFIG_BANSAYO_DISPLAY && CONFIG_BSP_DISPLAY_LVGL_ENABLE
     if (!details || !bsp_display_lock(0)) return;
-    static tracker_wifi_settings_t settings;
+    static char target[16];
+    static uint16_t port;
     static bool loaded;
-    if (!loaded) { tracker_settings_load(&settings); loaded = true; }
+    if (!loaded) {
+        tracker_wifi_settings_t settings = {0};
+        if (tracker_settings_load(&settings)) {
+            memcpy(target, settings.target, sizeof(target));
+            port = settings.port;
+        }
+        pairing_wipe(&settings, sizeof(settings));
+        loaded = true;
+    }
     lv_label_set_text_fmt(details,
         "%s\n\nTarget: %s:%d\nIMU: %u Hz   RSSI: %d dBm\nBattery: %s%u%%\n"
         "UDP sent: %lu   failed: %lu\n\nQ: %.3f %.3f %.3f %.3f\n"
         "Gyro: %.2f %.2f %.2f rad/s\nAccel: %.2f %.2f %.2f m/s2",
-        status, settings.target, (int)settings.port,
+        status, target, (int)port,
         rate, (int)s->rssi_dbm, s->battery_valid ? "" : "unknown / ",
         (unsigned)s->battery_pct, (unsigned long)sent, (unsigned long)dropped,
         s->q[0], s->q[1], s->q[2], s->q[3],

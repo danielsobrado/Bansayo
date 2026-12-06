@@ -2,7 +2,6 @@ package app.bansayo.android.sensors
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -27,8 +26,7 @@ object ImuWire {
         if (!norm.isFinite() || abs(norm - 1) > 0.01) return null
         val gyro = if (flags and 1 != 0) vector(40, 3).takeIf { it.all { x -> x.isFinite() && abs(x) <= 70f } } ?: return null else null
         val accel = if (flags and 2 != 0) vector(52, 3).takeIf { it.all { x -> x.isFinite() && abs(x) <= 2000f } } ?: return null else null
-        val mac = (8..13).joinToString(":") { String.format(Locale.ROOT, "%02X", bytes[it].toInt() and 255) }
-        return ImuPacket("$mac/${bytes[6].toInt() and 255}", b.getInt(16).toLong() and 0xffffffffL,
+        return ImuPacket(ImuIdentity.format(bytes, 8, 6), b.getInt(16).toLong() and 0xffffffffL,
             b.getInt(20).toLong() and 0xffffffffL, reference, bytes[7].toInt() and 255,
             q.map { (it / norm).toFloat() }, gyro, accel,
             if (flags and 4 != 0) (bytes[14].toInt() and 255).coerceAtMost(100) else null,

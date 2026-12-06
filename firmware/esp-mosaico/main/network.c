@@ -71,7 +71,11 @@ esp_err_t tracker_network_init(uint8_t mac[6])
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &config), TAG, "station config");
     ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_STA, mac), TAG, "station MAC");
     for (size_t i = 0; i < sizeof(settings.telemetry_key); ++i) secure |= settings.telemetry_key[i] != 0;
+#ifdef CONFIG_BANSAYO_ALLOW_LEGACY_UDP
     const bool crypto_ready = !secure || secure_telemetry_init(settings.telemetry_key, mac, TRACKER_SENSOR_NUMBER);
+#else
+    const bool crypto_ready = secure && secure_telemetry_init(settings.telemetry_key, mac, TRACKER_SENSOR_NUMBER);
+#endif
     pairing_wipe(settings.telemetry_key, sizeof(settings.telemetry_key));
     pairing_wipe(settings.password, sizeof(settings.password));
     pairing_wipe(config.sta.password, sizeof(config.sta.password));

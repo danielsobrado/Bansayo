@@ -1,4 +1,10 @@
 menu "Bansayo tracker"
+    config BANSAYO_ALLOW_LEGACY_UDP
+        bool "Allow unencrypted legacy PC telemetry (diagnostics only)"
+        default n
+        help
+            Enables compiled Wi-Fi settings or migration of old unencrypted settings.
+            Keep disabled for Android secure pairing. Invalid saved credentials never fall back.
     config BANSAYO_WIFI_SSID
         string "Wi-Fi SSID"
         default ""

@@ -40,6 +40,16 @@ class SecureImuSessionTest {
         return cipher.doFinal(packet, 23, packet.size - 23)
     }
 
+    @Test fun validatesExactWireSizesAndUnsignedIdentity() {
+        assertEquals("00:01:0F:10:80:FF/255", ImuIdentity.format(
+            byteArrayOf(0, 1, 15, 16, 128.toByte(), 255.toByte(), 255.toByte()), 0, 6))
+        val data = packet(ByteArray(16), 1)
+        assertNotNull(SecureImuWire.decrypt(key, data, data.size))
+        assertNull(SecureImuWire.decrypt(key, data, data.size - 1))
+        assertNull(SecureImuWire.decrypt(key, data, data.size + 1))
+        assertNull(SecureImuWire.decrypt(key, data.copyOf(0), 0))
+    }
+
     @Test fun requiresFreshChallengeAndRejectsReplayAndTampering() {
         val session = SecureImuSession(mapOf(id to key.copyOf()), false)
         var challenge = ByteArray(0)

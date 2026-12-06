@@ -32,12 +32,13 @@ internal object SecureImuWire {
 
     private fun identity(bytes: ByteArray, length: Int, magic: ByteArray): String? {
         if (length < HEADER + NONCE + TAG || length > bytes.size || !magic.indices.all { bytes[it] == magic[it] }) return null
-        val mac = (4..9).joinToString(":") { "%02X".format(java.util.Locale.ROOT, bytes[it].toInt() and 255) }
-        return "$mac/${bytes[10].toInt() and 255}"
+        return ImuIdentity.format(bytes, 4, 10)
     }
 
     fun decrypt(key: ByteArray, bytes: ByteArray, length: Int): ByteArray? {
-        if (id(bytes, length) == null || length !in (HEADER + NONCE + TAG + CHALLENGE + COUNTER + 64)..(HEADER + NONCE + TAG + CHALLENGE + COUNTER + 72)) return null
+        val overhead = HEADER + NONCE + TAG + CHALLENGE + COUNTER
+        if (length > bytes.size || (length != overhead + 64 && length != overhead + 72) ||
+            !dataMagic.indices.all { bytes[it] == dataMagic[it] }) return null
         return runCatching {
             cipher(Cipher.DECRYPT_MODE, key, bytes.copyOfRange(HEADER, HEADER + NONCE), bytes.copyOfRange(0, HEADER))
                 .doFinal(bytes, HEADER + NONCE, length - HEADER - NONCE)

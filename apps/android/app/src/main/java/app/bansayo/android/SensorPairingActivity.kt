@@ -320,7 +320,7 @@ class SensorPairingActivity : ComponentActivity() {
                     SensorCredentialStore(this).save(sensorId, telemetry)
                     CalibrationReferenceStore(this).remove(sensorId)
                     val hex = telemetry.joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
-                    val plain = listOf("ssid" to name, "password" to pass, "target" to ip, "port" to udpPort.toString(), "telemetry_key" to hex)
+                    val plain = listOf("ssid" to name, "password" to pass, "target" to ip, "port" to udpPort.toString(), "sensor_id" to sensorId, "telemetry_key" to hex)
                         .joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }.toByteArray(Charsets.UTF_8)
                     try { SensorPairingCrypto.encrypt(key, plain) } finally { plain.fill(0) }
                 } finally { telemetry.fill(0) }
@@ -375,7 +375,8 @@ class SensorPairingActivity : ComponentActivity() {
     private fun validIpv4(text: String): Boolean {
         val parts = text.split('.')
         return parts.size == 4 && parts.all { it.matches(Regex("[0-9]{1,3}")) && it.toInt() in 0..255 } &&
-            parts.first().toInt() in 1..223 && parts.first().toInt() != 127 && !text.startsWith("192.168.4.")
+            parts.first().toInt() in 1..223 && parts.first().toInt() != 127 &&
+            !text.startsWith("169.254.") && !text.startsWith("192.168.4.")
     }
 
     override fun finish() {

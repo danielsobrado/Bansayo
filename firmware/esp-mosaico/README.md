@@ -20,8 +20,9 @@ idf.py build
 idf.py -p PORT flash monitor
 ```
 
-Under **Bansayo tracker** enter the 2.4 GHz Wi-Fi SSID/password and PC LAN
-IPv4 address. Select 100 or 200 Hz (default 200), port 7710, optionally enable
+For legacy PC diagnostics only, explicitly enable **Allow unencrypted legacy PC telemetry**
+under **Bansayo tracker**, then enter the 2.4 GHz Wi-Fi SSID/password and PC LAN
+IPv4 address. For secure Android operation keep this option disabled and use QR provisioning. Select 100 or 200 Hz (default 200), port 7710, optionally enable
 both BMM150 live diagnostics. Use a WPA2/WPA3 personal network. Credentials
 are in the ignored local sdkconfig and are compiled into the firmware: do not
 share binaries or sdkconfig containing real credentials. Runtime setup is available on display-enabled firmware after the initial flash. Use USB power for long bench tests.
@@ -149,3 +150,11 @@ This experimental protocol requires target-device security and latency acceptanc
 ### Address rediscovery
 
 Secure firmware sends a rate-limited BSD1 authenticated discovery probe containing the encrypted four-byte marker "find"; no motion samples are broadcast. The phone replies with BCH2 containing its receiver challenge, the probe nonce and its routed IPv4 address, all authenticated and encrypted. The sensor accepts only a matching unexpired, single-use probe response from the configured UDP port and matching source address, and updates its destination in RAM. The fixed configured port is retained; DHCP changes do not require manual IP entry on broadcast-capable LANs. Legacy telemetry is not broadcast. Router/client isolation, broadcast filtering and VPN routing can prevent discovery; physical network acceptance is required.
+
+### Fail-closed provisioning
+
+Legacy unencrypted Mosaico streaming is disabled by default at firmware build time. Enable
+BANSAYO_ALLOW_LEGACY_UDP only for intentional PC diagnostics. A corrupt, unreadable, or
+obsolete stored settings record never triggers fallback to compiled credentials; the device
+enters setup instead. New secure provisioning verifies the station identity from the encrypted
+request against the actual sensor. Update both Android and the Mosaico firmware together.

@@ -3,6 +3,7 @@
 #include "imu.h"
 #include "network.h"
 #include "provision.h"
+#include "pairing_crypto.h"
 #include "esp_system.h"
 #include "tracker_config.h"
 #include "bsp/battery.h"
@@ -41,8 +42,10 @@ void app_main(void)
 {
     ESP_ERROR_CHECK(nvs_flash_init());
     tracker_display_init();
-    tracker_wifi_settings_t settings;
-    if (tracker_settings_take_setup_request() || !tracker_settings_load(&settings)) {
+    tracker_wifi_settings_t settings = {0};
+    const bool needs_setup = tracker_settings_take_setup_request() || !tracker_settings_load(&settings);
+    pairing_wipe(&settings, sizeof(settings));
+    if (needs_setup) {
         const esp_err_t result = tracker_provision_run();
         if (result != ESP_OK) ESP_LOGE(TAG, "Setup failed: %s", esp_err_to_name(result));
         return;
