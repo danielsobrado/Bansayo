@@ -2,6 +2,8 @@ package app.bansayo.android
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
@@ -11,6 +13,7 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.util.Size
 import android.view.Surface
+import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
@@ -118,6 +121,83 @@ class SoloTrainingActivity : ComponentActivity() {
         }
     }
     private var lastFrameMs: Long? = null
+    private val body by lazy { LinearLayout(this) }
+    private lateinit var panel: View
+
+    /** Camera beside the controls in landscape, above them in portrait. */
+    private fun arrange(orientation: Int) {
+        val landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+        body.removeAllViews()
+        body.orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        body.addView(stage, if (landscape) LinearLayout.LayoutParams(0, -1, 3f) else LinearLayout.LayoutParams(-1, 0, 1.1f))
+        body.addView(panel, if (landscape) LinearLayout.LayoutParams(0, -1, 2f) else LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    // A 180° flip keeps the same configuration, so only the display listener sees it.
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val flip = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            val display = stage.display ?: return
+            if (display.displayId == displayId) analysis?.targetRotation = display.rotation
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        displays.registerDisplayListener(flip, handler)
+        handler.post(::resumeVoice) // the lifecycle reports STARTED only after onStart returns
+    }
+
+    // Rotation is handled here instead of recreating the activity, so the camera, counts and recording keep running.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        arrange(newConfig.orientation)
+        stage.display?.rotation?.let { analysis?.targetRotation = it }
+        // A kick half-way through the turn would mix two frame orientations: drop it, keep the counts.
+        if (active && ::counter.isInitialized) counter.interrupt()
+    }
+
+    private val prefs by lazy { getSharedPreferences("solo", MODE_PRIVATE) }
+    private val voiceStatus by lazy { label("Voice start off") }
+    private val voice: VoiceCommand by lazy {
+        VoiceCommand(this, onCommand = { command ->
+            when {
+                command == Voice.START && !active && action.isEnabled && closingJournal == null -> {
+                    toggle()
+                    if (voiceReady) tts?.speak("Go", TextToSpeech.QUEUE_FLUSH, null, "voice-start")
+                }
+                command == Voice.STOP && active -> {
+                    stopSession()
+                    if (voiceReady) tts?.speak("Stopped. ${latestCounts.total} kicks", TextToSpeech.QUEUE_FLUSH, null, "voice-stop")
+                }
+            }
+        }, onState = { voiceStatus.text = it })
+    }
+    private val voiceToggle: CheckBox by lazy {
+        CheckBox(this).apply {
+            text = "Voice: say “start” or “stop”"
+            setTextColor(Palette.TEXT)
+            isChecked = prefs.getBoolean("voice_start", false)
+            setOnCheckedChangeListener { _, on ->
+                prefs.edit().putBoolean("voice_start", on).apply()
+                if (!on) { voice.stop(); voiceStatus.text = "Voice start off" }
+                else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) resumeVoice()
+                else microphone.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) resumeVoice() else { voiceToggle.isChecked = false; voiceStatus.text = "Microphone permission denied · use the button" }
+    }
+
+    /** Listens while visible and opted in, idle or counting. */
+    private fun resumeVoice() {
+        if (voiceToggle.isChecked && !isFinishing &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.start()
+    }
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) bindCamera() else status.text = "Camera permission denied. Reopen to try again."
@@ -129,7 +209,8 @@ class SoloTrainingActivity : ComponentActivity() {
             eyebrow("Offline · front kick attempts"),
             total,
             row(card(eyebrow("Left"), left), card(eyebrow("Right"), right)),
-            status, inspect, liveDetails, audio, diagnostic, record, usbTrace, usbStatus, imuEnabled, imuStatus, action, cameraButton, exportButton,
+            action, voiceToggle, voiceStatus, status, cameraButton, inspect, liveDetails,
+            audio, diagnostic, record, usbTrace, usbStatus, imuEnabled, imuStatus, exportButton,
             heading("Manual reference"), truth,
             row(truthButtons[0], truthButtons[1]), row(truthButtons[2], truthButtons[3]),
             label("Camera counts attempts. IMUs are recorded for comparison, not used to count yet."),
@@ -137,11 +218,9 @@ class SoloTrainingActivity : ComponentActivity() {
             label("Show the whole body from a diagonal side angle. Use a stable stand."),
             padding = 12,
         )
-        screen(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(stage, LinearLayout.LayoutParams(0, -1, 3f))
-            addView(scroll(controls), LinearLayout.LayoutParams(0, -1, 2f))
-        }, title = "Solo training", settingsAction = false)
+        panel = scroll(controls)
+        screen(body, title = "Solo training", settingsAction = false)
+        arrange(resources.configuration.orientation)
         try {
             config = assets.open("solo-training.yaml").use { KickConfig.load(it) }
             counter = FrontKickCounter(config)
@@ -383,11 +462,14 @@ class SoloTrainingActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        displays.unregisterDisplayListener(flip)
         stopSession()
+        voice.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
+        voice.stop()
         analysis?.clearAnalyzer()
         analysis?.let { provider?.unbind(it) }
         source?.close()
