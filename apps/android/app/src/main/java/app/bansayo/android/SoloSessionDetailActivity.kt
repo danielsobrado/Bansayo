@@ -28,7 +28,7 @@ class SoloSessionDetailActivity : ComponentActivity() {
             eyebrow("Saved solo set"), title(s.dateLabel(), 19f),
             row(column(eyebrow("Counted"), title((s.left + s.right).toString(), 30f), padding = 0),
                 column(eyebrow("Duration"), title(s.durationLabel(), 30f), padding = 0)),
-            label("L ${s.left} / R ${s.right} · Manual L ${s.manualLeft} / R ${s.manualRight}"),
+            label("L ${s.left} / R ${s.right}" + if (s.manualMarked) " · Manual L ${s.manualLeft} / R ${s.manualRight}" else ""),
             label(if (s.manualMarked) "Camera minus manual: L ${s.left - s.manualLeft} / R ${s.right - s.manualRight}"
                 else "Manual reference was not entered; accuracy cannot be assessed."),
         ))
@@ -40,7 +40,7 @@ class SoloSessionDetailActivity : ComponentActivity() {
             content.add(card(label("No per-kick measurements were saved for this session.")))
             return
         }
-        val attempts = session.attempts
+        val attempts = session.attempts.sortedBy { it.elapsedMs }
         val timeline = mutableListOf<SoloChartPoint>()
         var left = 0
         var right = 0
@@ -49,9 +49,13 @@ class SoloSessionDetailActivity : ComponentActivity() {
             val count = if (side == Leg.LEFT) ++left else ++right
             timeline.add(SoloChartPoint(it.elapsedMs / 1000.0, count.toDouble(), side))
         }
+        val lastRecorded = timeline.maxOfOrNull { it.x } ?: 0.0
+        val sessionSeconds = maxOf(s.durationMs / 1000.0, lastRecorded, 1.0)
+        val incomplete = session.truncated || left != s.left || right != s.right
         content.add(card(heading("Cumulative kicks"), legend(),
-            SoloHistoryChart(this, timeline, maxOf(s.durationMs / 1000.0, 1.0), step = true),
-            label(if (session.truncated) "Recorded portion only." else "Elapsed session time (seconds).")))
+            SoloHistoryChart(this, timeline, sessionSeconds, step = true,
+                stepEnd = if (incomplete) lastRecorded else sessionSeconds),
+            label(if (incomplete) "Recorded kicks only; final counts may be higher." else "Elapsed session time (seconds).")))
         metric(content, session, "Kick duration", "ms") { it.durationMs.toDouble() }
         metric(content, session, "Peak foot lift", "torso lengths") { it.peakLift }
         metric(content, session, "Peak ankle speed", "torso lengths/s") { it.peakAnkleSpeed }
@@ -94,7 +98,8 @@ class SoloSessionDetailActivity : ComponentActivity() {
         }
         content.add(card(heading(name), label(unit), legend(),
             SoloHistoryChart(this, points, session.attempts.size.toDouble(), fixedMax = max),
-            label("Mean L ${mean(Leg.LEFT)} / R ${mean(Leg.RIGHT)}")))
+            label("Mean L ${mean(Leg.LEFT)} / R ${mean(Leg.RIGHT)}"),
+            label("Valid measurements: L ${points.count { it.leg == Leg.LEFT }} / R ${points.count { it.leg == Leg.RIGHT }} · ${points.size}/${session.attempts.size} kicks")))
     }
 
     companion object {
