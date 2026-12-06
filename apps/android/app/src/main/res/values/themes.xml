@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark "dojo at night" look: deep indigo, cyan pose-tracking neon, crimson for strikes. Colors mirror Ui.kt. -->
-    <style name="Theme.Bansayo" parent="@android:style/Theme.Material.NoActionBar">
+    <!-- Light look: soft blue backdrop, white cards, bright blue accent. Colors mirror Ui.kt. -->
+    <style name="Theme.Bansayo" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:colorAccent">@color/accent</item>
@@ -13,10 +13,10 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
     </style>
-    <color name="bg">#FF07080F</color>
-    <color name="surface">#FF11131F</color>
-    <color name="accent">#FF22E6FF</color>
-    <color name="text">#FFEEF1FF</color>
-    <color name="muted">#FF8C93B5</color>
-    <color name="hint">#FF565D80</color>
+    <color name="bg">#FFEAF2FC</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="accent">#FF2F7BF6</color>
+    <color name="text">#FF1A2434</color>
+    <color name="muted">#FF7A869A</color>
+    <color name="hint">#FFA6B1C2</color>
 </resources>

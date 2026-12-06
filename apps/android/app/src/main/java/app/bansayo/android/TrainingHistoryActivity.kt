@@ -136,9 +136,10 @@ class TrainingHistoryActivity : ComponentActivity() {
     ).apply {
         background = android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(Palette.alpha(Palette.ACCENT, 60)),
-            rounded(Palette.SURFACE, 20, Palette.STROKE),
+            rounded(Palette.SURFACE, 24),
             null,
         )
+        lift()
         isClickable = true
         setOnClickListener { openSession(entry) }
     }

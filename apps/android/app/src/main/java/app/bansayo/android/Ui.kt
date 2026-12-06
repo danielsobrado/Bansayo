@@ -34,27 +34,28 @@ import androidx.activity.enableEdgeToEdge
 
 /**
  * The app's design system and small builders for programmatic layouts (no layout XML).
- * Look: a dark training hall lit by pose-tracking neon. Cyan is the AI / tracking color,
- * crimson marks strikes and attention, gold marks joints and grades.
+ * Look: soft light-blue backdrop with white rounded cards and one bright blue accent.
+ * Blue is the AI / tracking color, rose marks strikes and attention, amber marks joints and grades.
  */
 object Palette {
-    val BG = Color.rgb(7, 8, 15)
-    val SURFACE = Color.rgb(17, 19, 31)
-    val SURFACE_HI = Color.rgb(26, 29, 46)
-    val STROKE = Color.rgb(40, 44, 68)
-    val ACCENT = Color.rgb(34, 230, 255)
-    val ACCENT_DEEP = Color.rgb(64, 120, 255)
-    val STRIKE = Color.rgb(255, 61, 110)
-    val GOLD = Color.rgb(255, 194, 74)
-    val OK = Color.rgb(61, 245, 160)
-    val TEXT = Color.rgb(238, 241, 255)
-    val MUTED = Color.rgb(140, 147, 181)
+    val BG = Color.rgb(234, 242, 252)
+    val BG_DEEP = Color.rgb(214, 230, 248)
+    val SURFACE = Color.WHITE
+    val SURFACE_HI = Color.rgb(242, 246, 252)
+    val STROKE = Color.rgb(226, 234, 245)
+    val ACCENT = Color.rgb(47, 123, 246)
+    val ACCENT_DEEP = Color.rgb(24, 92, 224)
+    val STRIKE = Color.rgb(232, 64, 104)
+    val GOLD = Color.rgb(214, 138, 0)
+    val OK = Color.rgb(22, 163, 102)
+    val TEXT = Color.rgb(26, 36, 52)
+    val MUTED = Color.rgb(122, 134, 154)
 
     fun alpha(color: Int, a: Int) = Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
 }
 
 object Fonts {
-    val display: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+    val display: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
     val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val mono: Typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 }
@@ -65,6 +66,15 @@ fun Context.rounded(fill: Int, radius: Int = 16, stroke: Int? = null) = Gradient
     setColor(fill)
     cornerRadius = dp(radius).toFloat()
     stroke?.let { setStroke(dp(1), it) }
+}
+
+/** Soft blue-tinted drop shadow, the reference's floating-card depth. */
+fun View.lift(dp: Int = 6) = apply {
+    elevation = context.dp(dp).toFloat()
+    if (Build.VERSION.SDK_INT >= 28) {
+        outlineSpotShadowColor = Palette.alpha(Palette.ACCENT_DEEP, 90)
+        outlineAmbientShadowColor = Palette.alpha(Palette.ACCENT_DEEP, 40)
+    }
 }
 
 private fun Context.pressable(shape: Drawable, ripple: Int = Palette.alpha(Palette.ACCENT, 60)) =
@@ -105,26 +115,20 @@ fun Context.scroll(content: View): ScrollView = ScrollView(this).apply {
     addView(content)
 }
 
-/** Section title: condensed, upper-case, with a short cyan rule. */
+/** Section title: plain bold sentence case. */
 fun Context.heading(text: String) = TextView(this).apply {
-    this.text = text.uppercase()
-    textSize = 15f
-    letterSpacing = 0.12f
+    this.text = text
+    textSize = 17f
     typeface = Fonts.display
     setTextColor(Palette.TEXT)
-    setPadding(dp(12), dp(18), 0, dp(2))
-    background = LayerDrawable(arrayOf(rounded(Palette.ACCENT, 2))).apply {
-        setLayerSize(0, dp(3), dp(16))
-        setLayerGravity(0, Gravity.START or Gravity.BOTTOM)
-        setLayerInsetBottom(0, dp(4))
-    }
+    setPadding(dp(4), dp(16), 0, dp(2))
 }
 
-/** Small letter-spaced caption above a value or block. */
+/** Small caption above a value or block. */
 fun Context.eyebrow(text: String, color: Int = Palette.ACCENT) = TextView(this).apply {
-    this.text = text.uppercase()
-    textSize = 11f
-    letterSpacing = 0.2f
+    this.text = text
+    textSize = 12f
+    letterSpacing = 0.02f
     typeface = Fonts.medium
     setTextColor(color)
 }
@@ -144,7 +148,7 @@ fun Context.title(text: String, size: Float = 20f) = TextView(this).apply {
     setTextColor(Palette.TEXT)
 }
 
-/** Secondary action: outlined surface. */
+/** Secondary action: soft tinted pill. */
 fun Context.button(text: String, onClick: () -> Unit) = Button(this).apply {
     this.text = text
     isAllCaps = false
@@ -154,26 +158,26 @@ fun Context.button(text: String, onClick: () -> Unit) = Button(this).apply {
     stateListAnimator = null
     minHeight = dp(48)
     setPadding(dp(16), dp(10), dp(16), dp(10))
-    background = pressable(rounded(Palette.SURFACE_HI, 14, Palette.STROKE))
+    background = pressable(rounded(Palette.SURFACE_HI, 18, Palette.STROKE))
     setOnClickListener { onClick() }
 }
 
-/** The one main action of a screen or card: neon cyan → blue gradient. */
+/** The one main action of a screen or card: bright blue gradient pill. */
 fun Context.primaryButton(text: String, onClick: () -> Unit) = button(text, onClick).apply {
-    setTextColor(Palette.BG)
+    setTextColor(Color.WHITE)
     typeface = Fonts.display
-    letterSpacing = 0.04f
     background = pressable(
-        GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP))
-            .apply { cornerRadius = dp(14).toFloat() },
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP))
+            .apply { cornerRadius = dp(18).toFloat() },
         Color.argb(80, 255, 255, 255),
     )
+    lift(4)
 }
 
 /** Destructive or "stop" action. */
 fun Context.dangerButton(text: String, onClick: () -> Unit) = button(text, onClick).apply {
     setTextColor(Palette.STRIKE)
-    background = pressable(rounded(Palette.alpha(Palette.STRIKE, 24), 14, Palette.alpha(Palette.STRIKE, 140)))
+    background = pressable(rounded(Palette.alpha(Palette.STRIKE, 20), 18, Palette.alpha(Palette.STRIKE, 90)))
 }
 
 fun Context.field(hint: String, value: String = "", number: Boolean = false) = EditText(this).apply {
@@ -185,7 +189,7 @@ fun Context.field(hint: String, value: String = "", number: Boolean = false) = E
     setHintTextColor(Palette.alpha(Palette.MUTED, 150))
     minHeight = dp(50)
     setPadding(dp(16), dp(12), dp(16), dp(12))
-    background = rounded(Palette.SURFACE_HI, 14, Palette.STROKE)
+    background = rounded(Palette.SURFACE_HI, 16, Palette.STROKE)
     inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
     else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 }
@@ -218,10 +222,11 @@ fun Context.iconView(res: Int, tint: Int, size: Int = 24) = ImageView(this).appl
     layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
 }
 
-/** A raised panel. */
+/** A floating white panel. */
 fun Context.card(vararg children: View, padding: Int = 18, gap: Int = 12): LinearLayout =
     column(*children, padding = padding, gap = gap).apply {
-        background = rounded(Palette.SURFACE, 20, Palette.STROKE)
+        background = rounded(Palette.SURFACE, 24)
+        lift()
     }
 
 /** Small status chip with a dot. */
@@ -235,7 +240,7 @@ fun Context.pill(text: String, color: Int) = TextView(this).apply {
 }
 
 fun TextView.setPill(text: String, color: Int) {
-    this.text = "●  " + text.uppercase()
+    this.text = "●  $text"
     setTextColor(color)
     background = context.rounded(Palette.alpha(color, 30), 50, Palette.alpha(color, 110))
 }
@@ -291,10 +296,18 @@ class Notice(context: Context) : LinearLayout(context) {
  * [content] padded clear of the system bars and keyboard.
  */
 fun ComponentActivity.screen(content: View, title: String? = null, settingsAction: Boolean = true) {
-    enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+    enableEdgeToEdge(
+        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+    )
+    // light() alone keeps white icons when the phone is in dark mode; the backdrop is always light.
+    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+        isAppearanceLightStatusBars = true
+        isAppearanceLightNavigationBars = true
+    }
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(Palette.BG)
+        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Palette.BG, Palette.BG_DEEP))
         if (title != null) addView(topBar(title, settingsAction))
         addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setOnApplyWindowInsetsListener { v, insets ->
@@ -316,15 +329,16 @@ private fun Activity.topBar(text: String, settingsAction: Boolean) = LinearLayou
     gravity = Gravity.CENTER_VERTICAL
     setPadding(dp(8), dp(6), dp(8), dp(6))
     addView(iconButton(R.drawable.ic_back, "Back") { finish() })
-    addView(title(text, 20f).apply { letterSpacing = 0.03f; setPadding(dp(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    addView(title(text, 20f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     if (settingsAction) addView(iconButton(R.drawable.ic_settings, "Connection settings") { openSettings() })
 }
 
 fun Context.iconButton(res: Int, description: String, onClick: () -> Unit) = ImageButton(this).apply {
     setImageDrawable(icon(res, Palette.TEXT))
     contentDescription = description
-    background = pressable(rounded(Color.TRANSPARENT, 24))
-    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+    background = pressable(rounded(Palette.SURFACE, 24))
+    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+    lift(3)
     setOnClickListener { onClick() }
 }
 
