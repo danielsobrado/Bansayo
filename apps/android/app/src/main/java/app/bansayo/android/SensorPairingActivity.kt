@@ -143,7 +143,10 @@ class SensorPairingActivity : ComponentActivity() {
                 if (result.isSuccess) {
                     code.text.clear()
                     password.text.clear()
-                    status.text = "Sensor confirmed setup. Rejoin training Wi-Fi, return to Sensor Lab and verify live packets."
+                    startActivity(Intent(this, SensorLabActivity::class.java)
+                        .putExtra(SensorLabActivity.EXTRA_GUIDED, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    finish()
                 } else status.text = "Setup not confirmed. Check the sensor and retry with a fresh code if needed."
             }
         }

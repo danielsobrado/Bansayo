@@ -39,8 +39,38 @@ class SensorLabActivity : ComponentActivity() {
     private val positions = listOf("Unassigned", "Right shin", "Left shin", "Right thigh", "Left thigh",
         "Right wrist", "Left wrist", "Right forearm", "Left forearm", "Right upper arm", "Left upper arm", "Torso")
     private val placement by lazy { spinner(positions) }
-    private val save by lazy { button("Save mounting location") { saveAssignment() } }
     private val calibrate by lazy { primaryButton("Capture stationary reference") { capture() } }
+    private var step = -1
+    private var selectedId: String? = null
+    private var advanced = false
+    private val progress by lazy { title("", 22f) }
+    private val guidance by lazy { label() }
+    private val next by lazy { primaryButton("Next") { advance() } }
+    private val back by lazy { button("Back") { if (step > 0) step--; render() } }
+    private val wizard by lazy { column(progress, guidance, row(back, next),
+        button("Stop wizard") { step = -1; render() }, padding = 0) }
+    private val home by lazy { column(
+        primaryButton("Add new sensor") { startActivity(Intent(this, SensorPairingActivity::class.java)) },
+        button("Use or recalibrate existing sensor") { startWizard() }, padding = 0) }
+    private val pick by lazy { column(heading("Choose sensor"), devices, padding = 0) }
+    private val mount by lazy { column(heading("Mounting location"), placement, padding = 0) }
+    private val reference by lazy { column(heading("Stationary reference"),
+        label("Secure the sensor and stand still in a neutral pose."), calibrate, padding = 0) }
+    private val diagnostics by lazy { column(address,
+        button("Copy receiver address") { getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText("Bansayo receiver", address.text)) },
+        checklist, heading("Live diagnostics"), details,
+        label("UDP is unauthenticated; use a private network. Camera fusion is not enabled."),
+        button("Clear saved assignments") {
+            AlertDialog.Builder(this).setTitle("Clear all mounting locations?")
+                .setMessage("This also clears captured orientation references.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
+                    prefs.edit().clear().apply()
+                    registry?.snapshots(SystemClock.elapsedRealtime())?.forEach { registry?.clearReference(it.packet.id) }
+                    placement.setSelection(0)
+                    refresh()
+                }.show()
+        }, padding = 0) }
     private val tick = object : Runnable {
         override fun run() {
             refresh()
@@ -50,32 +80,10 @@ class SensorLabActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen(scroll(column(
-            heading("1 · Connect"),
-            label("Join the same trusted 2.4 GHz-capable Wi-Fi network. Use its IPv4 below (not cellular or VPN). Phone hotspot is experimental."),
-            address,
-            button("Copy receiver address") { getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText("Bansayo receiver", address.text)) },
-            label("On Mosaico, tap Wi-Fi setup. Pair using its temporary QR code; training Wi-Fi credentials are encrypted before transmission."),
-            primaryButton("Pair Mosaico sensor") { startActivity(Intent(this, SensorPairingActivity::class.java)) },
-            heading("2 · Discover and assign"),
-            devices, placement, save,
-            button("Clear saved assignments") {
-                AlertDialog.Builder(this).setTitle("Clear all mounting locations?")
-                    .setMessage("This also clears captured orientation references.")
-                    .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
-                        prefs.edit().clear().apply()
-                        registry?.snapshots(SystemClock.elapsedRealtime())?.forEach { registry?.clearReference(it.packet.id) }
-                        placement.setSelection(0)
-                        refresh()
-                    }.show()
-            },
-            heading("3 · Reference check"),
-            label("Secure the sensor and hold the limb still in a neutral standing pose. Capture records the sensor orientation, not a full anatomical mounting calibration."),
-            calibrate, checklist,
-            heading("Live diagnostics"), details,
-            label("UDP is unauthenticated; use a private network. MAC identification is not secure pairing. Camera fusion is not enabled."),
-        )), title = "Sensor Lab", settingsAction = false)
+        screen(scroll(column(home, wizard, pick, mount, reference,
+            button("Show / hide advanced diagnostics") { advanced = !advanced; render() },
+            diagnostics)), title = "Sensor Lab", settingsAction = false)
+        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard() else render()
         devices.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -84,13 +92,89 @@ class SensorLabActivity : ComponentActivity() {
                 refresh()
             }
         }
+        placement.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = updateWizard()
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = updateWizard()
+        }
         try { config = assets.open("sensor-lab.yaml").use { LabConfig.load(it) } }
         catch (error: Exception) {
             Log.e(TAG, "Invalid sensor lab configuration", error)
             details.text = "Invalid sensor configuration."
-            save.isEnabled = false
+            next.isEnabled = false
             calibrate.isEnabled = false
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard()
+    }
+
+    private fun startWizard() {
+        selectedId = null
+        step = 0
+        render()
+    }
+
+    private fun render() {
+        home.visibility = if (step < 0) View.VISIBLE else View.GONE
+        wizard.visibility = if (step >= 0) View.VISIBLE else View.GONE
+        pick.visibility = if (step == 0) View.VISIBLE else View.GONE
+        mount.visibility = if (step == 1) View.VISIBLE else View.GONE
+        reference.visibility = if (step == 2) View.VISIBLE else View.GONE
+        diagnostics.visibility = if (advanced) View.VISIBLE else View.GONE
+        back.visibility = if (step > 0) View.VISIBLE else View.INVISIBLE
+        progress.text = when (step) {
+            0 -> "1 of 3 · Find your sensor"
+            1 -> "2 of 3 · Mount your sensor"
+            2 -> "3 of 3 · Calibrate"
+            else -> ""
+        }
+        next.text = if (step == 2) "Finish" else "Next"
+        updateWizard()
+    }
+
+    private fun updateWizard() {
+        if (step < 0 || !::config.isInitialized) return
+        val now = SystemClock.elapsedRealtime()
+        val id = if (step == 0) devices.selected() else selectedId
+        val sensor = registry?.snapshots(now)?.firstOrNull { it.packet.id == id }
+        val live = sensor != null && now - sensor.receivedMs <= config.staleMs && errorMessage == null
+        val assigned = id != null && prefs.getString(id, "Unassigned") != "Unassigned"
+        next.isEnabled = when (step) {
+            0 -> live
+            1 -> live && id == devices.selected() && placement.selected() != null && placement.selected() != "Unassigned"
+            2 -> live && assigned && sensor?.referencePose != null
+            else -> false
+        }
+        guidance.text = when (step) {
+            0 -> if (live) "Sensor detected. Choose it and tap Next." else "Waiting for sensor. Turn it on and join your training Wi-Fi."
+            1 -> if (live) "Select where you will wear the sensor and attach it securely." else "Sensor disconnected. Go Back to choose another."
+            2 -> when {
+                !live -> "Sensor disconnected. Reconnect before continuing."
+                sensor?.referencePose != null -> "Reference captured. Tap Finish."
+                sensor?.stationary == true -> "Ready. Tap Capture stationary reference."
+                else -> "Stand still until the capture button becomes available."
+            }
+            else -> ""
+        }
+    }
+
+    private fun advance() {
+        if (!next.isEnabled) return
+        when (step) {
+            0 -> { selectedId = devices.selected(); step = 1 }
+            1 -> {
+                if (selectedId != devices.selected() || !saveAssignment()) return
+                selectedId?.let { registry?.clearReference(it) }
+                step = 2
+            }
+            2 -> {
+                step = -1
+                Toast.makeText(this, "Reference captured for this Sensor Lab visit.", Toast.LENGTH_LONG).show()
+            }
+        }
+        render()
     }
 
     override fun onStart() {
@@ -123,20 +207,22 @@ class SensorLabActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun saveAssignment() {
-        val id = devices.selected() ?: return
-        val position = placement.selected() ?: return
+    private fun saveAssignment(): Boolean {
+        val id = devices.selected() ?: return false
+        val position = placement.selected() ?: return false
         if (position != "Unassigned" && prefs.all.any { it.key != id && it.value == position }) {
             Toast.makeText(this, "Location already assigned. Unassign the other device first.", Toast.LENGTH_LONG).show()
-            return
+            return false
         }
         if (prefs.getString(id, "Unassigned") != position) registry?.clearReference(id)
         prefs.edit().putString(id, position).apply()
         refresh()
+        return true
     }
 
     private fun capture() {
         val id = devices.selected() ?: return
+        if (step == 2 && id != selectedId) return
         if (registry?.captureReference(id, SystemClock.elapsedRealtime()) != true) {
             Toast.makeText(this, "Hold still until the sensor is ready.", Toast.LENGTH_SHORT).show()
         }
@@ -161,7 +247,7 @@ class SensorLabActivity : ComponentActivity() {
         val snapshots = registry?.snapshots(now).orEmpty()
         val keys = snapshots.map { it.packet.id }
         if (known != keys) {
-            val previous = devices.selected()
+            val previous = selectedId ?: devices.selected()
             known = keys
             devices.setItems(keys)
             if (keys.isNotEmpty()) devices.setSelection(keys.indexOf(previous).coerceAtLeast(0))
@@ -169,7 +255,7 @@ class SensorLabActivity : ComponentActivity() {
         val selected = snapshots.firstOrNull { it.packet.id == devices.selected() }
         val live = selected != null && now - selected.receivedMs <= config.staleMs && errorMessage == null
         val assigned = selected?.let { prefs.getString(it.packet.id, "Unassigned") != "Unassigned" } == true
-        save.isEnabled = selected != null
+        if (step >= 0 && selectedId != null && selectedId != devices.selected()) next.isEnabled = false
         calibrate.isEnabled = live && assigned && selected?.stationary == true
         fun step(ok: Boolean, text: String) = (if (ok) "Done" else "Pending") + " — " + text
         checklist.text = listOf(
@@ -181,6 +267,8 @@ class SensorLabActivity : ComponentActivity() {
         ).joinToString("\n")
         details.text = errorMessage?.let { "Receiver error: $it" } ?: selected?.let { describe(it, live) }
             ?: "Waiting for BIMU v1/v2 packets on port ${config.port}."
+        if (step > 0 && selectedId != devices.selected()) { selectedId = null; step = 0; render() }
+        updateWizard()
     }
 
     private fun describe(s: ImuSnapshot, live: Boolean): String {
@@ -200,5 +288,8 @@ class SensorLabActivity : ComponentActivity() {
         ).joinToString("\n")
     }
 
-    companion object { private const val TAG = "BansayoSensorLab" }
+    companion object {
+        const val EXTRA_GUIDED = "sensor_setup_guided"
+        private const val TAG = "BansayoSensorLab"
+    }
 }
