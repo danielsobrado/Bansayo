@@ -16,12 +16,13 @@ export interface LegTrace {
 }
 export interface Frame {
   schema: string; source: string; timestamp_ms: number; width: number; height: number;
+  session_id?: string | null; sequence?: number | null;
   landmarks: (Point | null)[]; left: number; right: number; left_phase: string; right_phase: string;
   tracking: boolean; completed: string | null;
   trace: null | {reason: string; delta_ms: number | null; gap_reset: boolean; unreliable: number[];
     left: LegTrace | null; right: LegTrace | null; thresholds?: Record<string, number> | null};
 }
-export interface Mark {index: number; label: string; timestamp_ms: number; source: string}
+export interface Mark {index: number; label: string; timestamp_ms: number; source: string; session_id?: string | null; sequence?: number | null}
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const nullable = (x: unknown) => x === null || finite(x);
@@ -36,6 +37,8 @@ export function parseLine(line: string): Frame | null {
   if (x.schema !== "bansayo.solo.pose.v1" || !finite(x.timestamp_ms) ||
       !finite(x.width) || x.width <= 0 || !finite(x.height) || x.height <= 0 ||
       typeof x.source !== "string" || !finite(x.left) || !finite(x.right) ||
+      (x.session_id != null && (typeof x.session_id !== "string" || !x.session_id)) ||
+      (x.sequence != null && (!finite(x.sequence) || !Number.isSafeInteger(x.sequence) || x.sequence < 0)) ||
       typeof x.left_phase !== "string" || typeof x.right_phase !== "string" ||
       typeof x.tracking !== "boolean" || !(x.completed === null || typeof x.completed === "string") ||
       !Array.isArray(x.landmarks) || x.landmarks.length !== 33 ||
@@ -59,8 +62,17 @@ export function decodeLines(lines: string[]) {
   return {frames, malformed};
 }
 export function segmentBreak(previous: Frame, frame: Frame): boolean {
-  return previous.source !== frame.source || frame.timestamp_ms <= previous.timestamp_ms ||
+  return previous.source !== frame.source || (previous.session_id ?? null) !== (frame.session_id ?? null) ||
+    (previous.sequence != null && frame.sequence != null && frame.sequence !== previous.sequence + 1) ||
+    frame.timestamp_ms <= previous.timestamp_ms ||
     frame.trace?.gap_reset === true ||
     (frame.trace?.delta_ms != null && frame.timestamp_ms - previous.timestamp_ms !== frame.trace.delta_ms);
 }
 export const number = (n: number | null | undefined, digits = 2) => n == null ? "—" : n.toFixed(digits);
+
+/** Missing accepted poses within an identified phone session; not camera sensor frame loss. */
+export function missingBetween(previous: Frame | undefined, frame: Frame): number {
+  if (!previous || !frame.session_id || previous.session_id !== frame.session_id ||
+      previous.source !== frame.source || previous.sequence == null || frame.sequence == null) return 0;
+  return Math.max(0, frame.sequence - previous.sequence - 1);
+}

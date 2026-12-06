@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object PoseTraceJson {
-    fun encode(frame: PoseObservation, update: KickUpdate): String {
+    fun encode(frame: PoseObservation, update: KickUpdate, sessionId: String? = null, sequence: Long? = null): String {
         val points = JSONArray()
         frame.landmarks.forEach { p ->
             points.put(if (p == null || !p.reliable(0.0)) JSONObject.NULL
@@ -12,6 +12,7 @@ object PoseTraceJson {
         }
         return JSONObject()
             .put("schema", "bansayo.solo.pose.v1")
+            .put("session_id", sessionId ?: JSONObject.NULL).put("sequence", sequence ?: JSONObject.NULL)
             .put("source", frame.sourceId).put("timestamp_ms", frame.timestampMs)
             .put("analyzer_arrival_us", frame.analyzerArrivalUs ?: JSONObject.NULL)
             .put("width", frame.width).put("height", frame.height).put("landmarks", points)

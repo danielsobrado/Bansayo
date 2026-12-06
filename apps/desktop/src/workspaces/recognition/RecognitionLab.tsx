@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {decodeLines, MAX_FRAMES, MAX_IMPORT_BYTES, number, type Frame, type Mark} from "./trace";
+import {decodeLines, MAX_FRAMES, MAX_IMPORT_BYTES, missingBetween, number, type Frame, type Mark} from "./trace";
 import {nativeUsb,usbStart,usbStop,usbPoll} from "./usb";
 import {PoseView} from "./PoseView";
 import {DecisionView} from "./DecisionView";
@@ -11,24 +11,34 @@ export function RecognitionLab() {
   const [index,setIndex]=useState(0), [follow,setFollow]=useState(true), [playing,setPlaying]=useState(false);
   const [serial,setSerial]=useState(""), [live,setLive]=useState(false), [busy,setBusy]=useState(false);
   const [error,setError]=useState(""), [malformed,setMalformed]=useState(0), [dropped,setDropped]=useState(0);
+  const [missing,setMissing]=useState(0);
   const [limited,setLimited]=useState(false), [joint,setJoint]=useState(25), [marks,setMarks]=useState<Mark[]>([]);
   const capture=useRef<Frame[]>([]), mounted=useRef(false), active=useRef(false);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(active.current)void usbStop().catch(()=>{});};},[]);
+  function appendBatch(batch:{lines:string[];dropped:number}) {
+    const decoded=decodeLines(batch.lines);
+    setMalformed(n=>n+decoded.malformed);setDropped(batch.dropped);
+    let lost=0;
+    const room=MAX_FRAMES-capture.current.length;
+    for(const frame of decoded.frames.slice(0,room)) {
+      lost+=missingBetween(capture.current.at(-1),frame);
+      capture.current.push(frame);
+    }
+    if(lost)setMissing(n=>n+lost);
+    if(decoded.frames.length>room)setLimited(true);
+    if(decoded.frames.length)setFrames([...capture.current]);
+  }
   useEffect(()=>{
     if(!live)return;
     let cancelled=false, timer:ReturnType<typeof setTimeout>;
     async function poll(){
       try{
         const batch=await usbPoll(); if(cancelled)return;
-        const decoded=decodeLines(batch.lines);
-        setMalformed(n=>n+decoded.malformed);setDropped(batch.dropped);
-        const room=MAX_FRAMES-capture.current.length;
-        capture.current.push(...decoded.frames.slice(0,room));
-        if(decoded.frames.length)setFrames([...capture.current]);
+        appendBatch(batch);
         if(batch.exited || capture.current.length>=MAX_FRAMES){
           if(batch.exited)setError("ADB ended: "+batch.exited+". Check USB authorization and device selection.");
           if(capture.current.length>=MAX_FRAMES)setLimited(true);
-          setLive(false);active.current=false;await usbStop();return;
+          setLive(false);active.current=false;const final=await usbStop();if(mounted.current)appendBatch(final);return;
         }
         timer=setTimeout(poll,150);
       }catch(e){if(!cancelled){setError(String(e));setLive(false);active.current=false;void usbStop().catch(()=>{});}}
@@ -36,7 +46,8 @@ export function RecognitionLab() {
     void poll();return()=>{cancelled=true;clearTimeout(timer);};
   },[live]);
   useEffect(()=>{
-    if(!playing||follow||index>=frames.length-1)return;
+    if(!playing||follow)return;
+    if(index>=frames.length-1){setPlaying(false);return;}
     const current=frames[index],next=frames[index+1];
     if(!current||!next)return;
     const timer=setTimeout(()=>setIndex(i=>i+1),Math.max(16,Math.min(1000,next.timestamp_ms-current.timestamp_ms)));
@@ -45,7 +56,7 @@ export function RecognitionLab() {
   const selected=follow?Math.max(0,frames.length-1):Math.min(index,Math.max(0,frames.length-1));
   const frame=frames[selected];
   function seek(i:number){setFollow(false);setPlaying(false);setIndex(i);}
-  function reset(){capture.current=[];setFrames([]);setMarks([]);setMalformed(0);setDropped(0);setLimited(false);setIndex(0);setFollow(true);setPlaying(false);setError("");}
+  function reset(){capture.current=[];setFrames([]);setMarks([]);setMalformed(0);setDropped(0);setMissing(0);setLimited(false);setIndex(0);setFollow(true);setPlaying(false);setError("");}
   async function start(){
     setBusy(true);setError("");
     try{
@@ -55,7 +66,7 @@ export function RecognitionLab() {
     }catch(e){if(mounted.current)setError(String(e));}
     finally{if(mounted.current)setBusy(false);}
   }
-  async function stop(){setBusy(true);setLive(false);try{await usbStop();active.current=false;}catch(e){setError(String(e));}finally{setBusy(false);}}
+  async function stop(){setBusy(true);try{const batch=await usbStop();active.current=false;appendBatch(batch);}catch(e){setError(String(e));}finally{setLive(false);setBusy(false);}}
   async function load(file:File){
     setBusy(true);setError("");
     try{
@@ -65,6 +76,7 @@ export function RecognitionLab() {
       if(!mounted.current)return;
       reset();capture.current=decoded.frames.slice(0,MAX_FRAMES);setFrames([...capture.current]);
       setMalformed(decoded.malformed);setLimited(decoded.frames.length>MAX_FRAMES);setFollow(false);
+      setMissing(capture.current.reduce((sum,f,i)=>sum+missingBetween(capture.current[i-1],f),0));
     }catch(e){if(mounted.current)setError(String(e));}finally{if(mounted.current)setBusy(false);}
   }
   function download(name:string, contents:string,type:string){
@@ -83,10 +95,10 @@ export function RecognitionLab() {
       <button disabled={!marks.length} onClick={()=>download("recognition-labels.json",JSON.stringify({schema:"bansayo.solo.labels.v1",marks},null,2),"application/json")}>Save labels</button>
     </div>
     <p className="subtle">Enable Live USB recognition trace on a debug APK, then start counting. ADB must be on PATH. {nativeUsb()?"":"Browser mode supports recordings only."} No engine required.</p>
-    <p className="mono" role="status">{frames.length} frames · {malformed} invalid records · {dropped} host queue drops {limited?"· frame limit reached":""}</p>
+    <p className="mono" role="status">{frames.length} frames · {malformed} invalid records · {dropped} host queue drops · {missing} missing pose sequences {limited?"· frame limit reached":""}</p>
     {error&&<p role="alert" className="error">{error}</p>}
     {frame ? <>
-      <div className="recognition-summary mono"><strong>L {frame.left} / R {frame.right}</strong><span>{frame.left_phase} / {frame.right_phase}</span><span>{frame.tracking?"Tracking":"Tracking incomplete"}</span><span>Δt {number(frame.trace?.delta_ms,0)} ms</span><span>{frame.source}</span></div>
+      <div className="recognition-summary mono"><strong>L {frame.left} / R {frame.right}</strong><span>{frame.left_phase} / {frame.right_phase}</span><span>{frame.tracking?"Tracking":"Tracking incomplete"}</span><span>Δt {number(frame.trace?.delta_ms,0)} ms</span><span>{frame.source}</span><span>Session {frame.session_id?.slice(0,8)??"unknown"} · #{frame.sequence??"—"}</span></div>
       <div className="recognition-grid"><PoseView frame={frame} joint={joint} select={setJoint}/><Signals frames={frames} index={selected} select={seek}/><DecisionView frame={frame}/></div>
       <section className="recognition-panel">
         <h2>Timeline / reference labels</h2>
@@ -95,7 +107,7 @@ export function RecognitionLab() {
           <button onClick={()=>seek(Math.min(frames.length-1,selected+1))}>Next frame</button>
           <button onClick={()=>{if(playing)setPlaying(false);else{setFollow(false);setIndex(selected===frames.length-1?0:selected);setPlaying(true);}}}>{playing?"Pause replay":"Play replay"}</button>
           <button aria-pressed={follow} onClick={()=>{setPlaying(false);setFollow(true);}}>Follow latest</button>
-          {["Left push kick","Right push kick","Not a kick"].map(label=><button key={label} onClick={()=>setMarks(m=>[...m,{index:selected,label,timestamp_ms:frame.timestamp_ms,source:frame.source}])}>{label}</button>)}
+          {["Left push kick","Right push kick","Not a kick"].map(label=><button key={label} onClick={()=>setMarks(m=>[...m,{index:selected,label,timestamp_ms:frame.timestamp_ms,source:frame.source,session_id:frame.session_id,sequence:frame.sequence}])}>{label}</button>)}
         </div>
         <input className="recognition-slider" aria-label="Frame index" type="range" min={0} max={Math.max(0,frames.length-1)} value={selected} onChange={e=>seek(Number(e.target.value))}/>
         <p className="mono">Frame {selected+1} / {frames.length} · source time {frame.timestamp_ms} ms {frame.completed?"· COUNTED "+frame.completed:""}</p>

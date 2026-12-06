@@ -63,6 +63,8 @@ class SoloTrainingActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var voiceReady = false
     private var active = false
+    private var recordingId = ""
+    private var poseSequence = 0L
     @Volatile private var sessionEpoch = 0L
     private var closingJournal: SessionJournal? = null
     private var exportFile: File? = null
@@ -240,13 +242,19 @@ class SoloTrainingActivity : ComponentActivity() {
         val update = counter.accept(frame)
         showCounts(update.counts)
         if (inspect.isChecked) liveDetails.text = KickTraceReadout.describe(update, config)
+        val sequence = poseSequence++
         if (usbTrace.isChecked && usbTrace.visibility == android.view.View.VISIBLE) {
-            Log.d(USB_TRACE_TAG, PoseTraceJson.encode(frame, update))
+            val encoded = PoseTraceJson.encode(frame, update, recordingId, sequence)
+            if (encoded.toByteArray(Charsets.UTF_8).size <= USB_LOG_MAX_BYTES) {
+                Log.d(USB_TRACE_TAG, encoded)
+            } else {
+                Log.w(TAG, "USB pose trace exceeds safe log payload; local journal retains the pose")
+            }
         }
         status.text = if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
             else "Tracking incomplete · $quality"
         journal?.let {
-            it.append(frame, update)
+            it.append(frame, update, recordingId, sequence)
             if (it.failed || it.dropped > 0 || it.limitReached) diagnostic.text = when {
                 it.failed -> "Recording failed"
                 it.limitReached -> "Recording size limit reached · counting continues"
@@ -293,6 +301,9 @@ class SoloTrainingActivity : ComponentActivity() {
             return
         }
         sessionEpoch++
+        recordingId = UUID.randomUUID().toString()
+        poseSequence = 0L
+        if (record.isChecked) exportFile = null
         exportButton.isEnabled = false
         counter.reset()
         truthLeft = 0
@@ -302,7 +313,7 @@ class SoloTrainingActivity : ComponentActivity() {
         closingJournal = null
         record.isEnabled = false
         cameraButton.isEnabled = false
-        journal = if (record.isChecked) SessionJournal(File(filesDir, "solo-sessions/${UUID.randomUUID()}.jsonl")) else null
+        journal = if (record.isChecked) SessionJournal(File(filesDir, "solo-sessions/$recordingId.jsonl")) else null
         diagnostic.text = if (journal != null) "Recording local observations · no video" else "Recording disabled"
         truthButtons.forEach { it.isEnabled = true }
         imuEnabled.isEnabled = false
@@ -381,6 +392,7 @@ class SoloTrainingActivity : ComponentActivity() {
     companion object {
         private const val TAG = "BansayoSolo"
         private const val USB_TRACE_TAG = "BansayoKick"
+        private const val USB_LOG_MAX_BYTES = 3800
         private const val FRONT_SOURCE = "android.front"
         private const val REAR_SOURCE = "android.rear"
     }

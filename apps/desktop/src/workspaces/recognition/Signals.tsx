@@ -12,7 +12,8 @@ export function Signals({frames,index,select}:{frames:Frame[];index:number;selec
   return <section className="recognition-panel"><h2>Signals · nearby frames</h2>
     {metrics.map(m=>{
       const values=visible.flatMap(f=>[f.trace?.left?.[m.key],f.trace?.right?.[m.key]]).filter((v):v is number=>typeof v==="number");
-      const lo=Math.min(m.min,...values), hi=Math.max(m.max,...values);
+      const limits=m.thresholds.map(k=>current?.trace?.thresholds?.[k]).filter((v):v is number=>typeof v==="number");
+      const lo=Math.min(m.min,...values,...limits), hi=Math.max(m.max,...values,...limits);
       const y=(v:number)=>85-(v-lo)*72/(hi-lo);
       const path=(side:"left"|"right")=>{
         let d="", open=false;
@@ -24,7 +25,7 @@ export function Signals({frames,index,select}:{frames:Frame[];index:number;selec
         return d;
       };
       return <div key={m.key}><h3>{m.title} ({m.unit})</h3>
-        <svg viewBox="0 0 600 100" aria-label={m.title} className="recognition-signal"
+        <svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-label={m.title} className="recognition-signal"
           onClick={e=>{const r=e.currentTarget.getBoundingClientRect(); const pos=(e.clientX-r.left)*600/r.width;select(begin+Math.max(0,Math.min(visible.length-1,Math.round((pos-40)/550*Math.max(1,visible.length-1)))));}}>
           <text x="2" y="14">{hi.toFixed(1)}</text><text x="2" y="85">{lo.toFixed(1)}</text>
           {m.thresholds.map(k=>{const v=current?.trace?.thresholds?.[k];return v==null?null:<g key={k}><line x1="40" x2="590" y1={y(v)} y2={y(v)} stroke="var(--ink-3)" strokeDasharray="3 4"/><title>{k}: {v}</title></g>;})}
