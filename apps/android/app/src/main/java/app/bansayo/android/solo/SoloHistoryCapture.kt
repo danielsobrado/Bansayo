@@ -13,6 +13,10 @@ data class SoloSessionSummary(
     val manualLeft: Int,
     val manualRight: Int,
     val manualMarked: Boolean,
+    val kneeLeft: Int? = null,
+    val kneeRight: Int? = null,
+    val punchLeft: Int? = null,
+    val punchRight: Int? = null,
 ) {
     fun dateLabel(): String = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date(startedAtMs))
     fun durationLabel(): String {
@@ -37,9 +41,11 @@ class SoloHistoryCapture(private val id: String, private val startedAtMs: Long, 
         attempts.add(TimedKick((nowElapsedMs - startElapsedMs).coerceAtLeast(0), attempt))
     }
 
-    fun finish(nowElapsedMs: Long, counts: KickCounts, manualLeft: Int, manualRight: Int) = SoloSession(
+    fun finish(nowElapsedMs: Long, counts: KickCounts, manualLeft: Int, manualRight: Int,
+               punches: PunchCounts = PunchCounts()) = SoloSession(
         SoloSessionSummary(id, startedAtMs, (nowElapsedMs - startElapsedMs).coerceAtLeast(0),
-            counts.left, counts.right, manualLeft, manualRight, manualMarked),
+            counts.left, counts.right, manualLeft, manualRight, manualMarked,
+            counts.kneeLeft, counts.kneeRight, punches.left, punches.right),
         attempts.toList(), truncated,
     )
 

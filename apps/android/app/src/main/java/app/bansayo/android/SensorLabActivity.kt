@@ -46,9 +46,11 @@ class SensorLabActivity : ComponentActivity() {
     private val progress by lazy { title("", 22f) }
     private val guidance by lazy { label() }
     private val next by lazy { primaryButton("Next") { advance() } }
-    private val back by lazy { button("Back") { if (step > 0) step--; render() } }
-    private val wizard by lazy { column(progress, guidance, row(back, next),
-        button("Stop wizard") { step = -1; render() }, padding = 0) }
+    private val back by lazy { button("Back") { if (step > 0) step--; if (step == 0) selectedId = null; render() } }
+    private val wizard by lazy { column(progress, guidance, padding = 0) }
+    private val navigation by lazy { column(row(back, next),
+        button("Stop wizard") { step = -1; selectedId = null; render() }, padding = 0) }
+    private val securityNotice by lazy { label("Experimental sensor link: telemetry is not authenticated or encrypted. Use a private network.") }
     private val home by lazy { column(
         primaryButton("Add new sensor") { startActivity(Intent(this, SensorPairingActivity::class.java)) },
         button("Use or recalibrate existing sensor") { startWizard() }, padding = 0) }
@@ -80,7 +82,7 @@ class SensorLabActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen(scroll(column(home, wizard, pick, mount, reference,
+        screen(scroll(column(securityNotice, home, wizard, pick, mount, reference, navigation,
             button("Show / hide advanced diagnostics") { advanced = !advanced; render() },
             diagnostics)), title = "Sensor Lab", settingsAction = false)
         if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard() else render()
@@ -119,6 +121,7 @@ class SensorLabActivity : ComponentActivity() {
     private fun render() {
         home.visibility = if (step < 0) View.VISIBLE else View.GONE
         wizard.visibility = if (step >= 0) View.VISIBLE else View.GONE
+        navigation.visibility = wizard.visibility
         pick.visibility = if (step == 0) View.VISIBLE else View.GONE
         mount.visibility = if (step == 1) View.VISIBLE else View.GONE
         reference.visibility = if (step == 2) View.VISIBLE else View.GONE
@@ -135,7 +138,12 @@ class SensorLabActivity : ComponentActivity() {
     }
 
     private fun updateWizard() {
-        if (step < 0 || !::config.isInitialized) return
+        if (step < 0) return
+        if (!::config.isInitialized) {
+            next.isEnabled = false
+            guidance.text = "Sensor configuration unavailable."
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val id = if (step == 0) devices.selected() else selectedId
         val sensor = registry?.snapshots(now)?.firstOrNull { it.packet.id == id }
@@ -148,7 +156,8 @@ class SensorLabActivity : ComponentActivity() {
             else -> false
         }
         guidance.text = when (step) {
-            0 -> if (live) "Sensor detected. Choose it and tap Next." else "Waiting for sensor. Turn it on and join your training Wi-Fi."
+            0 -> if (live) "Sensor detected. Choose it and tap Next." else errorMessage?.let { "Receiver unavailable. Reopen Sensor Lab to retry." }
+                ?: "Waiting for sensor. Turn it on and reconnect to your training Wi-Fi."
             1 -> if (live) "Select where you will wear the sensor and attach it securely." else "Sensor disconnected. Go Back to choose another."
             2 -> when {
                 !live -> "Sensor disconnected. Reconnect before continuing."
@@ -161,6 +170,7 @@ class SensorLabActivity : ComponentActivity() {
     }
 
     private fun advance() {
+        updateWizard()
         if (!next.isEnabled) return
         when (step) {
             0 -> { selectedId = devices.selected(); step = 1 }
@@ -171,6 +181,7 @@ class SensorLabActivity : ComponentActivity() {
             }
             2 -> {
                 step = -1
+                selectedId = null
                 Toast.makeText(this, "Reference captured for this Sensor Lab visit.", Toast.LENGTH_LONG).show()
             }
         }
@@ -194,6 +205,7 @@ class SensorLabActivity : ComponentActivity() {
             errorMessage = error.message ?: "Port unavailable"
         }
         known = emptyList()
+        if (step > 0) { step = 0; selectedId = null; render() }
         lastAddressCheck = Long.MIN_VALUE
         devices.setItems(emptyList())
         handler.post(tick)
@@ -221,8 +233,8 @@ class SensorLabActivity : ComponentActivity() {
     }
 
     private fun capture() {
-        val id = devices.selected() ?: return
-        if (step == 2 && id != selectedId) return
+        val id = selectedId ?: return
+        if (step != 2 || id != devices.selected() || prefs.getString(id, "Unassigned") == "Unassigned" || errorMessage != null) return
         if (registry?.captureReference(id, SystemClock.elapsedRealtime()) != true) {
             Toast.makeText(this, "Hold still until the sensor is ready.", Toast.LENGTH_SHORT).show()
         }
@@ -245,9 +257,9 @@ class SensorLabActivity : ComponentActivity() {
         address.text = if (ips.isEmpty()) "No local IPv4 detected · UDP ${config.port}"
             else ips.joinToString("\n") { "$it · UDP ${config.port}" }
         val snapshots = registry?.snapshots(now).orEmpty()
-        val keys = snapshots.map { it.packet.id }
+        val keys = snapshots.filter { now - it.receivedMs <= config.staleMs }.map { it.packet.id }.sorted()
         if (known != keys) {
-            val previous = selectedId ?: devices.selected()
+            val previous = if (step > 0) selectedId else devices.selected()
             known = keys
             devices.setItems(keys)
             if (keys.isNotEmpty()) devices.setSelection(keys.indexOf(previous).coerceAtLeast(0))
@@ -256,7 +268,7 @@ class SensorLabActivity : ComponentActivity() {
         val live = selected != null && now - selected.receivedMs <= config.staleMs && errorMessage == null
         val assigned = selected?.let { prefs.getString(it.packet.id, "Unassigned") != "Unassigned" } == true
         if (step >= 0 && selectedId != null && selectedId != devices.selected()) next.isEnabled = false
-        calibrate.isEnabled = live && assigned && selected?.stationary == true
+        calibrate.isEnabled = step == 2 && selectedId == devices.selected() && live && assigned && selected?.stationary == true
         fun step(ok: Boolean, text: String) = (if (ok) "Done" else "Pending") + " — " + text
         checklist.text = listOf(
             step(ips.isNotEmpty(), "Local IPv4 available"),

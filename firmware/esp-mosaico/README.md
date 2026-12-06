@@ -105,10 +105,23 @@ For a memory soak, save the serial monitor output after warm-up and run `node sc
 
 ## Runtime Wi-Fi setup
 
-On the updated display-enabled firmware, tap **Wi-Fi setup** to reboot into a temporary WPA2 setup AP. With no valid saved or compiled settings, setup starts automatically. Write down the phone's training-network IPv4 and UDP port before joining the displayed Bansayo AP. Enter its temporary random password, open http://192.168.4.1, enter the training Wi-Fi credentials and receiver address, and save. The board stores the settings in NVS and restarts. Rejoin the training network on the phone and check live packets. Settings override compiled defaults. The AP closes after five minutes; restart to retry. If the network credentials are wrong, press Wi-Fi setup again. NVS credentials are not encrypted by this implementation; UDP remains unauthenticated. Headless builds should use compiled settings. Firmware build and board verification are pending.
+Tap **Wi-Fi setup** on the display-enabled sensor, then open Sensor Lab → Add new sensor.
+Scan the one-time sensor QR or paste its pairing link. While connected to your training Wi-Fi,
+scan its sharing QR or enter its credentials. The phone derives the receiver IPv4 and configured
+UDP port. Join the temporary WPA2 sensor network using the displayed temporary password, return
+to Bansayo and tap Connect. The setup endpoint rejects plaintext forms; there is no plaintext
+fallback. Older firmware must be reflashed or configured locally via USB/menuconfig.
 
-## Encrypted Android provisioning
+The optical code is a random 256-bit setup key, valid only in the five-minute setup window and
+consumed on successful configuration. Treat it as confidential. AES-256-GCM authenticates the
+request and confirmation (bound to the request nonce); HTTP carries ciphertext only for setup data.
+Do not share the QR or screenshot it. Rejoin the original training network after setup, select the
+live sensor, assign its mounting location, and capture a stationary reference in the guided Sensor
+Lab wizard. Existing sensors can start that wizard without provisioning again. The reference is
+valid only for the current Sensor Lab registry lifetime; it is not an anatomical calibration.
+Receiver IP changes still require setup again.
 
-Tap Wi-Fi setup on a display-enabled sensor, then open Sensor Lab → Pair Mosaico sensor. Scan the one-time QR or paste its pairing link. Enter the training Wi-Fi and phone receiver address before switching to the sensor's temporary WPA2 network (its temporary password is displayed separately). Return to Bansayo and send the encrypted setup. The setup endpoint rejects plaintext forms; there is no plaintext fallback. Older firmware must be reflashed or configured locally via USB/menuconfig.
-
-The optical code is a random 256-bit setup key, valid only in the five-minute setup window and consumed on successful configuration. Treat it as confidential. AES-256-GCM authenticates the request and the confirmation (bound to the request nonce); the HTTP transport carries ciphertext only for setup data. Do not share the QR or screenshot it. Wi-Fi credentials are still stored in firmware NVS; at-rest flash encryption requires device configuration. The UDP telemetry protocol and desktop engine HTTP pairing are separate, currently unauthenticated/plaintext transports and must not be represented as secure. Rejoin the original training network and verify packets in Sensor Lab. Receiver IP changes still require setup again. Physical interoperability and replay/failure tests are required before production use.
+Wi-Fi credentials are stored in firmware NVS; at-rest flash encryption requires device configuration.
+UDP telemetry and desktop engine HTTP pairing are separate, currently unauthenticated/plaintext
+transports and must not be represented as secure. MAC selection does not authenticate telemetry.
+Physical interoperability, replay/failure tests and firmware target build are required before production use.

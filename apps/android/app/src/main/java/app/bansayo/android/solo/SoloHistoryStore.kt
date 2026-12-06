@@ -93,7 +93,8 @@ class SoloHistoryStore(context: Context) {
                 val row = index.getJSONObject(i)
                 SoloSessionSummary(row.getString("id"), row.getLong("started_ms"), row.getLong("duration_ms"),
                     row.getInt("left"), row.getInt("right"), row.getInt("manual_left"), row.getInt("manual_right"),
-                    row.optBoolean("manual_marked"))
+                    row.optBoolean("manual_marked"), optionalCount(row, "knee_left"), optionalCount(row, "knee_right"),
+                    optionalCount(row, "punch_left"), optionalCount(row, "punch_right"))
             }.onFailure { Log.w(TAG, "Invalid saved session", it) }.getOrNull()
         }
     } catch (error: Exception) {
@@ -105,6 +106,11 @@ class SoloHistoryStore(context: Context) {
         .put("started_ms", s.startedAtMs).put("duration_ms", s.durationMs)
         .put("left", s.left).put("right", s.right).put("manual_left", s.manualLeft)
         .put("manual_right", s.manualRight).put("manual_marked", s.manualMarked)
+        .put("knee_left", s.kneeLeft ?: JSONObject.NULL).put("knee_right", s.kneeRight ?: JSONObject.NULL)
+        .put("punch_left", s.punchLeft ?: JSONObject.NULL).put("punch_right", s.punchRight ?: JSONObject.NULL)
+
+    private fun optionalCount(row: JSONObject, name: String): Int? =
+        row.optInt(name, -1).takeIf { it >= 0 }
 
     private fun finite(value: Double?): Any = value?.takeIf { it.isFinite() } ?: JSONObject.NULL
     private fun key(id: String) = "session_$id"

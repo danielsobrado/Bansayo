@@ -84,8 +84,12 @@ class TrainingHistoryActivity : ComponentActivity() {
 
     private fun soloCard(session: SoloSessionSummary) = card(
         title(session.dateLabel(), 17f),
-        label("${session.left + session.right} counted · L ${session.left} / R ${session.right}"),
-        label("${session.durationLabel()} · Manual L ${session.manualLeft} / R ${session.manualRight}"),
+        label("${session.left + session.right} teeps · L ${session.left} / R ${session.right}"),
+        label(listOfNotNull(session.kneeLeft?.let { left -> session.kneeRight?.let { "${left + it} knees" } },
+            session.punchLeft?.let { left -> session.punchRight?.let { "${left + it} punches" } }).joinToString(" · ")).apply {
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        },
+        label(session.durationLabel() + if (session.manualMarked) " · Manual teeps L ${session.manualLeft} / R ${session.manualRight}" else ""),
         eyebrow("View session ›"),
         padding = 16, gap = 4,
     ).apply {

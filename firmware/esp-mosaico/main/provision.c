@@ -188,10 +188,11 @@ static esp_err_t save(httpd_req_t *req)
     }
     pairing_wipe(&s, sizeof(s));
     if (err != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Settings not saved");
-    atomic_store(&saved, true);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_type(req, "application/octet-stream");
-    return httpd_resp_send(req, (const char *)reply, reply_size);
+    const esp_err_t sent = httpd_resp_send(req, (const char *)reply, reply_size);
+    atomic_store(&saved, true);
+    return sent;
 }
 
 esp_err_t tracker_provision_run(void)

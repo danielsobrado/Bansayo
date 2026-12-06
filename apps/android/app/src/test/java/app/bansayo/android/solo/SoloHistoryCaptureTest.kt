@@ -18,6 +18,18 @@ class SoloHistoryCaptureTest {
         assertFalse(result.truncated)
     }
 
+    @Test fun preservesAllStrikeTotalsAndDistinguishesLegacyData() {
+        val capture = SoloHistoryCapture("id", 10000, 200)
+        val result = capture.finish(1000, KickCounts(2, 3, 4, 5), 0, 0, PunchCounts(6, 7))
+        assertEquals(4, result.summary.kneeLeft)
+        assertEquals(5, result.summary.kneeRight)
+        assertEquals(6, result.summary.punchLeft)
+        assertEquals(7, result.summary.punchRight)
+        val legacy = SoloSessionSummary("old", 10000, 800, 2, 3, 0, 0, false)
+        assertNull(legacy.kneeLeft)
+        assertNull(legacy.punchLeft)
+    }
+
     @Test fun boundsMeasurementsWithoutLosingFinalCounts() {
         val capture = SoloHistoryCapture("id", 10000, 200)
         repeat(SoloHistoryCapture.MAX_ATTEMPTS + 1) { capture.add(attempt, 200L + it) }

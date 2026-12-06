@@ -26,15 +26,26 @@ class SoloSessionDetailActivity : ComponentActivity() {
         val s = session.summary
         content.add(card(
             eyebrow("Saved solo set"), title(s.dateLabel(), 19f),
-            row(column(eyebrow("Counted"), title((s.left + s.right).toString(), 30f), padding = 0),
+            row(column(eyebrow("Teeps"), title((s.left + s.right).toString(), 30f), padding = 0),
                 column(eyebrow("Duration"), title(s.durationLabel(), 30f), padding = 0)),
             label("L ${s.left} / R ${s.right}" + if (s.manualMarked) " · Manual L ${s.manualLeft} / R ${s.manualRight}" else ""),
             label(if (s.manualMarked) "Camera minus manual: L ${s.left - s.manualLeft} / R ${s.right - s.manualRight}"
                 else "Manual reference was not entered; accuracy cannot be assessed."),
         ))
-        content.add(card(heading("Left / right balance"),
+        content.add(card(heading("Teep balance"),
             balanceRow("Left", s.left, s.left + s.right, Palette.ACCENT_DEEP),
             balanceRow("Right", s.right, s.left + s.right, Palette.STRIKE)))
+        if (s.kneeLeft != null && s.kneeRight != null) {
+            content.add(card(heading("Knee strikes"),
+                balanceRow("Left", s.kneeLeft, s.kneeLeft + s.kneeRight, Palette.ACCENT_DEEP),
+                balanceRow("Right", s.kneeRight, s.kneeLeft + s.kneeRight, Palette.STRIKE)))
+        }
+        if (s.punchLeft != null && s.punchRight != null) {
+            content.add(card(heading("Straight punches"),
+                balanceRow("Left", s.punchLeft, s.punchLeft + s.punchRight, Palette.ACCENT_DEEP),
+                balanceRow("Right", s.punchRight, s.punchLeft + s.punchRight, Palette.STRIKE)))
+        }
+        if (s.kneeLeft == null || s.punchLeft == null) content.add(label("Older sessions may not include knee or punch totals."))
         if (session.truncated) content.add(card(label("Detailed recording is incomplete. Totals are saved independently.")))
         if (session.attempts.isEmpty()) {
             content.add(card(label("No per-kick measurements were saved for this session.")))

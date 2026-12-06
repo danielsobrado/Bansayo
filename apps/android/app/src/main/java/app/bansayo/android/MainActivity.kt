@@ -76,9 +76,14 @@ class MainActivity : ComponentActivity() {
 
     private fun routePairing(intent: Intent) {
         val uri = intent.data ?: return
-        val target = if (uri.scheme == "bansayo" && uri.host == "sensor-pair") SensorPairingActivity::class.java else SettingsActivity::class.java
-        startActivity(Intent(this, target).setData(uri))
         intent.data = null
+        if (uri.scheme != "bansayo") return
+        val target = when (uri.host) {
+            "sensor-pair" -> SensorPairingActivity::class.java
+            "pair" -> SettingsActivity::class.java
+            else -> return
+        }
+        startActivity(Intent(this, target).setData(uri))
     }
 
     override fun onResume() {

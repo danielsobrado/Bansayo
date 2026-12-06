@@ -484,7 +484,7 @@ class SoloTrainingActivity : ComponentActivity() {
         right.text = counts.right.toString()
         kneeLeft.text = counts.kneeLeft.toString()
         kneeRight.text = counts.kneeRight.toString()
-        total.text = "Total ${counts.total}"
+        total.text = "Teeps ${counts.total}"
     }
 
     private fun markTruth(isLeft: Boolean, delta: Int) {
@@ -610,7 +610,7 @@ class SoloTrainingActivity : ComponentActivity() {
             sessionEpoch++
             historyCapture?.let { capture ->
                 runCatching {
-                    SoloHistoryStore(this).save(capture.finish(SystemClock.elapsedRealtime(), latestCounts, truthLeft, truthRight))
+                    SoloHistoryStore(this).save(capture.finish(SystemClock.elapsedRealtime(), latestCounts, truthLeft, truthRight, punchCounts))
                 }.onFailure {
                     Log.e(TAG, "Cannot save solo session history", it)
                     android.widget.Toast.makeText(this, "Could not save session history", android.widget.Toast.LENGTH_LONG).show()

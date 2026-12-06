@@ -43,7 +43,7 @@
                 <data android:scheme="bansayo" android:host="sensor-pair" />
             </intent-filter>
         </activity>
-        <activity android:name=".SensorPairingActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SensorPairingActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
 
         <!-- Landscape, so frames arrive as the engine's declared 1280x720. -->
         <activity

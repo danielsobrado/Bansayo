@@ -14,6 +14,9 @@ import com.google.zxing.Result
 import com.google.zxing.client.result.ResultParser
 import com.google.zxing.client.result.WifiParsedResult
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import android.util.Log
+import java.net.Proxy
 import app.bansayo.android.sensors.LabConfig
 import app.bansayo.android.sensors.SensorPairingCrypto
 import com.journeyapps.barcodescanner.ScanContract
@@ -30,6 +33,9 @@ class SensorPairingActivity : ComponentActivity() {
     private val code by lazy { secret("Pairing code or link") }
     private val ssid by lazy { field("Training Wi-Fi name") }
     private val password by lazy { secret("Training Wi-Fi password") }
+    private val codeField by lazy { labelled("Or paste pairing link", code) }
+    private val ssidField by lazy { labelled("Wi-Fi name", ssid) }
+    private val passwordField by lazy { labelled("Wi-Fi password", password) }
     private val target by lazy { field("Receiver IPv4") }
     private val port by lazy { field("UDP port", number = true) }
     private val status by lazy { label("Scan the QR code displayed by the sensor.") }
@@ -39,32 +45,42 @@ class SensorPairingActivity : ComponentActivity() {
     private val stepTitle by lazy { title("", 22f) }
     private var step = 0
     private var sending = false
-    private var scanningWifi = false
-    private val scanner = registerForActivityResult(ScanContract()) { result ->
-        result.contents?.let { if (scanningWifi) acceptWifi(it) else acceptCode(it) }
+    private val sensorScanner = registerForActivityResult(ScanContract()) { result ->
+        if (step == 0 && !sending) result.contents?.let(::acceptCode)
     }
+    private val wifiScanner = registerForActivityResult(ScanContract()) { result ->
+        if (step == 1 && !sending) result.contents?.let(::acceptWifi)
+    }
+    private val stop by lazy { button("Stop setup") { finish() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val config = runCatching { assets.open("sensor-lab.yaml").use { LabConfig.load(it) } }.getOrNull()
         port.setText(config?.port?.toString().orEmpty())
+        if (config == null) Log.e(TAG, "Invalid sensor lab configuration")
         trainingAddress()?.let(target::setText)
         screen(scroll(column(stepTitle, stage, status, row(previous, submit),
-            button("Stop setup") { finish() })), title = "Sensor setup", settingsAction = false)
+            stop)), title = "Sensor setup", settingsAction = false)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (sending) return
+                if (step > 0) { step--; render() } else finish()
+            }
+        })
         render()
         intent.data?.toString()?.let(::acceptCode)
         intent.data = null
     }
 
     private fun scan(wifi: Boolean) {
-        scanningWifi = wifi
-        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false))
+        val options = ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false)
+        if (wifi) wifiScanner.launch(options) else sensorScanner.launch(options)
     }
 
     private fun acceptWifi(text: String) {
         val parsed = ResultParser.parseResult(Result(text, null, null, BarcodeFormat.QR_CODE)) as? WifiParsedResult
-        if (parsed == null || parsed.ssid.isNullOrBlank() || parsed.password.isNullOrBlank()) {
+        if (parsed == null || parsed.networkEncryption != "WPA" || parsed.ssid.isNullOrBlank() || parsed.password.isNullOrBlank()) {
             status.text = "Scan a password-protected Wi-Fi sharing QR code."; return
         }
         ssid.setText(parsed.ssid)
@@ -84,13 +100,13 @@ class SensorPairingActivity : ComponentActivity() {
             0 -> {
                 stage.addView(label("Tap Wi-Fi setup on the sensor, then scan its QR code."))
                 stage.addView(primaryButton("Scan sensor QR") { scan(false) })
-                stage.addView(labelled("Or paste pairing link", code))
+                stage.addView(codeField)
             }
             1 -> {
                 stage.addView(label("Stay on your training Wi-Fi. Scan its Wi-Fi sharing QR code or enter its details once."))
                 stage.addView(primaryButton("Scan Wi-Fi QR") { scan(true) })
-                stage.addView(labelled("Wi-Fi name", ssid))
-                stage.addView(labelled("Wi-Fi password", password))
+                stage.addView(ssidField)
+                stage.addView(passwordField)
                 stage.addView(button("Wi-Fi settings") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) })
                 stage.addView(label("The receiver address and port are detected automatically."))
             }
@@ -102,6 +118,7 @@ class SensorPairingActivity : ComponentActivity() {
         }
         previous.visibility = if (step == 0) View.INVISIBLE else View.VISIBLE
         previous.isEnabled = !sending
+        stop.isEnabled = !sending
         submit.isEnabled = !sending
         submit.text = if (step == 2) "Connect" else "Next"
     }
@@ -112,8 +129,8 @@ class SensorPairingActivity : ComponentActivity() {
             0 -> acceptCode(code.text.toString())
             1 -> {
                 val ip = trainingAddress()
-                if (ip == null || ssid.text.toString().toByteArray().size !in 1..32 ||
-                    password.text.toString().toByteArray().size !in 8..63 || port.text.toString().toIntOrNull() == null) {
+                if (ip == null || !validIpv4(ip) || ssid.text.toString().toByteArray().size !in 1..32 ||
+                    password.text.toString().toByteArray().size !in 8..63 || (port.text.toString().toIntOrNull() ?: 0) !in 1024..65535) {
                     status.text = "Connect to your training Wi-Fi and scan or enter its details first."; return
                 }
                 target.setText(ip)
@@ -146,13 +163,16 @@ class SensorPairingActivity : ComponentActivity() {
             !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
     }
 
-    private fun trainingAddress(): String? = wifiNetworks().flatMap {
-        connectivity?.getLinkProperties(it)?.linkAddresses.orEmpty()
-    }.mapNotNull { it.address as? Inet4Address }.firstOrNull {
-        !it.isLoopbackAddress && !it.hostAddress.orEmpty().startsWith("192.168.4.")
-    }?.hostAddress
+    private fun trainingAddress(): String? {
+        val networks = wifiNetworks()
+        val active = connectivity?.activeNetwork
+        val candidates = if (active in networks) listOfNotNull(active) else networks
+        return candidates.flatMap { connectivity?.getLinkProperties(it)?.linkAddresses.orEmpty() }
+            .mapNotNull { (it.address as? Inet4Address)?.hostAddress }
+            .filter(::validIpv4).distinct().singleOrNull()
+    }
 
-    private fun setupNetwork(): Network? = wifiNetworks().firstOrNull {
+    private fun setupNetwork(): Network? = wifiNetworks().singleOrNull {
         connectivity?.getLinkProperties(it)?.linkAddresses.orEmpty().any { address ->
             address.address is Inet4Address && address.address.hostAddress.orEmpty().startsWith("192.168.4.")
         }
@@ -176,13 +196,14 @@ class SensorPairingActivity : ComponentActivity() {
         sending = true
         submit.isEnabled = false
         previous.isEnabled = false
-        status.text = "Sending encrypted setup…"
+        stop.isEnabled = false
+        status.text = "Sending encrypted setup… Please keep this screen open."
         worker.execute {
             val result = runCatching {
                 val plain = listOf("ssid" to name, "password" to pass, "target" to ip, "port" to udpPort.toString())
                     .joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }.toByteArray(Charsets.UTF_8)
                 val request = try { SensorPairingCrypto.encrypt(key, plain) } finally { plain.fill(0) }
-                val connection = network.openConnection(URL("http://192.168.4.1/save")) as HttpURLConnection
+                val connection = network.openConnection(URL("http://192.168.4.1/save"), Proxy.NO_PROXY) as HttpURLConnection
                 try {
                     connection.instanceFollowRedirects = false
                     connection.connectTimeout = 5000
@@ -212,6 +233,7 @@ class SensorPairingActivity : ComponentActivity() {
                 sending = false
                 submit.isEnabled = true
                 previous.isEnabled = true
+                stop.isEnabled = true
                 if (result.isSuccess) {
                     code.text.clear()
                     password.text.clear()
@@ -219,7 +241,10 @@ class SensorPairingActivity : ComponentActivity() {
                         .putExtra(SensorLabActivity.EXTRA_GUIDED, true)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     finish()
-                } else status.text = "Setup not confirmed. Check the sensor and retry with a fresh code if needed."
+                } else {
+                    Log.w(TAG, "Sensor setup failed: " + result.exceptionOrNull()?.javaClass?.simpleName)
+                    status.text = "Setup not confirmed. Check the sensor and retry with a fresh code if needed."
+                }
             }
         }
     }
@@ -230,10 +255,16 @@ class SensorPairingActivity : ComponentActivity() {
             parts.first().toInt() in 1..223 && parts.first().toInt() != 127 && !text.startsWith("192.168.4.")
     }
 
+    override fun finish() {
+        if (!sending) super.finish()
+    }
+
     override fun onDestroy() {
         code.text.clear()
         password.text.clear()
         worker.shutdown()
         super.onDestroy()
     }
+
+    companion object { private const val TAG = "SensorPairing" }
 }
