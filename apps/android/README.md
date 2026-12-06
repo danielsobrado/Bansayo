@@ -32,6 +32,12 @@ and IMUs require calibrated coordinates, clock alignment and a fusion implementa
 TODO: replay/annotation UI, session deletion/export, physical acceptance with labelled
 left/right kick attempts, negatives, occlusion and a 20-minute thermal test.
 
+## On-device recognition debugging
+
+Enable **Show recognition details** in Solo training to inspect both legs' current state,
+actual decision reason, geometry, gate results and configured limits without a PC.
+The existing skeleton remains visible. The desktop Recognition Lab supports richer analysis.
+
 ## Live USB recognition debugging (debug APK)
 
 Enable USB debugging, connect and authorize the phone, then run from repository root:

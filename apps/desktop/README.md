@@ -78,3 +78,21 @@ TypeScript/helper tests, real-engine browser E2E, frontend production build, nat
 probe test and clippy have passed on macOS arm64. Native WebView interaction is a separate
 runtime check; see the repository validation report for the latest evidence. Windows packaging,
 real trackers/cameras, headset/OpenXR operation and clinical angle validation remain unverified.
+
+
+## Movement Recognition Lab
+
+Open **Recognition Lab** from the workspace tabs (3) or Tools menu. The native desktop
+application starts ADB directly (platform-tools must be on PATH); the browser development
+version supports offline JSONL imports. Authorize the USB device, enable Live USB recognition
+trace in Android Solo training, then start counting. An optional serial selects a specific
+device from `adb devices`. The lab displays phone image-space skeleton, confidence, exact
+recognizer decisions, bilateral signals and recorded thresholds; older journals lack some
+fields and show them as unavailable. Seek by frame, replay at recorded intervals (clamped
+for responsiveness), or follow the latest live frame. Label reference frames and export labels
+separately from the pose capture. The labels refer to the exported pose sequence, not
+interval boundaries. Captures are bounded to 60,000 frames and imports to 64 MiB.
+Host queue drops and malformed lines are shown; ADB logcat itself is lossy. The original
+Android journal remains the preferred evidence. IMU and truth records are not imported by
+this pose-only view; preserve original mixed journals separately. No video, network pairing,
+threshold tuning or model changes are required. Physical acceptance remains required.

@@ -28,6 +28,15 @@ object PoseTraceJson {
         .put("unreliable", JSONArray(trace.unreliable)).put("gap_reset", trace.gapReset)
         .put("left", trace.left?.let(::legJson) ?: JSONObject.NULL)
         .put("right", trace.right?.let(::legJson) ?: JSONObject.NULL)
+        .put("thresholds", trace.config?.let(::configJson) ?: JSONObject.NULL)
+
+    private fun configJson(c: KickConfig) = JSONObject()
+        .put("min_confidence", c.minConfidence).put("stance_knee_drop", c.stanceKneeDrop)
+        .put("stance_ankle_delta", c.stanceAnkleDelta).put("chamber_knee_drop", c.chamberKneeDrop)
+        .put("min_ankle_lift", c.minAnkleLift).put("chamber_angle_deg", c.chamberAngle)
+        .put("extension_angle_deg", c.extensionAngle).put("retraction_angle_deg", c.retractionAngle)
+        .put("max_kick_ms", c.maxKickMs).put("max_gap_ms", c.maxGapMs)
+        .put("min_kick_ms", c.minKickMs).put("max_stance_exit_ms", c.maxStanceExitMs)
 
     private fun legJson(leg: LegTrace) = JSONObject()
         .put("before", leg.before.name).put("after", leg.after.name).put("reason", leg.reason)

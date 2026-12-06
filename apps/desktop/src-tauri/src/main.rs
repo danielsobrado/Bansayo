@@ -10,6 +10,7 @@ use std::{
 use tauri::Manager;
 
 mod probe;
+mod usb_trace;
 
 const ENGINE_ADDRESS: &str = "127.0.0.1:7700";
 struct HostedEngine(Mutex<Option<bansayo_engine::EngineHandle>>);
@@ -73,6 +74,8 @@ fn start_engine(
 }
 fn main() {
     let app = tauri::Builder::default()
+        .manage(usb_trace::UsbTrace::default())
+        .invoke_handler(tauri::generate_handler![usb_trace::usb_trace_start, usb_trace::usb_trace_poll, usb_trace::usb_trace_stop])
         .setup(|app| {
             app.manage(HostedEngine(Mutex::new(start_engine(app)?)));
             Ok(())

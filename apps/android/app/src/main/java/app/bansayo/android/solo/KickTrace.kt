@@ -8,6 +8,7 @@ data class KickTrace(
     val gapReset: Boolean = false,
     val left: LegTrace? = null,
     val right: LegTrace? = null,
+    val config: KickConfig? = null,
 )
 
 data class LegTrace(

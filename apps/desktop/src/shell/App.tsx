@@ -23,6 +23,7 @@ import { Cameras } from "../workspaces/cameras/Cameras";
 import { Sessions } from "../workspaces/sessions/Sessions";
 import { Train } from "../workspaces/train/Train";
 import { Technique } from "../workspaces/technique/Technique";
+import { RecognitionLab } from "../workspaces/recognition/RecognitionLab";
 import { Progress } from "../workspaces/progress/Progress";
 import { CapabilityBadge } from "../ui/CapabilityBadge";
 import { TransportBar } from "./TransportBar";
@@ -40,6 +41,7 @@ const NAV = [
   { id: "studio", label: "Studio", icon: "crosshair", key: "6" },
   { id: "devices", label: "Devices", icon: "usb", key: "7" },
   { id: "cameras", label: "Cameras", icon: "camera", key: "8" },
+  { id: "recognition", label: "Recognition Lab", icon: "target", key: "3" },
   { id: "sessions", label: "Sessions", icon: "folder", key: "0" },
 ] as const;
 const WORKSPACES = NAV.map((item) => item.id);
@@ -174,7 +176,7 @@ export function App() {
         </span>
       </header>
       <main>
-        {connection.kind === "incompatible" ? (
+        {route === "recognition" ? <RecognitionLab /> : connection.kind === "incompatible" ? (
           <section className="blocking-state" role="alert">
             <h1>Engine protocol is incompatible</h1>
             <p>

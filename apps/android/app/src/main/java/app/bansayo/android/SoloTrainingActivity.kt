@@ -42,6 +42,15 @@ class SoloTrainingActivity : ComponentActivity() {
         text = "Live USB recognition trace"; setTextColor(Palette.TEXT)
         visibility = if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.view.View.VISIBLE else android.view.View.GONE
     } }
+    private val liveDetails by lazy { label("Start counting to inspect recognition").apply {
+        visibility = android.view.View.GONE
+    } }
+    private val inspect by lazy { CheckBox(this).apply {
+        text = "Show recognition details"; setTextColor(Palette.TEXT)
+        setOnCheckedChangeListener { _, enabled ->
+            liveDetails.visibility = if (enabled) android.view.View.VISIBLE else android.view.View.GONE
+        }
+    } }
     private val cameraButton by lazy { button("Switch camera") { switchCamera() }.apply { isEnabled = false } }
     private val action by lazy { primaryButton("Start counting") { toggle() }.apply { isEnabled = false } }
     private lateinit var config: KickConfig
@@ -116,7 +125,7 @@ class SoloTrainingActivity : ComponentActivity() {
             eyebrow("Offline · front kick attempts"),
             total,
             row(card(eyebrow("Left"), left), card(eyebrow("Right"), right)),
-            status, audio, diagnostic, record, usbTrace, imuEnabled, imuStatus, action, cameraButton, exportButton,
+            status, inspect, liveDetails, audio, diagnostic, record, usbTrace, imuEnabled, imuStatus, action, cameraButton, exportButton,
             heading("Manual reference"), truth,
             row(truthButtons[0], truthButtons[1]), row(truthButtons[2], truthButtons[3]),
             label("Camera counts attempts. IMUs are recorded for comparison, not used to count yet."),
@@ -230,6 +239,7 @@ class SoloTrainingActivity : ComponentActivity() {
         if (epoch != sessionEpoch) return
         val update = counter.accept(frame)
         showCounts(update.counts)
+        if (inspect.isChecked) liveDetails.text = KickTraceReadout.describe(update, config)
         if (usbTrace.isChecked && usbTrace.visibility == android.view.View.VISIBLE) {
             Log.d(USB_TRACE_TAG, PoseTraceJson.encode(frame, update))
         }
@@ -252,6 +262,7 @@ class SoloTrainingActivity : ComponentActivity() {
         Log.e(TAG, "Local pose or camera failure", error)
         if (::counter.isInitialized) counter.interrupt()
         status.text = "Camera or pose error. Check camera access and lighting."
+        liveDetails.text = "Recognition interrupted"
         lastFrameMs = null
     }
 
@@ -315,6 +326,7 @@ class SoloTrainingActivity : ComponentActivity() {
         val wasActive = active
         if (wasActive) sessionEpoch++
         active = false
+        liveDetails.text = "Start counting to inspect recognition"
         handler.removeCallbacks(imuTick)
         imuInput?.close()
         imuInput = null

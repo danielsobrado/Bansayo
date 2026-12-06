@@ -1,0 +1,106 @@
+import {useEffect,useRef,useState} from "react";
+import {decodeLines, MAX_FRAMES, MAX_IMPORT_BYTES, number, type Frame, type Mark} from "./trace";
+import {nativeUsb,usbStart,usbStop,usbPoll} from "./usb";
+import {PoseView} from "./PoseView";
+import {DecisionView} from "./DecisionView";
+import {Signals} from "./Signals";
+import "./recognition.css";
+
+export function RecognitionLab() {
+  const [frames,setFrames]=useState<Frame[]>([]);
+  const [index,setIndex]=useState(0), [follow,setFollow]=useState(true), [playing,setPlaying]=useState(false);
+  const [serial,setSerial]=useState(""), [live,setLive]=useState(false), [busy,setBusy]=useState(false);
+  const [error,setError]=useState(""), [malformed,setMalformed]=useState(0), [dropped,setDropped]=useState(0);
+  const [limited,setLimited]=useState(false), [joint,setJoint]=useState(25), [marks,setMarks]=useState<Mark[]>([]);
+  const capture=useRef<Frame[]>([]), mounted=useRef(false), active=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(active.current)void usbStop().catch(()=>{});};},[]);
+  useEffect(()=>{
+    if(!live)return;
+    let cancelled=false, timer:ReturnType<typeof setTimeout>;
+    async function poll(){
+      try{
+        const batch=await usbPoll(); if(cancelled)return;
+        const decoded=decodeLines(batch.lines);
+        setMalformed(n=>n+decoded.malformed);setDropped(batch.dropped);
+        const room=MAX_FRAMES-capture.current.length;
+        capture.current.push(...decoded.frames.slice(0,room));
+        if(decoded.frames.length)setFrames([...capture.current]);
+        if(batch.exited || capture.current.length>=MAX_FRAMES){
+          if(batch.exited)setError("ADB ended: "+batch.exited+". Check USB authorization and device selection.");
+          if(capture.current.length>=MAX_FRAMES)setLimited(true);
+          setLive(false);active.current=false;await usbStop();return;
+        }
+        timer=setTimeout(poll,150);
+      }catch(e){if(!cancelled){setError(String(e));setLive(false);active.current=false;void usbStop().catch(()=>{});}}
+    }
+    void poll();return()=>{cancelled=true;clearTimeout(timer);};
+  },[live]);
+  useEffect(()=>{
+    if(!playing||follow||index>=frames.length-1)return;
+    const current=frames[index],next=frames[index+1];
+    if(!current||!next)return;
+    const timer=setTimeout(()=>setIndex(i=>i+1),Math.max(16,Math.min(1000,next.timestamp_ms-current.timestamp_ms)));
+    return()=>clearTimeout(timer);
+  },[playing,follow,index,frames]);
+  const selected=follow?Math.max(0,frames.length-1):Math.min(index,Math.max(0,frames.length-1));
+  const frame=frames[selected];
+  function seek(i:number){setFollow(false);setPlaying(false);setIndex(i);}
+  function reset(){capture.current=[];setFrames([]);setMarks([]);setMalformed(0);setDropped(0);setLimited(false);setIndex(0);setFollow(true);setPlaying(false);setError("");}
+  async function start(){
+    setBusy(true);setError("");
+    try{
+      await usbStart(serial);active.current=true;
+      if(!mounted.current){active.current=false;await usbStop();return;}
+      reset();setLive(true);
+    }catch(e){if(mounted.current)setError(String(e));}
+    finally{if(mounted.current)setBusy(false);}
+  }
+  async function stop(){setBusy(true);setLive(false);try{await usbStop();active.current=false;}catch(e){setError(String(e));}finally{setBusy(false);}}
+  async function load(file:File){
+    setBusy(true);setError("");
+    try{
+      if(file.size>MAX_IMPORT_BYTES)throw Error("Recording exceeds 64 MiB");
+      const decoded=decodeLines((await file.text()).split(/\r?\n/));
+      if(!decoded.frames.length)throw Error("No valid pose frames found");
+      if(!mounted.current)return;
+      reset();capture.current=decoded.frames.slice(0,MAX_FRAMES);setFrames([...capture.current]);
+      setMalformed(decoded.malformed);setLimited(decoded.frames.length>MAX_FRAMES);setFollow(false);
+    }catch(e){if(mounted.current)setError(String(e));}finally{if(mounted.current)setBusy(false);}
+  }
+  function download(name:string, contents:string,type:string){
+    const url=URL.createObjectURL(new Blob([contents],{type}));const a=document.createElement("a");
+    a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  return <div className="workspace-page recognition-lab">
+    <header className="workspace-heading"><div><span className="eyebrow">Instrumentation / Android standalone</span><h1>Movement Recognition Lab</h1></div>
+      <span>{live?"USB capture active":"Offline / replay"}</span></header>
+    <div className="recognition-toolbar">
+      <label>ADB serial <input value={serial} onChange={e=>setSerial(e.target.value)} disabled={busy||live} placeholder="Automatic"/></label>
+      <button disabled={busy||live||!nativeUsb()} onClick={()=>void start()}>Connect USB</button>
+      <button disabled={busy||!live} onClick={()=>void stop()}>Stop capture</button>
+      <label>Open JSONL <input type="file" accept=".jsonl,.ndjson" disabled={busy||live} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void load(file);}}/></label>
+      <button disabled={!frames.length} onClick={()=>download("recognition-poses.jsonl",frames.map(f=>JSON.stringify(f)).join("\n")+"\n","application/x-ndjson")}>Save poses</button>
+      <button disabled={!marks.length} onClick={()=>download("recognition-labels.json",JSON.stringify({schema:"bansayo.solo.labels.v1",marks},null,2),"application/json")}>Save labels</button>
+    </div>
+    <p className="subtle">Enable Live USB recognition trace on a debug APK, then start counting. ADB must be on PATH. {nativeUsb()?"":"Browser mode supports recordings only."} No engine required.</p>
+    <p className="mono" role="status">{frames.length} frames · {malformed} invalid records · {dropped} host queue drops {limited?"· frame limit reached":""}</p>
+    {error&&<p role="alert" className="error">{error}</p>}
+    {frame ? <>
+      <div className="recognition-summary mono"><strong>L {frame.left} / R {frame.right}</strong><span>{frame.left_phase} / {frame.right_phase}</span><span>{frame.tracking?"Tracking":"Tracking incomplete"}</span><span>Δt {number(frame.trace?.delta_ms,0)} ms</span><span>{frame.source}</span></div>
+      <div className="recognition-grid"><PoseView frame={frame} joint={joint} select={setJoint}/><Signals frames={frames} index={selected} select={seek}/><DecisionView frame={frame}/></div>
+      <section className="recognition-panel">
+        <h2>Timeline / reference labels</h2>
+        <div className="recognition-toolbar">
+          <button onClick={()=>seek(Math.max(0,selected-1))}>Previous frame</button>
+          <button onClick={()=>seek(Math.min(frames.length-1,selected+1))}>Next frame</button>
+          <button onClick={()=>{if(playing)setPlaying(false);else{setFollow(false);setIndex(selected===frames.length-1?0:selected);setPlaying(true);}}}>{playing?"Pause replay":"Play replay"}</button>
+          <button aria-pressed={follow} onClick={()=>{setPlaying(false);setFollow(true);}}>Follow latest</button>
+          {["Left push kick","Right push kick","Not a kick"].map(label=><button key={label} onClick={()=>setMarks(m=>[...m,{index:selected,label,timestamp_ms:frame.timestamp_ms,source:frame.source}])}>{label}</button>)}
+        </div>
+        <input className="recognition-slider" aria-label="Frame index" type="range" min={0} max={Math.max(0,frames.length-1)} value={selected} onChange={e=>seek(Number(e.target.value))}/>
+        <p className="mono">Frame {selected+1} / {frames.length} · source time {frame.timestamp_ms} ms {frame.completed?"· COUNTED "+frame.completed:""}</p>
+        <div className="recognition-events">{marks.map((m,i)=><span key={i}><button onClick={()=>seek(m.index)}>{m.index+1}: {m.label}</button><button aria-label={"Remove label "+(i+1)} onClick={()=>setMarks(old=>old.filter((_,j)=>j!==i))}>×</button></span>)}</div>
+      </section>
+    </>:<section className="recognition-panel"><h2>Waiting for pose frames</h2><p>Connect the phone via USB or import a previously recorded session.</p></section>}
+  </div>;
+}

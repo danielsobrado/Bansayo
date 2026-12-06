@@ -79,6 +79,7 @@ export function WorkbenchMenu({
           <summary>Tools</summary>
           <div className="workbench-dropdown">
             {link("devices", "Device assignment")}
+            {link("recognition", "Movement Recognition Lab")}
             <button type="button" onClick={() => onChange({ theme: "graphite", density: "compact", rail: "compact" })}>
               Reset interface settings
             </button>

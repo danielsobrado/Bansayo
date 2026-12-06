@@ -81,7 +81,7 @@ class FrontKickCounter(private val config: KickConfig) {
     }
 
     private fun update(tracking: Boolean, completed: Leg? = null, trace: KickTrace? = null) =
-        KickUpdate(counts, left.phase, right.phase, tracking, completed, trace)
+        KickUpdate(counts, left.phase, right.phase, tracking, completed, trace?.copy(config = config))
 
     private inner class LegState {
         var phase = KickPhase.SEEK_STANCE
