@@ -67,6 +67,7 @@ class SoloTrainingActivity : ComponentActivity() {
     private var voiceReady = false
     private var active = false
     private var recordingId = ""
+    private var historyCapture: SoloHistoryCapture? = null
     private var poseSequence = 0L
     private var usbOversize = 0L
     private val usbStatus by lazy { label("USB trace off") }
@@ -339,7 +340,10 @@ class SoloTrainingActivity : ComponentActivity() {
                 if (usbOversize == 1L) Log.w(TAG, "USB pose trace exceeds safe log payload")
             }
         }
-        update.attempt?.let { lastAttempt = KickTraceReadout.attempt(it) }
+        update.attempt?.let {
+            lastAttempt = KickTraceReadout.attempt(it)
+            historyCapture?.add(it, SystemClock.elapsedRealtime())
+        }
         status.text = (if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
             else "${KickTraceReadout.framingHint(update.trace?.unreliable.orEmpty()) ?: "Tracking incomplete"} · $quality") +
             (lastAttempt?.let { " · Last: $it" } ?: "")
@@ -377,6 +381,7 @@ class SoloTrainingActivity : ComponentActivity() {
         if (isLeft) truthLeft = (truthLeft + delta).coerceAtLeast(0)
         else truthRight = (truthRight + delta).coerceAtLeast(0)
         updateTruth()
+        historyCapture?.manualMarked = true
         journal?.appendTruth(truthLeft, truthRight, SystemClock.elapsedRealtimeNanos() / 1000)
     }
 
@@ -392,6 +397,7 @@ class SoloTrainingActivity : ComponentActivity() {
         }
         sessionEpoch++
         recordingId = UUID.randomUUID().toString()
+        historyCapture = SoloHistoryCapture(recordingId, System.currentTimeMillis(), SystemClock.elapsedRealtime())
         poseSequence = 0L
         usbOversize = 0L
         usbStatus.text = if (usbTrace.isChecked) "USB trace waiting for poses" else "USB trace off"
@@ -430,6 +436,17 @@ class SoloTrainingActivity : ComponentActivity() {
         val wasActive = active
         if (wasActive) sessionEpoch++
         active = false
+        if (wasActive) {
+            historyCapture?.let { capture ->
+                runCatching {
+                    SoloHistoryStore(this).save(capture.finish(SystemClock.elapsedRealtime(), latestCounts, truthLeft, truthRight))
+                }.onFailure {
+                    Log.e(TAG, "Cannot save solo session history", it)
+                    android.widget.Toast.makeText(this, "Could not save session history", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            historyCapture = null
+        }
         liveDetails.text = "Start counting to inspect recognition"
         if (wasActive) usbStatus.text = "USB trace stopped · $usbOversize oversized poses omitted"
         handler.removeCallbacks(imuTick)

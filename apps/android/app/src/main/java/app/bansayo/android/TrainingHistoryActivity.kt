@@ -8,9 +8,13 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import org.json.JSONObject
 import java.util.Locale
+import app.bansayo.android.solo.SoloHistoryStore
+import app.bansayo.android.solo.SoloSessionSummary
 
 class TrainingHistoryActivity : ComponentActivity() {
     private lateinit var conn: Connection
+    private val soloList by lazy { column(padding = 0, gap = 10) }
+    private val remoteContent by lazy { column(padding = 0, gap = 10) }
     private lateinit var screen: ScrollView
     private val list by lazy { column(padding = 0, gap = 10) }
     private val details by lazy { label().apply { setTextColor(Palette.TEXT); typeface = Fonts.mono; textSize = 13f } }
@@ -23,21 +27,51 @@ class TrainingHistoryActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        conn = requireConnection() ?: return
-        screen = scroll(column(
-            card(eyebrow("Athlete"), athlete, live),
-            notice,
-            row(button("Refresh") { refresh() }, primaryButton("Live view") {
-                startActivity(Intent(this, ViewerActivity::class.java))
-            }),
-            detailsCard, heading("Saved sessions"), list,
-        ))
+        remoteContent.add(card(eyebrow("Athlete"), athlete, live), 0)
+        remoteContent.add(notice)
+        remoteContent.add(row(button("Refresh") { refresh() }, primaryButton("Live view") {
+            startActivity(Intent(this, ViewerActivity::class.java))
+        }))
+        remoteContent.add(detailsCard)
+        remoteContent.add(heading("Saved engine sessions"))
+        remoteContent.add(list)
+        screen = scroll(column(heading("Solo sets"), soloList, remoteContent))
         screen(screen, title = "History", tab = Tab.HISTORY)
     }
 
     override fun onResume() {
         super.onResume()
-        if (::conn.isInitialized) refresh()
+        soloList.removeAllViews()
+        val sessions = SoloHistoryStore(this).list()
+        if (sessions.isEmpty()) soloList.add(label("No saved solo sets yet."), 0)
+        sessions.forEach { soloList.add(soloCard(it)) }
+        val connection = Connection.load(this)
+        remoteContent.visibility = if (connection == null) android.view.View.GONE else android.view.View.VISIBLE
+        if (connection != null) {
+            conn = connection
+            refresh()
+        } else {
+            refreshRequest++
+            detailRequest++
+        }
+    }
+
+    private fun soloCard(session: SoloSessionSummary) = card(
+        title(session.dateLabel(), 17f),
+        label("${session.left + session.right} counted · L ${session.left} / R ${session.right}"),
+        label("${session.durationLabel()} · Manual L ${session.manualLeft} / R ${session.manualRight}"),
+        eyebrow("View charts ›"),
+        padding = 16, gap = 4,
+    ).apply {
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Palette.alpha(Palette.ACCENT, 60)),
+            rounded(Palette.SURFACE, 24), null,
+        )
+        isFocusable = true
+        setOnClickListener {
+            startActivity(Intent(this@TrainingHistoryActivity, SoloSessionDetailActivity::class.java)
+                .putExtra(SoloSessionDetailActivity.EXTRA_SESSION_ID, session.id))
+        }
     }
 
     private fun refresh() {
