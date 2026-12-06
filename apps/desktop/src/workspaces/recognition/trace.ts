@@ -14,6 +14,12 @@ export interface LegTrace {
   support_drop: number; knee_angle_deg: number | null; elapsed_ms: number | null; stance_age_ms: number;
   support: boolean; stance: boolean; chamber: boolean; extended: boolean; retracted: boolean;
 }
+/** Per-attempt kinematics the phone attaches to a counted kick (ankle relative to hip, torso lengths). */
+export interface Attempt {
+  leg: string; duration_ms: number; peak_lift: number; peak_ankle_speed: number;
+  peak_knee_extension_dps: number; straightness: number | null;
+}
+export const ATTEMPT_FEATURES = ["duration_ms","peak_lift","peak_ankle_speed","peak_knee_extension_dps","straightness"] as const;
 export interface Frame {
   schema: string; source: string; timestamp_ms: number; width: number; height: number;
   session_id?: string | null; sequence?: number | null;
@@ -21,6 +27,7 @@ export interface Frame {
   tracking: boolean; completed: string | null;
   trace: null | {reason: string; delta_ms: number | null; gap_reset: boolean; unreliable: number[];
     left: LegTrace | null; right: LegTrace | null; thresholds?: Record<string, number> | null};
+  attempt?: Attempt | null;
 }
 export interface Mark {index: number; label: string; timestamp_ms: number; source: string; session_id?: string | null; sequence?: number | null}
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
@@ -50,7 +57,11 @@ export function parseLine(line: string): Frame | null {
       !leg(t.left) || !leg(t.right) ||
       (t.thresholds != null && (!object(t.thresholds) || !Object.values(t.thresholds).every(finite)))))
     throw Error("Invalid decision trace");
-  return {...x, trace:t} as unknown as Frame;
+  const a = x.attempt ?? null;
+  if (a !== null && (!object(a) || typeof a.leg !== "string" ||
+      !ATTEMPT_FEATURES.every(k => k === "straightness" ? nullable(a[k]) : finite(a[k]))))
+    throw Error("Invalid attempt");
+  return {...x, trace:t, attempt:a} as unknown as Frame;
 }
 export function decodeLines(lines: string[]) {
   const frames: Frame[] = []; let malformed = 0;
@@ -75,4 +86,27 @@ export function missingBetween(previous: Frame | undefined, frame: Frame): numbe
   if (!previous || !frame.session_id || previous.session_id !== frame.session_id ||
       previous.source !== frame.source || previous.sequence == null || frame.sequence == null) return 0;
   return Math.max(0, frame.sequence - previous.sequence - 1);
+}
+
+/** Phase-1 vocabulary from the martial-arts recognition research; labels pair with sides. */
+export const TECHNIQUES = ["Push kick (teep)","Front snap kick","Roundhouse kick","Side kick","Knee strike"] as const;
+export const LABEL_WINDOW_MS = 1500;
+
+/**
+ * One row per counted attempt for classifier training (Random Forest / gradient boosting on small
+ * labelled sets). Each attempt takes the closest manual label within LABEL_WINDOW_MS of its end,
+ * in the same session and source; unlabelled attempts keep an empty label.
+ */
+export function attemptCsv(frames: Frame[], marks: Mark[]): string {
+  const head = ["session_id","source","end_timestamp_ms","leg",...ATTEMPT_FEATURES,"label"];
+  const rows = frames.filter(f => f.attempt).map(f => {
+    const a = f.attempt!;
+    const label = marks
+      .filter(m => m.source === f.source && (m.session_id ?? null) === (f.session_id ?? null) &&
+        Math.abs(m.timestamp_ms - f.timestamp_ms) <= LABEL_WINDOW_MS)
+      .sort((x, y) => Math.abs(x.timestamp_ms - f.timestamp_ms) - Math.abs(y.timestamp_ms - f.timestamp_ms))[0]?.label ?? "";
+    return [f.session_id ?? "", f.source, f.timestamp_ms, a.leg, ...ATTEMPT_FEATURES.map(k => a[k] ?? ""), label];
+  });
+  const cell = (v: unknown) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  return [head, ...rows].map(r => r.map(cell).join(",")).join("\n") + "\n";
 }

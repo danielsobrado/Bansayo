@@ -20,8 +20,14 @@ object PoseTraceJson {
             .put("left_phase", update.leftPhase.name).put("right_phase", update.rightPhase.name)
             .put("tracking", update.tracking).put("completed", update.completed?.name ?: JSONObject.NULL)
             .put("trace", update.trace?.let(::traceJson) ?: JSONObject.NULL)
+            .put("attempt", update.attempt?.let(::attemptJson) ?: JSONObject.NULL)
             .toString()
     }
+
+    private fun attemptJson(a: KickAttempt) = JSONObject()
+        .put("leg", a.leg.name).put("duration_ms", a.durationMs).put("peak_lift", a.peakLift)
+        .put("peak_ankle_speed", a.peakAnkleSpeed).put("peak_knee_extension_dps", a.peakKneeExtensionDps)
+        .put("straightness", a.straightness ?: JSONObject.NULL)
 
     private fun traceJson(trace: KickTrace) = JSONObject()
         .put("reason", trace.reason).put("delta_ms", trace.deltaMs ?: JSONObject.NULL)

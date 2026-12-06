@@ -11,11 +11,11 @@ data class KickCounts(val left: Int = 0, val right: Int = 0) {
 }
 data class KickUpdate(val counts: KickCounts, val leftPhase: KickPhase, val rightPhase: KickPhase,
                       val tracking: Boolean, val completed: Leg? = null,
-                      val trace: KickTrace? = null)
+                      val trace: KickTrace? = null, val attempt: KickAttempt? = null)
 
 class FrontKickCounter(private val config: KickConfig) {
-    private val left = LegState()
-    private val right = LegState()
+    private val left = LegState(Leg.LEFT)
+    private val right = LegState(Leg.RIGHT)
     private var counts = KickCounts()
     private var lastTimestamp: Long? = null
 
@@ -66,35 +66,37 @@ class FrontKickCounter(private val config: KickConfig) {
         }
         val l = left.step(time, lh, lk, la, rh, rk, ra, torso)
         val r = right.step(time, rh, rk, ra, lh, lk, la, torso)
-        val completed = when {
-            l && !r -> Leg.LEFT
-            r && !l -> Leg.RIGHT
+        val attempt = when {
+            l != null && r == null -> l
+            r != null && l == null -> r
             else -> null
         }
+        val completed = attempt?.leg
         counts = when (completed) {
             Leg.LEFT -> counts.copy(left = counts.left + 1)
             Leg.RIGHT -> counts.copy(right = counts.right + 1)
             null -> counts
         }
-        return update(true, completed, KickTrace(if (l && r) "AMBIGUOUS_COMPLETION" else "OK",
-            previous?.let { time - it }, torso, gapReset = gap, left = left.trace, right = right.trace))
+        return update(true, completed, KickTrace(if (l != null && r != null) "AMBIGUOUS_COMPLETION" else "OK",
+            previous?.let { time - it }, torso, gapReset = gap, left = left.trace, right = right.trace), attempt)
     }
 
-    private fun update(tracking: Boolean, completed: Leg? = null, trace: KickTrace? = null) =
-        KickUpdate(counts, left.phase, right.phase, tracking, completed, trace?.copy(config = config))
+    private fun update(tracking: Boolean, completed: Leg? = null, trace: KickTrace? = null, attempt: KickAttempt? = null) =
+        KickUpdate(counts, left.phase, right.phase, tracking, completed, trace?.copy(config = config), attempt)
 
-    private inner class LegState {
+    private inner class LegState(private val leg: Leg) {
         var phase = KickPhase.SEEK_STANCE
             private set
         private var started = 0L
         private var lastStance = 0L
         var trace: LegTrace? = null
             private set
+        private var attempt: AttemptBuilder? = null
 
-        fun reset() { phase = KickPhase.SEEK_STANCE; started = 0; lastStance = 0 }
+        fun reset() { phase = KickPhase.SEEK_STANCE; started = 0; lastStance = 0; attempt = null }
 
         fun step(t: Long, hip: Landmark, knee: Landmark, ankle: Landmark,
-                 supportHip: Landmark, supportKnee: Landmark, supportAnkle: Landmark, scale: Double): Boolean {
+                 supportHip: Landmark, supportKnee: Landmark, supportAnkle: Landmark, scale: Double): KickAttempt? {
             val before = phase
             val drop = (knee.y - hip.y) / scale
             val lift = (supportAnkle.y - ankle.y) / scale
@@ -106,7 +108,7 @@ class FrontKickCounter(private val config: KickConfig) {
             val chamber = drop <= config.chamberKneeDrop && lift >= config.minAnkleLift && angle <= config.chamberAngle
             val extended = lift >= config.minAnkleLift && angle >= config.extensionAngle
             val retracted = lift >= config.minAnkleLift && angle <= config.retractionAngle
-            val elapsed = if (before in listOf(KickPhase.CHAMBER, KickPhase.EXTENDED, KickPhase.RETRACTED)) t - started else null
+            val elapsed = if (before in active) t - started else null
             if (stance && support && angle.isFinite()) lastStance = t
             val stanceAge = t - lastStance
             var reason = "WAITING"
@@ -132,12 +134,20 @@ class FrontKickCounter(private val config: KickConfig) {
                     } else if (extended) { phase = KickPhase.EXTENDED; "REEXTENDED" } else "WAIT_RECOVERY"
                 }
                 if (timedOut) reason = "KICK_TIMEOUT/" + reason
+                val ax = (ankle.x - hip.x) / scale
+                val ay = (ankle.y - hip.y) / scale
+                if (reason == "CHAMBER_FOUND") attempt = AttemptBuilder(leg, t, ax, ay, angle, lift)
+                else if (phase in active) attempt?.add(t, ax, ay, angle, lift)
             }
             trace = LegTrace(before, phase, reason, drop, lift, supportDrop, angle.takeIf { it.isFinite() },
                 support, stance, chamber, extended, retracted, elapsed, stanceAge)
-            return completed
+            val result = if (completed) attempt?.finish(t) else null
+            if (phase !in active) attempt = null
+            return result
         }
     }
+
+    private val active = setOf(KickPhase.CHAMBER, KickPhase.EXTENDED, KickPhase.RETRACTED)
 
     private fun angle(a: Landmark, b: Landmark, c: Landmark): Double {
         val x = (a.x - b.x).toDouble()

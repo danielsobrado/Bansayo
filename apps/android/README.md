@@ -20,6 +20,11 @@ The counter uses a chamber → extension → retraction → stance sequence, sep
 anatomical left and right, and rejects missing landmarks and timestamp gaps. It counts
 attempts, not bag contact, impact or technique quality. Other similar motions may trigger
 the initial heuristic; accuracy and throughput are not yet measured on physical devices.
+Each counted kick also carries attempt kinematics (duration, peak ankle lift, peak ankle speed
+and knee extension rate, ankle-path straightness from chamber to full extension), shown on the
+status line and written to traces as `attempt`. Straightness is 2D, so it depends on the camera angle.
+These values are only recorded, for labelling in the desktop Recognition Lab and exporting as CSV for
+classifier training. They do not decide counts, and nothing classifies kick type yet.
 Settings are in `app/src/main/assets/solo-training.yaml`. Stop counting before leaving
 the screen. Each new Start resets the counters. Opt-in diagnostic JSONL records
 landmarks, phases and counts only (64 MiB maximum per recording; new recordings stop when the local storage budget or file-count limit is reached), in app-private `files/solo-sessions/`. No video is saved.

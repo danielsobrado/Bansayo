@@ -18,3 +18,7 @@
 .recognition-events{max-height:110px;overflow:auto}
 @media(max-width:1000px){.recognition-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.recognition-grid>:last-child{grid-column:1/-1}}
 @media(max-width:650px){.recognition-grid{grid-template-columns:1fr}}
+.recognition-attempts{width:100%;border-collapse:collapse;font-size:var(--text-small)}
+.recognition-attempts caption{text-align:left;color:var(--ink-3);padding-bottom:var(--space-4)}
+.recognition-attempts th,.recognition-attempts td{border-bottom:1px solid var(--line);padding:2px var(--space-4);text-align:right}
+.recognition-attempts tr[aria-selected=true]{background:var(--surface-0)}

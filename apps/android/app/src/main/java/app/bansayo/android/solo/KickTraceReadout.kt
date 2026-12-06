@@ -5,6 +5,10 @@ import java.util.Locale
 object KickTraceReadout {
     private fun n(value: Double?) = value?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "—"
 
+    /** One line for the athlete after a counted kick. */
+    fun attempt(a: KickAttempt) = "${a.leg.name.lowercase()} ${a.durationMs} ms · lift ${n(a.peakLift)}" +
+        " · speed ${n(a.peakAnkleSpeed)}/s · knee ${a.peakKneeExtensionDps.toInt()}°/s · line ${n(a.straightness)}"
+
     fun describe(update: KickUpdate, config: KickConfig): String {
         val trace = update.trace ?: return "No decision trace"
         fun leg(name: String, leg: LegTrace?): String {

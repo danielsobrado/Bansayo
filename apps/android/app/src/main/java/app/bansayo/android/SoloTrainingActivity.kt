@@ -110,6 +110,7 @@ class SoloTrainingActivity : ComponentActivity() {
     private var truthLeft = 0
     private var truthRight = 0
     private var latestCounts = KickCounts()
+    private var lastAttempt: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private var imuInput: TrainingImuInput? = null
     private var imuError: String? = null
@@ -335,8 +336,9 @@ class SoloTrainingActivity : ComponentActivity() {
                 if (usbOversize == 1L) Log.w(TAG, "USB pose trace exceeds safe log payload")
             }
         }
-        status.text = if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
-            else "Tracking incomplete · $quality"
+        update.attempt?.let { lastAttempt = KickTraceReadout.attempt(it) }
+        status.text = (if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
+            else "Tracking incomplete · $quality") + (lastAttempt?.let { " · Last: $it" } ?: "")
         journal?.let {
             it.append(frame, update, recordingId, sequence)
             if (it.failed || it.dropped > 0 || it.limitReached) diagnostic.text = when {
@@ -392,6 +394,7 @@ class SoloTrainingActivity : ComponentActivity() {
         if (record.isChecked) exportFile = null
         exportButton.isEnabled = false
         counter.reset()
+        lastAttempt = null
         truthLeft = 0
         truthRight = 0
         showCounts(KickCounts())

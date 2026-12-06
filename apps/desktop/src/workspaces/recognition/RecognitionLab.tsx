@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState} from "react";
-import {decodeLines, MAX_FRAMES, MAX_IMPORT_BYTES, missingBetween, number, type Frame, type Mark} from "./trace";
+import {useEffect,useMemo,useRef,useState} from "react";
+import {attemptCsv, decodeLines, MAX_FRAMES, MAX_IMPORT_BYTES, missingBetween, number, TECHNIQUES, type Frame, type Mark} from "./trace";
 import {nativeUsb,usbStart,usbStop,usbPoll} from "./usb";
 import {PoseView} from "./PoseView";
 import {DecisionView} from "./DecisionView";
@@ -11,7 +11,7 @@ export function RecognitionLab() {
   const [index,setIndex]=useState(0), [follow,setFollow]=useState(true), [playing,setPlaying]=useState(false);
   const [serial,setSerial]=useState(""), [live,setLive]=useState(false), [busy,setBusy]=useState(false);
   const [error,setError]=useState(""), [malformed,setMalformed]=useState(0), [dropped,setDropped]=useState(0);
-  const [missing,setMissing]=useState(0);
+  const [missing,setMissing]=useState(0), [technique,setTechnique]=useState<string>(TECHNIQUES[0]);
   const [limited,setLimited]=useState(false), [joint,setJoint]=useState(25), [marks,setMarks]=useState<Mark[]>([]);
   const capture=useRef<Frame[]>([]), mounted=useRef(false), active=useRef(false);
   const stopping=useRef(false), pendingPoll=useRef<Promise<void>|null>(null);
@@ -64,6 +64,7 @@ export function RecognitionLab() {
   },[playing,follow,index,frames]);
   const selected=follow?Math.max(0,frames.length-1):Math.min(index,Math.max(0,frames.length-1));
   const frame=frames[selected];
+  const attempts=useMemo(()=>frames.flatMap((f,i)=>f.attempt?[i]:[]),[frames]);
   function seek(i:number){setFollow(false);setPlaying(false);setIndex(i);}
   function reset(){capture.current=[];setFrames([]);setMarks([]);setMalformed(0);setDropped(0);setMissing(0);setLimited(false);setIndex(0);setFollow(true);setPlaying(false);setError("");}
   async function start(){
@@ -109,6 +110,7 @@ export function RecognitionLab() {
       <label>Open JSONL <input type="file" accept=".jsonl,.ndjson" disabled={busy||live} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void load(file);}}/></label>
       <button disabled={!frames.length} onClick={()=>download("recognition-poses.jsonl",frames.map(f=>JSON.stringify(f)).join("\n")+"\n","application/x-ndjson")}>Save poses</button>
       <button disabled={!marks.length} onClick={()=>download("recognition-labels.json",JSON.stringify({schema:"bansayo.solo.labels.v1",marks},null,2),"application/json")}>Save labels</button>
+      <button disabled={!attempts.length} title="One row per counted attempt with its nearest label, for classifier training" onClick={()=>download("recognition-attempts.csv",attemptCsv(frames,marks),"text/csv")}>Save attempt features</button>
     </div>
     <p className="subtle">Enable Live USB recognition trace on a debug APK, then start counting. ADB must be on PATH. {nativeUsb()?"":"Browser mode supports recordings only."} No engine required.</p>
     <p className="mono" role="status">{frames.length} frames · {malformed} invalid records · {dropped} host queue drops · {missing} missing pose sequences {limited?"· frame limit reached":""}</p>
@@ -123,10 +125,14 @@ export function RecognitionLab() {
           <button onClick={()=>seek(Math.min(frames.length-1,selected+1))}>Next frame</button>
           <button onClick={()=>{if(playing)setPlaying(false);else{setFollow(false);setIndex(selected===frames.length-1?0:selected);setPlaying(true);}}}>{playing?"Pause replay":"Play replay"}</button>
           <button aria-pressed={follow} onClick={()=>{setPlaying(false);setFollow(true);}}>Follow latest</button>
-          {["Left push kick","Right push kick","Not a kick"].map(label=><button key={label} onClick={()=>setMarks(m=>[...m,{index:selected,label,timestamp_ms:frame.timestamp_ms,source:frame.source,session_id:frame.session_id,sequence:frame.sequence}])}>{label}</button>)}
+          <label>Technique <select value={technique} onChange={e=>setTechnique(e.target.value)}>{TECHNIQUES.map(t=><option key={t}>{t}</option>)}</select></label>
+          {[`Left ${technique.toLowerCase()}`,`Right ${technique.toLowerCase()}`,"Not a kick"].map(label=><button key={label} onClick={()=>setMarks(m=>[...m,{index:selected,label,timestamp_ms:frame.timestamp_ms,source:frame.source,session_id:frame.session_id,sequence:frame.sequence}])}>{label}</button>)}
         </div>
         <input className="recognition-slider" aria-label="Frame index" type="range" min={0} max={Math.max(0,frames.length-1)} value={selected} onChange={e=>seek(Number(e.target.value))}/>
         <p className="mono">Frame {selected+1} / {frames.length} · source time {frame.timestamp_ms} ms {frame.completed?"· COUNTED "+frame.completed:""}</p>
+        {attempts.length>0&&<table className="recognition-attempts mono"><caption>Counted attempts (ankle vs hip, torso lengths; 2D projection)</caption>
+          <thead><tr><th>Frame</th><th>Leg</th><th>Duration ms</th><th>Peak lift</th><th>Ankle speed /s</th><th>Knee ext °/s</th><th>Straightness</th></tr></thead>
+          <tbody>{attempts.map(i=>{const a=frames[i]!.attempt!;return <tr key={i} aria-selected={i===selected}><td><button onClick={()=>seek(i)}>{i+1}</button></td><td>{a.leg}</td><td>{a.duration_ms}</td><td>{number(a.peak_lift)}</td><td>{number(a.peak_ankle_speed)}</td><td>{number(a.peak_knee_extension_dps,0)}</td><td>{number(a.straightness)}</td></tr>;})}</tbody></table>}
         <div className="recognition-events">{marks.map((m,i)=><span key={i}><button onClick={()=>seek(m.index)}>{m.index+1}: {m.label}</button><button aria-label={"Remove label "+(i+1)} onClick={()=>setMarks(old=>old.filter((_,j)=>j!==i))}>×</button></span>)}</div>
       </section>
     </>:<section className="recognition-panel"><h2>Waiting for pose frames</h2><p>Connect the phone via USB or import a previously recorded session.</p></section>}

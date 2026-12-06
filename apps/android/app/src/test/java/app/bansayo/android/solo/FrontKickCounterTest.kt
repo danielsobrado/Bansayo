@@ -2,6 +2,7 @@ package app.bansayo.android.solo
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FrontKickCounterTest {
@@ -84,6 +85,30 @@ class FrontKickCounterTest {
         assertEquals(Body.kickLandmarks, bad.trace?.unreliable)
         assertEquals("NON_MONOTONIC", counter.accept(frame(160, Leg.LEFT, Pose.STANCE)).trace?.reason)
         assertEquals(true, counter.accept(frame(500, Leg.LEFT, Pose.STANCE)).trace?.gapReset)
+    }
+
+    @Test fun countedKickCarriesAttemptKinematics() {
+        val done = kick(FrontKickCounter(config), Leg.RIGHT, 0)
+        val attempt = requireNotNull(done.attempt)
+        assertEquals(Leg.RIGHT, attempt.leg)
+        assertEquals(320L, attempt.durationMs)
+        // Torso is 100 px; extended ankle sits 1.0 above the support ankle.
+        assertEquals(1.0, attempt.peakLift, 1e-6)
+        assertTrue(attempt.peakAnkleSpeed > 0 && attempt.peakKneeExtensionDps > 0)
+        assertEquals(1.0, attempt.straightness!!, 1e-6)
+        assertNull(FrontKickCounter(config).accept(frame(0, Leg.LEFT, Pose.STANCE)).attempt)
+    }
+
+    @Test fun arcedTrajectoryIsLessStraightThanLinear() {
+        fun run(vararg points: Pair<Double, Double>): Double {
+            val b = AttemptBuilder(Leg.LEFT, 0, 0.0, 0.0, 90.0, 0.5)
+            points.forEachIndexed { i, (x, y) -> b.add((i + 1) * 33L, x, y, 90.0 + (i + 1) * 20, 0.8) }
+            return b.finish(400).straightness!!
+        }
+        val line = run(0.3 to 0.0, 0.6 to 0.0, 0.9 to 0.0)
+        val arc = run(0.3 to 0.4, 0.6 to 0.5, 0.9 to 0.0)
+        assertEquals(1.0, line, 1e-6)
+        assertTrue(arc < 0.7)
     }
 
     @Test fun resetClearsCountsAndRequiresFreshStance() {
