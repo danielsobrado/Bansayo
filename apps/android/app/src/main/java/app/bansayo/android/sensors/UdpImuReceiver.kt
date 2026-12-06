@@ -7,7 +7,9 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 
 class UdpImuReceiver(
-    port: Int, private val registry: ImuRegistry, private val onError: (Exception) -> Unit,
+    port: Int, private val registry: ImuRegistry,
+    private val onAccepted: (ImuPacket, Long) -> Unit = { _, _ -> },
+    private val onError: (Exception) -> Unit,
 ) : AutoCloseable {
     private val socket = DatagramSocket(null).apply {
         try { bind(InetSocketAddress("0.0.0.0", port)) }
@@ -20,7 +22,10 @@ class UdpImuReceiver(
             while (!socket.isClosed) {
                 datagram.length = buffer.size
                 socket.receive(datagram)
-                ImuWire.parse(buffer, datagram.length)?.let { registry.accept(it, SystemClock.elapsedRealtime()) }
+                val receiveUs = SystemClock.elapsedRealtimeNanos() / 1000
+                ImuWire.parse(buffer, datagram.length)?.let {
+                    if (registry.accept(it, receiveUs / 1000)) onAccepted(it, receiveUs)
+                }
             }
         } catch (error: Exception) {
             if (!socket.isClosed) {

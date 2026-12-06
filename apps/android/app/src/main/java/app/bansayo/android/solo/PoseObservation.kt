@@ -12,6 +12,7 @@ data class PoseObservation(
     val width: Int,
     val height: Int,
     val landmarks: List<Landmark?>,
+    val analyzerArrivalUs: Long? = null,
 )
 
 fun interface PoseObservationSelector {

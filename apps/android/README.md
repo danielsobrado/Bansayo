@@ -121,3 +121,7 @@ at 29 Hz with pose inference; viewer → camera preview and session state; admin
 with consent and made active, session created, safety acknowledged, ended. **Not yet tested on a
 physical phone**: real Wi-Fi bandwidth and latency, manual exposure on a real sensor, QR scanning
 from the desktop screen.
+
+### Combined capture
+
+Solo training includes an optional Wi-Fi IMU input and manual left/right reference counters. Assign sensor placement in Sensor Lab first. Enable recording and IMU input before Start. The journal includes accepted BIMU packets, pose observations and reference-count changes. Sensor sample time is extended across wrap and mapped to phone elapsed time by a rolling minimum arrival offset. This is an estimate, not hardware synchronization. Camera analyzer arrival is in the same phone clock; the camera capture timestamp remains in its own clock domain. Queue drops and size limits remain visible. The camera alone produces automatic counts; IMU-only counting, fusion, replay UI and true clock alignment remain TODO. Manual marks can be entered during the session before Stop; count difference is not classification accuracy.

@@ -3,6 +3,7 @@ package app.bansayo.android.solo
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.util.Log
+import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mlkit.vision.common.InputImage
@@ -31,6 +32,7 @@ class LocalPoseSource(
         }
         var owned: Bitmap? = null
         try {
+            val arrivalUs = SystemClock.elapsedRealtimeNanos() / 1000
             val epoch = sessionEpoch()
             val timestamp = image.imageInfo.timestamp / 1_000_000
             val rotation = image.imageInfo.rotationDegrees
@@ -49,7 +51,7 @@ class LocalPoseSource(
                         val points = List(Body.LANDMARK_COUNT) { index ->
                             pose.getPoseLandmark(index)?.let { Landmark(it.position.x, it.position.y, it.inFrameLikelihood) }
                         }
-                        onPose(PoseObservation(sourceId, timestamp, bitmap.width, bitmap.height, points), bitmap, epoch)
+                        onPose(PoseObservation(sourceId, timestamp, bitmap.width, bitmap.height, points, arrivalUs), bitmap, epoch)
                     } else {
                         bitmap.recycle()
                         onError(task.exception ?: IllegalStateException("Pose inference failed"))

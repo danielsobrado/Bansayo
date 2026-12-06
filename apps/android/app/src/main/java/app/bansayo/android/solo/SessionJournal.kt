@@ -6,10 +6,13 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import app.bansayo.android.sensors.ImuPacket
+import app.bansayo.android.sensors.ClockEstimate
 
 /** Bounded diagnostic journal; no images or audio are persisted. */
 class SessionJournal(val file: File) : AutoCloseable {
-    private val queue = ArrayBlockingQueue<String>(128)
+    private val queue = ArrayBlockingQueue<String>(1024)
     @Volatile private var closed = false
     private val completionLock = Any()
     private var done = false
@@ -18,8 +21,8 @@ class SessionJournal(val file: File) : AutoCloseable {
         private set
     @Volatile var limitReached = false
         private set
-    var dropped = 0
-        private set
+    private val droppedCount = AtomicInteger()
+    val dropped get() = droppedCount.get()
 
     init {
         Thread({
@@ -73,12 +76,37 @@ class SessionJournal(val file: File) : AutoCloseable {
         val line = JSONObject()
             .put("schema", "bansayo.solo.pose.v1")
             .put("source", frame.sourceId).put("timestamp_ms", frame.timestampMs)
+            .put("analyzer_arrival_us", frame.analyzerArrivalUs ?: JSONObject.NULL)
             .put("width", frame.width).put("height", frame.height).put("landmarks", points)
             .put("left", update.counts.left).put("right", update.counts.right)
             .put("left_phase", update.leftPhase.name).put("right_phase", update.rightPhase.name)
             .put("tracking", update.tracking).put("completed", update.completed?.name ?: JSONObject.NULL)
             .toString()
-        if (!queue.offer(line)) dropped++
+        offer(line)
+    }
+
+    fun appendImu(p: ImuPacket, clock: ClockEstimate, placement: String) {
+        if (closed || failed || limitReached) return
+        fun vector(v: List<Float>?) = v?.let { JSONArray(it) } ?: JSONObject.NULL
+        offer(JSONObject().put("schema", "bansayo.solo.imu.v1")
+            .put("source", p.id).put("placement", placement).put("sequence", p.sequence)
+            .put("reference", p.reference?.toULong()?.toString() ?: JSONObject.NULL)
+            .put("device_us", clock.deviceUs).put("receive_us", clock.receiveUs)
+            .put("estimated_capture_us", clock.mappedUs).put("offset_spread_us", clock.spreadUs)
+            .put("clock_settled", clock.settled).put("status", p.status)
+            .put("quaternion_xyzw", vector(p.quaternion)).put("gyro_rad_s", vector(p.gyro))
+            .put("accel_m_s2", vector(p.accel)).put("battery_pct", p.battery ?: JSONObject.NULL)
+            .put("rssi_dbm", p.rssi ?: JSONObject.NULL).toString())
+    }
+
+    fun appendTruth(left: Int, right: Int, timeUs: Long) = offer(JSONObject()
+        .put("schema", "bansayo.solo.truth.v1").put("receive_us", timeUs)
+        .put("left", left).put("right", right).toString())
+
+    private fun offer(line: String) {
+        synchronized(completionLock) {
+            if (!closed && !failed && !limitReached && !queue.offer(line)) droppedCount.incrementAndGet()
+        }
     }
 
     override fun close() = close {}

@@ -29,11 +29,11 @@ class ImuRegistry(private val config: LabConfig) {
             track.steadySince?.let { track.received - it >= config.stationaryMs } == true &&
             track.steadyDeviceUs >= config.stationaryMs * 1000
 
-    @Synchronized fun accept(packet: ImuPacket, now: Long) {
+    @Synchronized fun accept(packet: ImuPacket, now: Long): Boolean {
         val old = tracks[packet.id]
         if (old == null && tracks.size >= config.maxDevices) {
             val stale = tracks.entries.filter { now - it.value.received > config.staleMs }
-                .minByOrNull { it.value.received } ?: return
+                .minByOrNull { it.value.received } ?: return false
             tracks.remove(stale.key)
         }
         val t = old ?: Track(packet, now).also { tracks[packet.id] = it }
@@ -41,7 +41,7 @@ class ImuRegistry(private val config: LabConfig) {
         if (old != null) {
             val previous = t.packet
             val changed = packet.reference != previous.reference
-            if (changed && (packet.reference == null || packet.reference in t.retired)) { t.rejected++; return }
+            if (changed && (packet.reference == null || packet.reference in t.retired)) { t.rejected++; return false }
             val seq = delta(packet.sequence, previous.sequence)
             val clock = delta(packet.deviceUs, previous.deviceUs)
             val legacyRestart = previous.reference == null && packet.reference == null &&
@@ -57,7 +57,7 @@ class ImuRegistry(private val config: LabConfig) {
                 t.hz = 0.0
                 t.arrivalWindow.clear()
             } else {
-                if (seq == 0L || seq >= 0x80000000L || clock >= 0x80000000L) { t.rejected++; return }
+                if (seq == 0L || seq >= 0x80000000L || clock >= 0x80000000L) { t.rejected++; return false }
                 t.missing += seq - 1
                 if (clock > 0 && now - t.received <= config.staleMs) {
                     val rate = 1_000_000.0 * seq / clock
@@ -85,6 +85,7 @@ class ImuRegistry(private val config: LabConfig) {
         else if (t.steadySince == null) { t.steadySince = now; t.steadyDeviceUs = 0L }
         else t.steadyDeviceUs += continuousDeviceUs
         if (packet.status != 0) t.referencePose = null
+        return true
     }
 
     @Synchronized fun clearReference(id: String) { tracks[id]?.referencePose = null }

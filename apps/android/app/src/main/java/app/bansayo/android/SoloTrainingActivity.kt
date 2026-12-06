@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.util.Size
@@ -50,6 +53,26 @@ class SoloTrainingActivity : ComponentActivity() {
     @Volatile private var sessionEpoch = 0L
     private var closingJournal: SessionJournal? = null
     private var journal: SessionJournal? = null
+    private val imuEnabled by lazy { CheckBox(this).apply { text = "Include Wi-Fi IMUs"; setTextColor(Palette.TEXT) } }
+    private val imuStatus by lazy { label("IMU input disabled") }
+    private val truth by lazy { label("Manual reference: L 0 / R 0") }
+    private val truthButtons by lazy { listOf(
+        button("L +1") { markTruth(true, 1) }, button("R +1") { markTruth(false, 1) },
+        button("L −1") { markTruth(true, -1) }, button("R −1") { markTruth(false, -1) },
+    ).onEach { it.isEnabled = false } }
+    private var truthLeft = 0
+    private var truthRight = 0
+    private var latestCounts = KickCounts()
+    private val handler = Handler(Looper.getMainLooper())
+    private var imuInput: TrainingImuInput? = null
+    private var imuError: String? = null
+    private val imuTick = object : Runnable {
+        override fun run() {
+            val input = imuInput ?: return
+            imuStatus.text = imuError ?: input.describe()
+            handler.postDelayed(this, 500)
+        }
+    }
     private var lastFrameMs: Long? = null
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -62,7 +85,10 @@ class SoloTrainingActivity : ComponentActivity() {
             eyebrow("Offline · front kick attempts"),
             total,
             row(card(eyebrow("Left"), left), card(eyebrow("Right"), right)),
-            status, audio, diagnostic, record, action, cameraButton,
+            status, audio, diagnostic, record, imuEnabled, imuStatus, action, cameraButton,
+            heading("Manual reference"), truth,
+            row(truthButtons[0], truthButtons[1]), row(truthButtons[2], truthButtons[3]),
+            label("Camera counts attempts. IMUs are recorded for comparison, not used to count yet."),
             button("Reset counts") { if (::counter.isInitialized) { stopSession(); counter.reset(); showCounts(KickCounts()) } },
             label("Show the whole body from a diagonal side angle. Use a stable stand."),
             padding = 12,
@@ -196,9 +222,23 @@ class SoloTrainingActivity : ComponentActivity() {
     }
 
     private fun showCounts(counts: KickCounts) {
+        latestCounts = counts
+        updateTruth()
         left.text = counts.left.toString()
         right.text = counts.right.toString()
         total.text = "Total ${counts.total}"
+    }
+
+    private fun markTruth(isLeft: Boolean, delta: Int) {
+        if (!active) return
+        if (isLeft) truthLeft = (truthLeft + delta).coerceAtLeast(0)
+        else truthRight = (truthRight + delta).coerceAtLeast(0)
+        updateTruth()
+        journal?.appendTruth(truthLeft, truthRight, SystemClock.elapsedRealtimeNanos() / 1000)
+    }
+
+    private fun updateTruth() {
+        truth.text = "Manual L $truthLeft / R $truthRight · camera minus manual: L ${latestCounts.left - truthLeft} / R ${latestCounts.right - truthRight}"
     }
 
     private fun toggle() {
@@ -209,13 +249,30 @@ class SoloTrainingActivity : ComponentActivity() {
         }
         sessionEpoch++
         counter.reset()
+        truthLeft = 0
+        truthRight = 0
         showCounts(KickCounts())
         active = true
         closingJournal = null
         record.isEnabled = false
         cameraButton.isEnabled = false
         journal = if (record.isChecked) SessionJournal(File(filesDir, "solo-sessions/${UUID.randomUUID()}.jsonl")) else null
-        diagnostic.text = if (journal != null) "Recording local landmarks · no video" else "Recording disabled"
+        diagnostic.text = if (journal != null) "Recording local observations · no video" else "Recording disabled"
+        truthButtons.forEach { it.isEnabled = true }
+        imuEnabled.isEnabled = false
+        imuError = null
+        if (imuEnabled.isChecked) {
+            try {
+                val epoch = sessionEpoch
+                imuInput = TrainingImuInput(this, journal) { error ->
+                    runOnUiThread { if (active && epoch == sessionEpoch) imuError = "IMU receiver failed: ${error.message}" }
+                }
+                handler.post(imuTick)
+            } catch (error: Exception) {
+                Log.e(TAG, "Cannot start IMU input", error)
+                imuStatus.text = "IMU input unavailable: ${error.message} · camera continues"
+            }
+        } else imuStatus.text = "IMU input disabled"
         action.text = "Stop counting"
     }
 
@@ -223,12 +280,19 @@ class SoloTrainingActivity : ComponentActivity() {
         val wasActive = active
         if (wasActive) sessionEpoch++
         active = false
+        handler.removeCallbacks(imuTick)
+        imuInput?.close()
+        imuInput = null
+        imuEnabled.isEnabled = true
+        truthButtons.forEach { it.isEnabled = false }
+        if (wasActive) imuStatus.text = "IMU input stopped"
         record.isEnabled = true
         if (wasActive) cameraButton.isEnabled = provider?.let {
             runCatching { it.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) && it.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
         } ?: false
         if (::counter.isInitialized) counter.interrupt()
         journal?.let { finished ->
+            finished.appendTruth(truthLeft, truthRight, SystemClock.elapsedRealtimeNanos() / 1000)
             closingJournal = finished
             diagnostic.text = "Finalizing local recording…"
             finished.close {
