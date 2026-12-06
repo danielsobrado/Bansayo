@@ -42,19 +42,21 @@ impl TimingRun {
         Self {
             started: Instant::now(),
             tracks: cameras
-                .map(|(id, opened)| (id, Track { opened, samples: Vec::new() }))
+                .map(|(id, opened)| {
+                    (
+                        id,
+                        Track {
+                            opened,
+                            samples: Vec::new(),
+                        },
+                    )
+                })
                 .collect(),
             invalid: false,
         }
     }
 
-    pub(super) fn observe(
-        &mut self,
-        id: &DeviceId,
-        image: &RgbImage,
-        t_us: u64,
-        opened: Instant,
-    ) {
+    pub(super) fn observe(&mut self, id: &DeviceId, image: &RgbImage, t_us: u64, opened: Instant) {
         if self.started.elapsed() >= MAX_DURATION {
             return;
         }
@@ -84,15 +86,23 @@ impl TimingRun {
         if self.invalid {
             return Err("Camera reopened or sample limit exceeded; repeat timing.".into());
         }
-        let mut events = self.tracks.into_iter().map(|(id, track)| {
-            let edges = rising_edges(&track.samples).map_err(|e| format!("{id}: {e}"))?;
-            Ok((id, edges))
-        }).collect::<Result<BTreeMap<_, _>, String>>()?;
+        let mut events = self
+            .tracks
+            .into_iter()
+            .map(|(id, track)| {
+                let edges = rising_edges(&track.samples).map_err(|e| format!("{id}: {e}"))?;
+                Ok((id, edges))
+            })
+            .collect::<Result<BTreeMap<_, _>, String>>()?;
         let (reference, first) = events.pop_first().ok_or("No timing samples.")?;
-        let comparisons = events.into_iter().map(|(id, other)| {
-            compare(id, &first, &other)
-        }).collect::<Result<Vec<_>, _>>()?;
-        Ok(TimingSummary { reference, comparisons })
+        let comparisons = events
+            .into_iter()
+            .map(|(id, other)| compare(id, &first, &other))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(TimingSummary {
+            reference,
+            comparisons,
+        })
     }
 }
 
@@ -144,9 +154,9 @@ fn median(mut values: Vec<f64>) -> f64 {
 
 fn compare(id: DeviceId, a: &[Edge], b: &[Edge]) -> Result<TimingComparison, String> {
     if a.len() != b.len()
-        || a.windows(2).zip(b.windows(2)).any(|(x, y)| {
-            ((x[1].0 - x[0].0) - (y[1].0 - y[0].0)).abs() > 250.0
-        })
+        || a.windows(2)
+            .zip(b.windows(2))
+            .any(|(x, y)| ((x[1].0 - x[0].0) - (y[1].0 - y[0].0)).abs() > 250.0)
     {
         return Err(format!("{id}: pulse patterns disagree; repeat timing."));
     }
@@ -170,9 +180,9 @@ mod tests {
         let samples: Vec<_> = (0..1800)
             .map(|i| {
                 let t = i * 10_000;
-                let on = [1, 3, 6, 8, 12, 14].iter().any(|s| {
-                    t >= s * 1_000_000 && t < s * 1_000_000 + 1_000_000
-                });
+                let on = [1, 3, 6, 8, 12, 14]
+                    .iter()
+                    .any(|s| t >= s * 1_000_000 && t < s * 1_000_000 + 1_000_000);
                 (t, if on { 150.0 } else { 20.0 })
             })
             .collect();

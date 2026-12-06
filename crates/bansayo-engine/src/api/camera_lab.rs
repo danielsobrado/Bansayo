@@ -45,7 +45,9 @@ pub async fn action(State(api): State<Api>, request: Request) -> Response {
     let data_dir = api.data_dir.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<Value, String> {
         let value = match action {
-            Action::StartCalibration { ids } => serde_json::to_value(lab.start_calibration(&data_dir, ids)?),
+            Action::StartCalibration { ids } => {
+                serde_json::to_value(lab.start_calibration(&data_dir, ids)?)
+            }
             Action::Capture { floor } => serde_json::to_value(lab.capture(floor)?),
             Action::Solve { square_m } => serde_json::to_value(lab.solve(square_m)?),
             Action::StartTiming { ids } => {
@@ -56,7 +58,8 @@ pub async fn action(State(api): State<Api>, request: Request) -> Response {
             Action::Apply => unreachable!(),
         };
         value.map_err(|e| e.to_string())
-    }).await;
+    })
+    .await;
     match result {
         Ok(Ok(value)) => Json(ApiResponse::ok(value)).into_response(),
         Ok(Err(error)) => failure(ApiErrorCode::Conflict, &error),

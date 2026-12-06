@@ -58,13 +58,7 @@ impl CalibrationRun {
 }
 
 impl CameraLab {
-    pub fn observe(
-        &self,
-        id: &DeviceId,
-        image: &Arc<RgbImage>,
-        arrival_us: u64,
-        opened: Instant,
-    ) {
+    pub fn observe(&self, id: &DeviceId, image: &Arc<RgbImage>, arrival_us: u64, opened: Instant) {
         if let Ok(mut latest) = self.latest.lock() {
             latest.insert(
                 id.clone(),
@@ -95,7 +89,9 @@ impl CameraLab {
                 let name = id.to_string();
                 name.is_empty()
                     || !name.as_bytes()[0].is_ascii_alphanumeric()
-                    || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                    || !name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
             })
             || ids.iter().collect::<std::collections::BTreeSet<_>>().len() != ids.len()
         {
@@ -118,7 +114,10 @@ impl CameraLab {
         data_dir: &Path,
         ids: Vec<DeviceId>,
     ) -> Result<CaptureStatus, String> {
-        let mut run = self.calibration.try_lock().map_err(|_| "Calibration is busy.")?;
+        let mut run = self
+            .calibration
+            .try_lock()
+            .map_err(|_| "Calibration is busy.")?;
         let frames = self.snapshots(&ids)?;
         let mut random = [0u8; 12];
         getrandom::fill(&mut random).map_err(|e| e.to_string())?;
@@ -147,14 +146,23 @@ impl CameraLab {
 
     fn check_rig(&self, run: &CalibrationRun) -> Result<Vec<Snapshot>, String> {
         let frames = self.snapshots(&run.ids)?;
-        if frames.iter().map(|f| f.opened).ne(run.opened.iter().copied()) {
-            return Err("A camera reopened. Start a fresh calibration and verify its mount.".into());
+        if frames
+            .iter()
+            .map(|f| f.opened)
+            .ne(run.opened.iter().copied())
+        {
+            return Err(
+                "A camera reopened. Start a fresh calibration and verify its mount.".into(),
+            );
         }
         Ok(frames)
     }
 
     pub fn capture(&self, floor: bool) -> Result<CaptureStatus, String> {
-        let mut guard = self.calibration.try_lock().map_err(|_| "Calibration is busy.")?;
+        let mut guard = self
+            .calibration
+            .try_lock()
+            .map_err(|_| "Calibration is busy.")?;
         let run = guard.as_mut().ok_or("Start a calibration first.")?;
         if run.sets >= MAX_SETS {
             return Err("Capture limit reached. Solve or start a new calibration.".into());
@@ -169,7 +177,10 @@ impl CameraLab {
         let mut written = Vec::new();
         let result = (|| -> Result<(), String> {
             for (id, frame) in run.ids.iter().zip(&frames) {
-                let path = run.directory.join(id.to_string()).join(format!("{stem}.png"));
+                let path = run
+                    .directory
+                    .join(id.to_string())
+                    .join(format!("{stem}.png"));
                 written.push(path.clone());
                 frame.image.save(&path).map_err(|e| e.to_string())?;
             }
@@ -199,7 +210,10 @@ impl CameraLab {
         if !square_m.is_finite() || !(0.005..=0.5).contains(&square_m) {
             return Err("Enter a measured square edge between 5 and 500 mm.".into());
         }
-        let mut guard = self.calibration.try_lock().map_err(|_| "Calibration is busy.")?;
+        let mut guard = self
+            .calibration
+            .try_lock()
+            .map_err(|_| "Calibration is busy.")?;
         let run = guard.as_mut().ok_or("Start a calibration first.")?;
         if run.sets < MIN_SETS || !run.floor {
             return Err("Capture at least eight varied views and mark a floor view.".into());
@@ -210,7 +224,11 @@ impl CameraLab {
         self.check_rig(run)?;
         if profiles.len() != run.ids.len() * 2
             || run.ids.iter().any(|id| {
-                profiles.iter().filter(|p| p.subject.device_id.as_ref() == Some(id)).count() != 2
+                profiles
+                    .iter()
+                    .filter(|p| p.subject.device_id.as_ref() == Some(id))
+                    .count()
+                    != 2
             })
         {
             return Err("Solver did not return two profiles for every selected camera.".into());
@@ -220,10 +238,15 @@ impl CameraLab {
     }
 
     pub fn solved_profiles(&self) -> Result<Vec<CalibrationProfile>, String> {
-        let guard = self.calibration.try_lock().map_err(|_| "Calibration is busy.")?;
+        let guard = self
+            .calibration
+            .try_lock()
+            .map_err(|_| "Calibration is busy.")?;
         let run = guard.as_ref().ok_or("Start a calibration first.")?;
         self.check_rig(run)?;
-        run.profiles.clone().ok_or_else(|| "Solve before applying profiles.".into())
+        run.profiles
+            .clone()
+            .ok_or_else(|| "Solve before applying profiles.".into())
     }
 
     pub fn start_timing(&self, ids: Vec<DeviceId>) -> Result<(), String> {
@@ -236,7 +259,11 @@ impl CameraLab {
     }
 
     pub fn finish_timing(&self) -> Result<TimingSummary, String> {
-        let run = self.timing.lock().map_err(|e| e.to_string())?.take()
+        let run = self
+            .timing
+            .lock()
+            .map_err(|e| e.to_string())?
+            .take()
             .ok_or("Start timing first.")?;
         run.finish()
     }
