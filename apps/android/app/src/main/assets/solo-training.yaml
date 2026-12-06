@@ -10,3 +10,4 @@ retraction_angle_deg: 130
 max_kick_ms: 2500
 max_gap_ms: 250
 min_kick_ms: 120
+max_stance_exit_ms: 700

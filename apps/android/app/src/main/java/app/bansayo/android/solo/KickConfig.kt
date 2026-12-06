@@ -17,9 +17,12 @@ data class KickConfig(
     val maxKickMs: Long,
     val maxGapMs: Long,
     val minKickMs: Long,
+    val maxStanceExitMs: Long = 700,
 ) {
     init {
         require(minConfidence in 0.0..1.0)
+        require(listOf(stanceKneeDrop, stanceAnkleDelta, chamberKneeDrop, minAnkleLift).all { it.isFinite() })
+        require(maxStanceExitMs >= maxGapMs && maxStanceExitMs <= maxKickMs)
         require(stanceKneeDrop > chamberKneeDrop && chamberKneeDrop >= 0)
         require(minAnkleLift > stanceAnkleDelta && stanceAnkleDelta >= 0)
         require(chamberAngle in 0.0..180.0 && retractionAngle in 0.0..180.0)
@@ -37,6 +40,7 @@ data class KickConfig(
                 n("min_ankle_lift").toDouble(), n("chamber_angle_deg").toDouble(),
                 n("extension_angle_deg").toDouble(), n("retraction_angle_deg").toDouble(),
                 n("max_kick_ms").toLong(), n("max_gap_ms").toLong(), n("min_kick_ms").toLong(),
+                n("max_stance_exit_ms").toLong(),
             )
         }
     }

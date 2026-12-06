@@ -2,7 +2,7 @@ package app.bansayo.android.solo
 
 data class Landmark(val x: Float, val y: Float, val confidence: Float) {
     fun reliable(min: Double) = x.isFinite() && y.isFinite() &&
-        confidence.isFinite() && confidence >= min
+        confidence.isFinite() && confidence >= min && confidence <= 1f
 }
 
 /** Image-space coordinates; time is monotonic within the source's clock domain. */

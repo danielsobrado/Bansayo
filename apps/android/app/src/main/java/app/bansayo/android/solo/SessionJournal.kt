@@ -11,6 +11,9 @@ import java.util.concurrent.TimeUnit
 class SessionJournal(val file: File) : AutoCloseable {
     private val queue = ArrayBlockingQueue<String>(128)
     @Volatile private var closed = false
+    private val completionLock = Any()
+    private var done = false
+    private var completion: (() -> Unit)? = null
     @Volatile var failed = false
         private set
     @Volatile var limitReached = false
@@ -22,11 +25,20 @@ class SessionJournal(val file: File) : AutoCloseable {
         Thread({
             try {
                 check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+                synchronized(storageLock) {
+                    val existing = file.parentFile?.listFiles()?.filter { it.isFile && it.extension == "jsonl" }.orEmpty()
+                    check(existing.size < MAX_FILES && existing.sumOf { it.length() } <= MAX_TOTAL_BYTES - MAX_BYTES) { "Diagnostic storage limit reached" }
+                    check(file.createNewFile()) { "Diagnostic file already exists" }
+                }
                 file.bufferedWriter().use { writer ->
                     var pending = 0
                     var bytes = 0L
                     while (!closed || queue.isNotEmpty()) {
-                        val line = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                        val line = queue.poll(200, TimeUnit.MILLISECONDS)
+                        if (line == null) {
+                            if (pending > 0) { writer.flush(); pending = 0 }
+                            continue
+                        }
                         bytes += line.toByteArray(Charsets.UTF_8).size + 1
                         if (bytes > MAX_BYTES) { limitReached = true; break }
                         writer.appendLine(line)
@@ -36,6 +48,12 @@ class SessionJournal(val file: File) : AutoCloseable {
             } catch (error: Exception) {
                 failed = true
                 Log.e("BansayoSolo", "Diagnostic journal failed", error)
+            } finally {
+                val callback = synchronized(completionLock) {
+                    done = true
+                    completion.also { completion = null }
+                }
+                callback?.invoke()
             }
         }, "solo-journal").start()
     }
@@ -58,9 +76,20 @@ class SessionJournal(val file: File) : AutoCloseable {
         if (!queue.offer(line)) dropped++
     }
 
-    override fun close() { closed = true }
+    override fun close() = close {}
+
+    fun close(onComplete: () -> Unit) {
+        val callNow = synchronized(completionLock) {
+            closed = true
+            if (done) true else { completion = onComplete; false }
+        }
+        if (callNow) onComplete()
+    }
 
     companion object {
+        private val storageLock = Any()
         private const val MAX_BYTES = 64L * 1024 * 1024
+        private const val MAX_TOTAL_BYTES = 256L * 1024 * 1024
+        private const val MAX_FILES = 100
     }
 }

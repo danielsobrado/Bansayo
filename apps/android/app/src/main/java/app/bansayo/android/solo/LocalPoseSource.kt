@@ -13,7 +13,8 @@ import java.util.concurrent.Executor
 class LocalPoseSource(
     private val sourceId: String,
     private val callbackExecutor: Executor,
-    private val onPose: (PoseObservation, Bitmap) -> Unit,
+    private val sessionEpoch: () -> Long,
+    private val onPose: (PoseObservation, Bitmap, Long) -> Unit,
     private val onError: (Exception) -> Unit,
 ) : ImageAnalysis.Analyzer, AutoCloseable {
     private val detector = PoseDetection.getClient(
@@ -28,14 +29,18 @@ class LocalPoseSource(
             if (closed || busy) { image.close(); return }
             busy = true
         }
+        var owned: Bitmap? = null
         try {
+            val epoch = sessionEpoch()
             val timestamp = image.imageInfo.timestamp / 1_000_000
             val rotation = image.imageInfo.rotationDegrees
             val raw = image.toBitmap()
+            owned = raw
             val bitmap = if (rotation == 0) raw else Bitmap.createBitmap(
                 raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rotation.toFloat()) }, true,
             )
             if (bitmap !== raw) raw.recycle()
+            owned = bitmap
             detector.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener(callbackExecutor) { task ->
                 try {
                     if (synchronized(lock) { closed }) { bitmap.recycle(); return@addOnCompleteListener }
@@ -44,7 +49,7 @@ class LocalPoseSource(
                         val points = List(Body.LANDMARK_COUNT) { index ->
                             pose.getPoseLandmark(index)?.let { Landmark(it.position.x, it.position.y, it.inFrameLikelihood) }
                         }
-                        onPose(PoseObservation(sourceId, timestamp, bitmap.width, bitmap.height, points), bitmap)
+                        onPose(PoseObservation(sourceId, timestamp, bitmap.width, bitmap.height, points), bitmap, epoch)
                     } else {
                         bitmap.recycle()
                         onError(task.exception ?: IllegalStateException("Pose inference failed"))
@@ -53,7 +58,9 @@ class LocalPoseSource(
                     complete()
                 }
             }
+            owned = null
         } catch (error: Exception) {
+            owned?.recycle()
             Log.e("BansayoSolo", "Could not process camera frame", error)
             callbackExecutor.execute {
                 try { if (!synchronized(lock) { closed }) onError(error) } finally { complete() }

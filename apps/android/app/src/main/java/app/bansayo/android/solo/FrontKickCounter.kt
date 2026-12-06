@@ -83,8 +83,9 @@ class FrontKickCounter(private val config: KickConfig) {
         var phase = KickPhase.SEEK_STANCE
             private set
         private var started = 0L
+        private var lastStance = 0L
 
-        fun reset() { phase = KickPhase.SEEK_STANCE; started = 0 }
+        fun reset() { phase = KickPhase.SEEK_STANCE; started = 0; lastStance = 0 }
 
         fun step(t: Long, hip: Landmark, knee: Landmark, ankle: Landmark,
                  supportHip: Landmark, supportKnee: Landmark, supportAnkle: Landmark, scale: Double): Boolean {
@@ -94,13 +95,16 @@ class FrontKickCounter(private val config: KickConfig) {
                 supportAnkle.y > supportKnee.y
             val angle = angle(hip, knee, ankle)
             if (!angle.isFinite() || !support) { reset(); return false }
-            val stance = drop >= config.stanceKneeDrop && abs(lift) <= config.stanceAnkleDelta && ankle.y > knee.y
+            val stance = drop >= config.stanceKneeDrop && abs(lift) <= config.stanceAnkleDelta &&
+                ankle.y > knee.y && angle >= config.extensionAngle
+            if (stance) lastStance = t
             val chamber = drop <= config.chamberKneeDrop && lift >= config.minAnkleLift && angle <= config.chamberAngle
             val extended = lift >= config.minAnkleLift && angle >= config.extensionAngle
             if (phase != KickPhase.SEEK_STANCE && phase != KickPhase.READY && t - started > config.maxKickMs) reset()
             when (phase) {
                 KickPhase.SEEK_STANCE -> if (stance) phase = KickPhase.READY
-                KickPhase.READY -> if (chamber) { started = t; phase = KickPhase.CHAMBER }
+                KickPhase.READY -> if (t - lastStance > config.maxStanceExitMs) reset()
+                else if (chamber) { started = t; phase = KickPhase.CHAMBER }
                 KickPhase.CHAMBER -> if (extended) phase = KickPhase.EXTENDED else if (stance) reset()
                 KickPhase.EXTENDED -> if (stance) reset() else if (lift >= config.minAnkleLift && angle <= config.retractionAngle) phase = KickPhase.RETRACTED
                 KickPhase.RETRACTED -> if (stance) {

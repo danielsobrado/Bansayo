@@ -21,8 +21,8 @@ anatomical left and right, and rejects missing landmarks and timestamp gaps. It 
 attempts, not bag contact, impact or technique quality. Other similar motions may trigger
 the initial heuristic; accuracy and throughput are not yet measured on physical devices.
 Settings are in `app/src/main/assets/solo-training.yaml`. Stop counting before leaving
-the screen. Each new Start resets the counters. Optional diagnostic JSONL records
-landmarks, phases and counts only (64 MiB maximum per recording), in app-private `files/solo-sessions/`. No video is saved.
+the screen. Each new Start resets the counters. Opt-in diagnostic JSONL records
+landmarks, phases and counts only (64 MiB maximum per recording; new recordings stop when the local storage budget or file-count limit is reached), in app-private `files/solo-sessions/`. No video is saved.
 The files can be retrieved from a debug APK via `adb shell run-as app.bansayo.android ls files/solo-sessions`
 and `adb exec-out run-as app.bansayo.android cat files/solo-sessions/<filename>`.
 
@@ -45,7 +45,7 @@ The screen shows a live checklist for listener, incoming BIMU packets, saved
 body location and stationary orientation reference. Multiple devices are
 identified by MAC/sensor number. Choose a device, save its placement, then
 hold still and capture its reference. The reference is session-only, invalidated
-on sensor reference changes and on leaving Sensor Lab. This is not yet anatomical
+on sensor reference changes, stale connections, changed assignments and on leaving Sensor Lab. This is not yet anatomical
 mounting calibration. The listener closes when the screen is backgrounded.
 
 Live diagnostics show sample rate estimated from device timestamps, sequence

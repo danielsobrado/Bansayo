@@ -2,6 +2,7 @@ package app.bansayo.android
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,8 @@ class SensorLabActivity : ComponentActivity() {
     private var receiver: UdpImuReceiver? = null
     private var errorMessage: String? = null
     private var known = emptyList<String>()
+    private var lastAddressCheck = Long.MIN_VALUE
+    private var localAddresses = emptyList<String>()
     private val prefs by lazy { getSharedPreferences("sensor-lab", MODE_PRIVATE) }
     private val address by lazy { label() }
     private val checklist by lazy { label() }
@@ -55,6 +58,16 @@ class SensorLabActivity : ComponentActivity() {
             label("In Mosaico firmware menuconfig, set Wi-Fi credentials, BANSAYO_SERVER_IP to the phone IPv4 and BANSAYO_SERVER_PORT to the port above. Build and flash. Keep still during startup calibration."),
             heading("2 · Discover and assign"),
             devices, placement, save,
+            button("Clear saved assignments") {
+                AlertDialog.Builder(this).setTitle("Clear all mounting locations?")
+                    .setMessage("This also clears captured orientation references.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
+                        prefs.edit().clear().apply()
+                        registry?.snapshots(SystemClock.elapsedRealtime())?.forEach { registry?.clearReference(it.packet.id) }
+                        placement.setSelection(0)
+                        refresh()
+                    }.show()
+            },
             heading("3 · Reference check"),
             label("Secure the sensor and hold the limb still in a neutral standing pose. Capture records the sensor orientation, not a full anatomical mounting calibration."),
             calibrate, checklist,
@@ -95,6 +108,7 @@ class SensorLabActivity : ComponentActivity() {
             errorMessage = error.message ?: "Port unavailable"
         }
         known = emptyList()
+        lastAddressCheck = Long.MIN_VALUE
         devices.setItems(emptyList())
         handler.post(tick)
     }
@@ -121,18 +135,25 @@ class SensorLabActivity : ComponentActivity() {
 
     private fun capture() {
         val id = devices.selected() ?: return
-        registry?.captureReference(id, SystemClock.elapsedRealtime())
+        if (registry?.captureReference(id, SystemClock.elapsedRealtime()) != true) {
+            Toast.makeText(this, "Hold still until the sensor is ready.", Toast.LENGTH_SHORT).show()
+        }
         refresh()
     }
 
     private fun refresh() {
         if (!::config.isInitialized) return
         val now = SystemClock.elapsedRealtime()
-        val ips = runCatching {
+        if (lastAddressCheck == Long.MIN_VALUE || now - lastAddressCheck >= 2000L) {
+            lastAddressCheck = now
+            localAddresses = runCatching {
             Collections.list(NetworkInterface.getNetworkInterfaces()).filter { it.isUp && !it.isLoopback }
-                .flatMap { Collections.list(it.inetAddresses) }.filterIsInstance<Inet4Address>()
-                .mapNotNull { it.hostAddress }.distinct().sorted()
-        }.getOrDefault(emptyList())
+                .flatMap { network -> Collections.list(network.inetAddresses).filterIsInstance<Inet4Address>()
+                    .mapNotNull { ip -> ip.hostAddress?.let { "$it (${network.name})" } } }
+                .distinct().sorted()
+            }.getOrDefault(emptyList())
+        }
+        val ips = localAddresses
         address.text = if (ips.isEmpty()) "No local IPv4 detected · UDP ${config.port}"
             else ips.joinToString("\n") { "$it · UDP ${config.port}" }
         val snapshots = registry?.snapshots(now).orEmpty()
@@ -166,7 +187,7 @@ class SensorLabActivity : ComponentActivity() {
         val gaps = s.missing.toDouble() / (s.accepted.toDouble() + s.missing).coerceAtLeast(1.0) * 100
         return listOf(
             "${if (live) "LIVE" else "STALE"} · ${p.id} · status ${p.status}",
-            "Estimated sample rate: ${String.format(Locale.ROOT, "%.1f", s.hz)} Hz",
+            "Estimated sender sample rate: ${String.format(Locale.ROOT, "%.1f", s.hz)} Hz",
             "Accepted: ${s.accepted} · sequence gaps: ${s.missing} (${String.format(Locale.ROOT, "%.1f", gaps)}%) · rejected: ${s.rejected}",
             "Battery: ${p.battery?.let { "$it%" } ?: "Unknown"} · RSSI: ${p.rssi?.let { "$it dBm" } ?: "Unknown"}",
             "Quaternion XYZW: ${vector(p.quaternion)}",

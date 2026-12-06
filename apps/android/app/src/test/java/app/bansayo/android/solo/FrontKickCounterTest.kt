@@ -62,6 +62,16 @@ class FrontKickCounterTest {
         assertNull(SingleSourceSelector("external").select(frame(0, Leg.LEFT, Pose.STANCE)))
     }
 
+    @Test fun oldStanceCannotArmUnrelatedMotion() {
+        val counter = FrontKickCounter(config)
+        counter.accept(frame(0, Leg.LEFT, Pose.STANCE))
+        for (t in 100L..800L step 100) counter.accept(frame(t, Leg.LEFT, Pose.EXTENDED))
+        counter.accept(frame(900, Leg.LEFT, Pose.CHAMBER))
+        counter.accept(frame(1000, Leg.LEFT, Pose.EXTENDED))
+        counter.accept(frame(1100, Leg.LEFT, Pose.CHAMBER))
+        assertEquals(0, counter.accept(frame(1200, Leg.LEFT, Pose.STANCE)).counts.total)
+    }
+
     @Test fun resetClearsCountsAndRequiresFreshStance() {
         val counter = FrontKickCounter(config)
         kick(counter, Leg.LEFT, 0)

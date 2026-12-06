@@ -12,6 +12,7 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -33,7 +34,7 @@ class SoloTrainingActivity : ComponentActivity() {
     private val status by lazy { label("Waiting for camera") }
     private val audio by lazy { label("Checking offline voice") }
     private val diagnostic by lazy { label("Optional local landmark recording · no video") }
-    private val record by lazy { CheckBox(this).apply { text = "Save diagnostic landmarks"; setTextColor(Palette.TEXT); isChecked = true } }
+    private val record by lazy { CheckBox(this).apply { text = "Save diagnostic landmarks"; setTextColor(Palette.TEXT); isChecked = false } }
     private val cameraButton by lazy { button("Switch camera") { switchCamera() }.apply { isEnabled = false } }
     private val action by lazy { primaryButton("Start counting") { toggle() }.apply { isEnabled = false } }
     private lateinit var config: KickConfig
@@ -46,6 +47,8 @@ class SoloTrainingActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var voiceReady = false
     private var active = false
+    @Volatile private var sessionEpoch = 0L
+    private var closingJournal: SessionJournal? = null
     private var journal: SessionJournal? = null
     private var lastFrameMs: Long? = null
 
@@ -130,7 +133,7 @@ class SoloTrainingActivity : ComponentActivity() {
         stage.setLandmarks(emptyList(), 640 to 480, "coco17.body")
         val sourceId = if (front) FRONT_SOURCE else REAR_SOURCE
         selector = SingleSourceSelector(sourceId)
-        val local = LocalPoseSource(sourceId, ContextCompat.getMainExecutor(this), ::onPose, ::onError)
+        val local = LocalPoseSource(sourceId, ContextCompat.getMainExecutor(this), { sessionEpoch }, ::onPose, ::onError)
         source = local
         val useCase = ImageAnalysis.Builder()
             .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
@@ -147,8 +150,8 @@ class SoloTrainingActivity : ComponentActivity() {
         action.isEnabled = true
     }
 
-    private fun onPose(raw: PoseObservation, bitmap: Bitmap) {
-        if (isFinishing || isDestroyed) { bitmap.recycle(); return }
+    private fun onPose(raw: PoseObservation, bitmap: Bitmap, epoch: Long) {
+        if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { bitmap.recycle(); return }
         val frame = selector.select(raw) ?: run { bitmap.recycle(); return }
         stage.image = bitmap
         // Do not recycle an image still referenced by the hardware rendering pipeline.
@@ -167,6 +170,7 @@ class SoloTrainingActivity : ComponentActivity() {
             status.text = if (confidence >= config.minConfidence) "Ready · $quality" else "Show full body · $quality"
             return
         }
+        if (epoch != sessionEpoch) return
         val update = counter.accept(frame)
         showCounts(update.counts)
         status.text = if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
@@ -188,6 +192,7 @@ class SoloTrainingActivity : ComponentActivity() {
         Log.e(TAG, "Local pose or camera failure", error)
         if (::counter.isInitialized) counter.interrupt()
         status.text = "Camera or pose error. Check camera access and lighting."
+        lastFrameMs = null
     }
 
     private fun showCounts(counts: KickCounts) {
@@ -198,9 +203,11 @@ class SoloTrainingActivity : ComponentActivity() {
 
     private fun toggle() {
         if (active) { stopSession(); return }
+        sessionEpoch++
         counter.reset()
         showCounts(KickCounts())
         active = true
+        closingJournal = null
         record.isEnabled = false
         cameraButton.isEnabled = false
         journal = if (record.isChecked) SessionJournal(File(filesDir, "solo-sessions/${UUID.randomUUID()}.jsonl")) else null
@@ -210,15 +217,27 @@ class SoloTrainingActivity : ComponentActivity() {
 
     private fun stopSession() {
         val wasActive = active
+        if (wasActive) sessionEpoch++
         active = false
         record.isEnabled = true
         if (wasActive) cameraButton.isEnabled = provider?.let {
             runCatching { it.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) && it.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
         } ?: false
         if (::counter.isInitialized) counter.interrupt()
-        journal?.let {
-            it.close()
-            diagnostic.text = if (it.failed) "Recording failed" else "Local journal: ${it.file.name} · dropped ${it.dropped}"
+        journal?.let { finished ->
+            closingJournal = finished
+            diagnostic.text = "Finalizing local recording…"
+            finished.close {
+                runOnUiThread {
+                    if (!isDestroyed && !active && closingJournal === finished) {
+                        diagnostic.text = when {
+                            finished.failed -> "Recording failed or storage limit reached"
+                            finished.limitReached -> "Local journal truncated at size limit · ${finished.file.name}"
+                            else -> "Local journal: ${finished.file.name} · dropped ${finished.dropped}"
+                        }
+                    }
+                }
+            }
         }
         journal = null
         tts?.stop()

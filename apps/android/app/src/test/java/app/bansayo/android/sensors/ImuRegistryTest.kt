@@ -30,6 +30,18 @@ class ImuRegistryTest {
         assertNull(ImuWire.parse(packet(3).apply { ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putFloat(36, Float.NaN) }))
     }
 
+    @Test fun rejectsFalseStationarityAndInvalidatesAfterDisconnect() {
+        val registry = ImuRegistry(config)
+        val id = requireNotNull(ImuWire.parse(packet(0))).id
+        for (i in 0..20) registry.accept(requireNotNull(ImuWire.parse(packet(i, clock = i))), i * 100L)
+        assertFalse(registry.captureReference(id, 2000))
+        for (i in 21..340) registry.accept(requireNotNull(ImuWire.parse(packet(i))), 2000 + (i - 20) * 5L)
+        assertTrue(registry.captureReference(id, 3600))
+        assertNull(registry.snapshots(5000).single().referencePose)
+        registry.accept(requireNotNull(ImuWire.parse(packet(341))), 5000)
+        assertNull(registry.snapshots(5000).single().referencePose)
+    }
+
     @Test fun detectsGapsDuplicatesAndReferenceChanges() {
         val registry = ImuRegistry(config)
         fun add(seq: Int, now: Long, ref: Long = 1) = registry.accept(requireNotNull(ImuWire.parse(packet(seq, ref))), now)
