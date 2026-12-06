@@ -68,21 +68,7 @@ class SessionJournal(val file: File) : AutoCloseable {
 
     fun append(frame: PoseObservation, update: KickUpdate) {
         if (closed || failed || limitReached) return
-        val points = JSONArray()
-        frame.landmarks.forEach { p ->
-            points.put(if (p == null || !p.reliable(0.0)) JSONObject.NULL
-                else JSONArray().put(p.x.toDouble()).put(p.y.toDouble()).put(p.confidence.toDouble()))
-        }
-        val line = JSONObject()
-            .put("schema", "bansayo.solo.pose.v1")
-            .put("source", frame.sourceId).put("timestamp_ms", frame.timestampMs)
-            .put("analyzer_arrival_us", frame.analyzerArrivalUs ?: JSONObject.NULL)
-            .put("width", frame.width).put("height", frame.height).put("landmarks", points)
-            .put("left", update.counts.left).put("right", update.counts.right)
-            .put("left_phase", update.leftPhase.name).put("right_phase", update.rightPhase.name)
-            .put("tracking", update.tracking).put("completed", update.completed?.name ?: JSONObject.NULL)
-            .toString()
-        offer(line)
+        offer(PoseTraceJson.encode(frame, update))
     }
 
     fun appendImu(p: ImuPacket, clock: ClockEstimate, placement: String) {

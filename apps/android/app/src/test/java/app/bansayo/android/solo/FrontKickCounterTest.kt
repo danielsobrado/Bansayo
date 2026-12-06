@@ -72,6 +72,20 @@ class FrontKickCounterTest {
         assertEquals(0, counter.accept(frame(1200, Leg.LEFT, Pose.STANCE)).counts.total)
     }
 
+    @Test fun tracesActualTransitionsAndTrackingFailures() {
+        val counter = FrontKickCounter(config)
+        val ready = counter.accept(frame(0, Leg.LEFT, Pose.STANCE))
+        assertEquals("STANCE_FOUND", ready.trace?.left?.reason)
+        val chamber = counter.accept(frame(80, Leg.LEFT, Pose.CHAMBER))
+        assertEquals("CHAMBER_FOUND", chamber.trace?.left?.reason)
+        assertEquals(true, chamber.trace?.left?.chamber)
+        val bad = counter.accept(frame(160, Leg.LEFT, Pose.EXTENDED, 0.1f))
+        assertEquals("UNRELIABLE_LANDMARKS", bad.trace?.reason)
+        assertEquals(Body.kickLandmarks, bad.trace?.unreliable)
+        assertEquals("NON_MONOTONIC", counter.accept(frame(160, Leg.LEFT, Pose.STANCE)).trace?.reason)
+        assertEquals(true, counter.accept(frame(500, Leg.LEFT, Pose.STANCE)).trace?.gapReset)
+    }
+
     @Test fun resetClearsCountsAndRequiresFreshStance() {
         val counter = FrontKickCounter(config)
         kick(counter, Leg.LEFT, 0)

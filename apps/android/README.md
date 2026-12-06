@@ -32,6 +32,26 @@ and IMUs require calibrated coordinates, clock alignment and a fusion implementa
 TODO: replay/annotation UI, session deletion/export, physical acceptance with labelled
 left/right kick attempts, negatives, occlusion and a 20-minute thermal test.
 
+## Live USB recognition debugging (debug APK)
+
+Enable USB debugging, connect and authorize the phone, then run from repository root:
+
+```bash
+adb devices
+python scripts/usb-kick-trace.py --output kick-test.jsonl
+```
+
+Open Solo training, enable **Live USB recognition trace**, and start counting. The terminal
+shows actual pre/post state, decision reason, knee angle, normalized knee drop and ankle
+lift, support-leg gates, timestamp gaps and unreliable landmark indices for every received
+pose. The optional output includes full landmarks and decision traces for offline analysis.
+Use a fresh output name for each run; Ctrl+C stops capture. ADB may deliver the last buffered
+entry at startup or lose entries under load; use the local diagnostic recording for a more
+complete capture and check its drop count. No video is saved. The opt-in live trace is hidden
+in release builds. Disable it for normal training; logcat is not a lossless telemetry channel.
+Thresholds remain in solo-training.yaml; no recognition thresholds were changed by this harness.
+The standalone model is ML Kit, not the engine's YOLO model.
+
 ## Sensor Lab (experimental)
 
 Open **Sensor Lab** without PC pairing. Connect the phone and ESP Mosaico to a
