@@ -139,7 +139,9 @@ check, not a physical accuracy certificate. With local USB cameras the integrate
 frames directly from the running engine, saves a dataset under the engine data directory (camera-lab),
 runs the bundled ChArUco solver with local Python 3.11+ / OpenCV / NumPy, and lets you review lens and floor RMS plus a separate held-out board's triangulated distance error
 before explicitly applying default-room profiles. It also measures relative arrival timing from the
-actual USB capture threads using a common light. Keep the board and camera mounts stationary during
+actual USB capture threads using a common light. The timing step shows measured capture-buffer
+payload throughput (not USB wire utilisation), capture-rate shortfalls, shared landmarks and image-edge
+risk. Use these indicators to compare USB port arrangements and camera positioning. Keep the board and camera mounts stationary during
 each calibration capture. External scripts remain available for other camera types and named rooms.
 
 For an optical timing check, stop the engine and aim both cameras at the same steady light

@@ -19,6 +19,8 @@ describe("camera readiness", () => {
     expect(r.compatible).toBe(true);
     expect(r.skewMs).toBe(20);
     expect(r.rows[0]?.detected).toBe(1);
+    expect(r.common).toBe(1);
+    expect(r.rows[0]?.edge).toBe(1);
   });
   it("rejects missing frames, invalid identity, stale calibration and mismatched schemas", () => {
     const a = camera("A"), b = camera("B");

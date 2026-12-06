@@ -1,4 +1,7 @@
-use super::lab_timing::{TimingRun, TimingSummary};
+use super::{
+    lab_rate::{PayloadRate, RateWindow},
+    lab_timing::{TimingRun, TimingSummary},
+};
 use bansayo_contracts::{CalibrationProfile, DeviceId};
 use image::RgbImage;
 use serde::Serialize;
@@ -21,6 +24,7 @@ struct Snapshot {
     arrival_us: u64,
     seen: Instant,
     opened: Instant,
+    rate: RateWindow,
 }
 
 #[derive(Clone, Default)]
@@ -61,8 +65,21 @@ impl CalibrationRun {
 }
 
 impl CameraLab {
-    pub fn observe(&self, id: &DeviceId, image: &Arc<RgbImage>, arrival_us: u64, opened: Instant) {
+    pub fn observe(
+        &self,
+        id: &DeviceId,
+        image: &Arc<RgbImage>,
+        arrival_us: u64,
+        opened: Instant,
+        payload_bytes: Option<usize>,
+    ) {
         if let Ok(mut latest) = self.latest.lock() {
+            let mut rate = latest
+                .get(id)
+                .filter(|s| s.opened == opened)
+                .map(|s| s.rate.clone())
+                .unwrap_or_default();
+            rate.observe(id, arrival_us, payload_bytes);
             latest.insert(
                 id.clone(),
                 Snapshot {
@@ -70,6 +87,7 @@ impl CameraLab {
                     arrival_us,
                     seen: Instant::now(),
                     opened,
+                    rate,
                 },
             );
         }
@@ -78,6 +96,15 @@ impl CameraLab {
         {
             run.observe(id, image, arrival_us, opened);
         }
+    }
+
+    pub fn payload_rates(&self) -> Result<Vec<PayloadRate>, String> {
+        let latest = self.latest.lock().map_err(|e| e.to_string())?;
+        Ok(latest
+            .values()
+            .filter(|s| s.seen.elapsed() <= MAX_AGE)
+            .filter_map(|s| s.rate.latest.clone())
+            .collect())
     }
 
     pub fn forget(&self, id: &DeviceId) {

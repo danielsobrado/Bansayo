@@ -17,6 +17,7 @@ enum Action {
     Apply,
     StartTiming { ids: Vec<DeviceId> },
     FinishTiming,
+    PayloadRates,
 }
 
 pub async fn action(State(api): State<Api>, request: Request) -> Response {
@@ -57,6 +58,7 @@ pub async fn action(State(api): State<Api>, request: Request) -> Response {
                 Ok(Value::Null)
             }
             Action::FinishTiming => serde_json::to_value(lab.finish_timing()?),
+            Action::PayloadRates => serde_json::to_value(lab.payload_rates()?),
             Action::Apply => unreachable!(),
         };
         value.map_err(|e| e.to_string())

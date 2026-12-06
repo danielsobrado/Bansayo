@@ -39,6 +39,7 @@ export function CameraSetupWizard({ cameras, feature, onClose }: {
       <p>Stand in the common viewing area and move slowly through the expected training space. Compare the live landmark timestamps and per-camera capture rates.</p>
       <p><strong>Latest timestamp spread:</strong> {readout.skewMs === null ? "Waiting for two views" : `${readout.skewMs.toFixed(1)} ms`}</p>
       <p className="subtle">Timestamp spread is not measured exposure synchronisation or a latency correction. Run the optical timing check before fast motion testing.</p>
+      <p>Common visible landmarks: <strong>{readout.common ?? "—"}</strong>. Move the cameras or training position if landmarks disappear or repeatedly approach the image edge.</p>
     </>}
     {step === 3 && <>
       <p>3D feature: <strong>{feature?.state ?? "Unavailable"}</strong>. Inspect the floor grid, joint positions, reprojection errors and both camera feeds while standing and moving.</p>
@@ -46,14 +47,14 @@ export function CameraSetupWizard({ cameras, feature, onClose }: {
     </>}
     <CameraLabPanel cameras={cameras} step={step} />
     <div className={styles.tableWrap}><table className={styles.table}>
-      <thead><tr><th>Camera</th><th>Connection / identity</th><th>Calibration / size</th><th>Capture / inference</th><th>Landmarks</th><th>Jitter / replaced</th></tr></thead>
+      <thead><tr><th>Camera</th><th>Connection / identity</th><th>Calibration / size</th><th>Capture / requested / inference</th><th>Landmarks / edge risk</th><th>Jitter / dropped / replaced</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.id}>
         <th>{r.id}{!r.physical && <small> · {r.live ? "non-live source" : "offline"}</small>}</th>
         <td>{r.live ? "Online" : "Waiting"} / {r.identity ? "OK" : "Check identity"}</td>
         <td>{r.calibrated ? "Valid" : "Needed"} / {r.sizeMatches ? "Match" : "Check"}</td>
-        <td>{r.timing?.measured_fps.toFixed(1) ?? "—"} / {r.inference?.toFixed(1) ?? "—"} Hz</td>
-        <td>{r.detected}/{r.total} · {r.timeQuality ?? "waiting"}</td>
-        <td>{r.timing?.jitter_ms.toFixed(1) ?? "—"} ms / {r.replaced ?? "—"}</td>
+        <td>{r.actual?.toFixed(1) ?? "—"} / {r.requested ?? "—"} / {r.inference?.toFixed(1) ?? "—"} Hz{r.rateRatio !== null && r.rateRatio < 0.8 && <small> · below 80% requested</small>}</td>
+        <td>{r.detected}/{r.total} · {r.edge} near/outside edge · {r.timeQuality ?? "waiting"}</td>
+        <td>{r.timing?.jitter_ms.toFixed(1) ?? "—"} ms / {r.dropped} / {r.replaced ?? "—"}</td>
       </tr>)}</tbody>
     </table></div>
     {rows.length < 2 && <p role="status">At least two configured cameras are required.</p>}

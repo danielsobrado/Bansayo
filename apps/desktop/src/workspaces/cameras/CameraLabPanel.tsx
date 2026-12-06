@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DeviceStatus, CalibrationProfile } from "@contracts";
 import { request } from "../../engine/http";
 import styles from "./cameraSetup.module.css";
 import { CameraPreview } from "./CameraPreview";
 
 interface CaptureStatus { directory: string; sets: number; floor: boolean; validation: number }
+interface PayloadRate { id: string; mbps: number; capture_fps: number; frames: number }
 interface TimingReport {
   reference: string;
   comparisons: { id: string; pulses: number; relative_arrival_ms: number; median_deviation_ms: number; max_bracket_ms: number }[];
@@ -25,6 +26,20 @@ export function CameraLabPanel({ cameras, step }: { cameras: DeviceStatus[]; ste
   const [approved, setApproved] = useState(false);
   const [timing, setTiming] = useState(false);
   const [report, setReport] = useState<TimingReport | null>(null);
+  const [rates, setRates] = useState<PayloadRate[]>([]);
+  useEffect(() => {
+    if (step !== 2) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      const response = await request<PayloadRate[]>("POST", "/camera-lab", { action: "payload_rates" });
+      if (!active) return;
+      setRates(response.ok ? response.data : []);
+      timer = setTimeout(poll, 1000);
+    }
+    void poll();
+    return () => { active = false; clearTimeout(timer); };
+  }, [step]);
 
   async function perform<T>(action: Action, onSuccess: (data: T) => void) {
     if (busy) return;
@@ -87,6 +102,11 @@ export function CameraLabPanel({ cameras, step }: { cameras: DeviceStatus[]; ste
       <p className="subtle">The solver needs Python 3.11+, OpenCV and NumPy on the engine computer. The held-out board verifies static relative distances, not absolute world position or dynamic accuracy.</p>
     </>}
     {step === 2 && <>
+      <h3>USB capture load</h3>
+      {rates.length ? <ul>{rates.filter(r => ids.includes(r.id)).map(r =>
+        <li key={r.id}>{r.id}: {r.mbps.toFixed(1)} Mbit/s · {r.capture_fps.toFixed(1)} capture FPS</li>
+      )}</ul> : <p className="subtle">Waiting for measured camera buffers.</p>}
+      <p className="subtle">Camera-buffer payload excludes USB protocol overhead. Compare rate shortfalls and dropped frames; try separate USB ports/controllers if both degrade. This does not measure bus utilisation.</p>
       <h3>Optical timing · engine capture path</h3>
       <p>Aim the central fifth of each view at the same light source. Begin with it off, switch on and off slowly at least five times with irregular intervals, then finish off within 60 seconds.</p>
       <div className={styles.controls}>

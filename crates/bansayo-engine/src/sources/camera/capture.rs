@@ -258,6 +258,10 @@ pub trait Capture {
     fn decode_us(&self) -> u64 {
         0
     }
+    /// Bytes in the capture backend's last frame buffer, before decoding.
+    fn payload_bytes(&self) -> Option<usize> {
+        None
+    }
     /// Recorded landmarks of the frame `next` just returned, when the source carries them.
     fn recorded_landmarks(&self) -> Option<Vec<Option<bansayo_contracts::Landmark2D>>> {
         None
@@ -534,7 +538,7 @@ mod device {
         Ok(out)
     }
 
-    struct Device(Camera, u64, Option<CaptureMode>);
+    struct Device(Camera, u64, Option<CaptureMode>, usize);
 
     pub fn open(index: u32, [w, h]: [u32; 2], rate_hz: f64) -> Result<Box<dyn Capture>, String> {
         // MJPEG keeps 720p/1080p at full rate over USB 2; decoded here, not by nokhwa.
@@ -574,12 +578,13 @@ mod device {
             }
         };
         camera.open_stream().map_err(|e| e.to_string())?;
-        Ok(Box::new(Device(camera, 0, Some(negotiated))))
+        Ok(Box::new(Device(camera, 0, Some(negotiated), 0)))
     }
 
     impl Capture for Device {
         fn next(&mut self) -> Result<RgbImage, String> {
             let buffer = self.0.frame().map_err(|e| e.to_string())?;
+            self.3 = buffer.buffer().len();
             let started = std::time::Instant::now();
             let image = if buffer.source_frame_format() == FrameFormat::MJPEG {
                 image::load_from_memory_with_format(buffer.buffer(), image::ImageFormat::Jpeg)
@@ -595,6 +600,9 @@ mod device {
         }
         fn decode_us(&self) -> u64 {
             self.1
+        }
+        fn payload_bytes(&self) -> Option<usize> {
+            Some(self.3)
         }
         fn negotiated(&self) -> Option<CaptureMode> {
             self.2.clone()

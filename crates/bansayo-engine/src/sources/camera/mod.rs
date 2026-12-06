@@ -10,6 +10,7 @@ pub mod controls;
 pub mod fiducial;
 pub mod identity;
 pub mod lab;
+mod lab_rate;
 mod lab_solver;
 mod lab_timing;
 pub mod lifecycle;
@@ -487,7 +488,13 @@ fn capture_loop(
                                 recorded: capture.recorded_landmarks(),
                             };
                             if matches!(&camera.backend, Backend::Device(_)) {
-                                shared.lab.observe(&camera.id, &frame.image, now, opened_at);
+                                shared.lab.observe(
+                                    &camera.id,
+                                    &frame.image,
+                                    now,
+                                    opened_at,
+                                    capture.payload_bytes(),
+                                );
                             }
                             if camera.fiducials {
                                 if let Ok(mut target) = slots.marker_frames[index].lock() {
