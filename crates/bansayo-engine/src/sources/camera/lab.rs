@@ -37,6 +37,7 @@ struct CalibrationRun {
     last: Vec<u64>,
     sets: usize,
     floor: bool,
+    validation: Vec<String>,
     profiles: Option<Vec<CalibrationProfile>>,
 }
 
@@ -45,6 +46,7 @@ pub struct CaptureStatus {
     directory: PathBuf,
     sets: usize,
     floor: bool,
+    validation: usize,
 }
 
 impl CalibrationRun {
@@ -53,6 +55,7 @@ impl CalibrationRun {
             directory: self.directory.clone(),
             sets: self.sets,
             floor: self.floor,
+            validation: self.validation.len(),
         }
     }
 }
@@ -137,6 +140,7 @@ impl CameraLab {
             last: vec![0; frames.len()],
             sets: 0,
             floor: false,
+            validation: Vec::new(),
             profiles: None,
         };
         let status = session.status();
@@ -158,7 +162,10 @@ impl CameraLab {
         Ok(frames)
     }
 
-    pub fn capture(&self, floor: bool) -> Result<CaptureStatus, String> {
+    pub fn capture(&self, floor: bool, validation: bool) -> Result<CaptureStatus, String> {
+        if floor && validation {
+            return Err("A held-out view cannot be the floor reference.".into());
+        }
         let mut guard = self
             .calibration
             .try_lock()
@@ -184,6 +191,15 @@ impl CameraLab {
                 written.push(path.clone());
                 frame.image.save(&path).map_err(|e| e.to_string())?;
             }
+            if validation {
+                let mut sets = run.validation.clone();
+                sets.push(stem.clone());
+                let temp = run.directory.join("validation-sets.tmp");
+                let json = serde_json::to_string(&sets).map_err(|e| e.to_string())?;
+                fs::write(&temp, json).map_err(|e| e.to_string())?;
+                fs::rename(temp, run.directory.join("validation-sets.json"))
+                    .map_err(|e| e.to_string())?;
+            }
             if floor {
                 let temp = run.directory.join("floor-origin.tmp");
                 fs::write(&temp, serde_json::json!({"origin_set": stem}).to_string())
@@ -202,6 +218,9 @@ impl CameraLab {
         run.last = times;
         run.sets += 1;
         run.floor |= floor;
+        if validation {
+            run.validation.push(stem);
+        }
         run.profiles = None;
         Ok(run.status())
     }
@@ -215,8 +234,11 @@ impl CameraLab {
             .try_lock()
             .map_err(|_| "Calibration is busy.")?;
         let run = guard.as_mut().ok_or("Start a calibration first.")?;
-        if run.sets < MIN_SETS || !run.floor {
-            return Err("Capture at least eight varied views and mark a floor view.".into());
+        if run.sets - run.validation.len() < MIN_SETS || !run.floor || run.validation.is_empty() {
+            return Err(
+                "Capture eight fitting views, a floor reference and a separate validation view."
+                    .into(),
+            );
         }
         self.check_rig(run)?;
         run.profiles = None;

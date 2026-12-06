@@ -7,3 +7,6 @@
 .lab { display: grid; gap: 0.65rem; padding: 0.8rem; border: 1px solid var(--line); border-radius: var(--radius-float); }
 .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .lab input[type="number"] { width: 7rem; }
+
+.previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem; }
+.previews canvas { max-width: 100%; height: auto; }

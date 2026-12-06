@@ -12,7 +12,7 @@ use serde_json::Value;
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     StartCalibration { ids: Vec<DeviceId> },
-    Capture { floor: bool },
+    Capture { floor: bool, validation: bool },
     Solve { square_m: f64 },
     Apply,
     StartTiming { ids: Vec<DeviceId> },
@@ -48,7 +48,9 @@ pub async fn action(State(api): State<Api>, request: Request) -> Response {
             Action::StartCalibration { ids } => {
                 serde_json::to_value(lab.start_calibration(&data_dir, ids)?)
             }
-            Action::Capture { floor } => serde_json::to_value(lab.capture(floor)?),
+            Action::Capture { floor, validation } => {
+                serde_json::to_value(lab.capture(floor, validation)?)
+            }
             Action::Solve { square_m } => serde_json::to_value(lab.solve(square_m)?),
             Action::StartTiming { ids } => {
                 lab.start_timing(ids)?;

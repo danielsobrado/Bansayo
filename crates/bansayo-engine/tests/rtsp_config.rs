@@ -28,6 +28,7 @@ fn rtsp_cameras_are_validated_and_described_without_credentials() {
     let source = bansayo_engine::sources::camera::CameraSource {
         spec: ok.cameras[0].clone(),
         previews: Default::default(),
+        lab: Default::default(),
         fiducials: Default::default(),
         settings: Default::default(),
         timing: bansayo_engine::diagnostics::Timing::new(false, 16_667),

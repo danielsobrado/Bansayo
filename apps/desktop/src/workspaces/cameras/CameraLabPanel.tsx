@@ -2,15 +2,16 @@ import { useState } from "react";
 import type { DeviceStatus, CalibrationProfile } from "@contracts";
 import { request } from "../../engine/http";
 import styles from "./cameraSetup.module.css";
+import { CameraPreview } from "./CameraPreview";
 
-interface CaptureStatus { directory: string; sets: number; floor: boolean }
+interface CaptureStatus { directory: string; sets: number; floor: boolean; validation: number }
 interface TimingReport {
   reference: string;
   comparisons: { id: string; pulses: number; relative_arrival_ms: number; median_deviation_ms: number; max_bracket_ms: number }[];
 }
 type Action =
   | { action: "start_calibration" | "start_timing"; ids: string[] }
-  | { action: "capture"; floor: boolean }
+  | { action: "capture"; floor: boolean; validation: boolean }
   | { action: "solve"; square_m: number }
   | { action: "apply" | "finish_timing" };
 
@@ -40,19 +41,25 @@ export function CameraLabPanel({ cameras, step }: { cameras: DeviceStatus[]; ste
     }
   }
 
-  function save(floor: boolean) {
-    void perform<CaptureStatus>({ action: "capture", floor }, data => {
+  function save(floor: boolean, validation = false) {
+    void perform<CaptureStatus>({ action: "capture", floor, validation }, data => {
       setCapture(data);
       setProfiles(null);
       setApproved(false);
     });
   }
+  const heldOut = profiles?.find(p => p.kind === "camera_extrinsics")?.quality.held_out;
+  const metric = heldOut && typeof heldOut === "object" ? heldOut as Record<string, unknown> : null;
+  const value = (key: string) => typeof metric?.[key] === "number" ? (metric[key] as number).toFixed(2) : "—";
   if (step !== 1 && step !== 2) return null;
   if (ids.length < 2) return <p className="subtle">Integrated capture and timing require at least two local USB cameras.</p>;
   return <section className={styles.lab} aria-label="Integrated camera lab">
+    <div className={styles.previews}>{cameras.filter(c => ids.includes(c.descriptor.id)).map(c =>
+      <div key={c.descriptor.id}><strong>{c.descriptor.id}</strong><CameraPreview device={c} /></div>
+    )}</div>
     {step === 1 && <>
       <h3>Capture calibration in the engine</h3>
-      <p>Keep the engine running. Use a rigid printed 7 × 5 ChArUco board (marker ratio 0.75). Capture 15–30 stationary views across each lens, including varied angles, then a shared floor view. Keep the mounts and zoom unchanged.</p>
+      <p>Keep the engine running. Use a rigid printed 7 × 5 ChArUco board (marker ratio 0.75). Capture 15–30 stationary views across each lens, including varied angles, then a shared floor view. Save at least one separate stationary validation view at another position in the common training area. Keep the mounts and zoom unchanged.</p>
       <label>Measured square edge (mm) <input type="number" min="5" max="500" value={square}
         disabled={busy} onChange={e => { setSquare(e.target.value); setProfiles(null); setApproved(false); }} /></label>
       <div className={styles.controls}>
@@ -61,21 +68,23 @@ export function CameraLabPanel({ cameras, step }: { cameras: DeviceStatus[]; ste
         })}>{capture ? "Start new capture" : "Start capture"}</button>
         <button disabled={busy || !capture || capture.sets >= 40} onClick={() => save(false)}>Save lens view</button>
         <button disabled={busy || !capture || capture.sets >= 40} onClick={() => save(true)}>Save floor view</button>
-        <button disabled={busy || !capture?.floor || capture.sets < 8 || !Number.isFinite(Number(square)) || Number(square) < 5 || Number(square) > 500}
+        <button disabled={busy || !capture || capture.sets >= 40} onClick={() => save(false, true)}>Save validation view</button>
+        <button disabled={busy || !capture?.floor || capture.sets - capture.validation < 8 || !capture.validation || !Number.isFinite(Number(square)) || Number(square) < 5 || Number(square) > 500}
           onClick={() => void perform<CalibrationProfile[]>({ action: "solve", square_m: Number(square) / 1000 }, data => {
             setProfiles(data); setApproved(false);
           })}>Solve calibration</button>
       </div>
-      {capture && <p>{capture.sets}/40 saved sets · floor {capture.floor ? "marked" : "not marked"}. <span className="mono" title={capture.directory}>Dataset retained locally.</span></p>}
+      {capture && <p>{capture.sets}/40 saved sets · floor {capture.floor ? "marked" : "not marked"} · {capture.validation} held-out. <span className="mono" title={capture.directory}>Dataset retained locally.</span></p>}
       {profiles && <>
         <h4>Solver quality · review before applying</h4>
         <ul>{profiles.map(p => <li key={p.id}>{p.subject.device_id}: {p.kind === "camera_intrinsics" ? "Lens" : "Floor pose"} · RMS {typeof p.quality.rms_px === "number" ? p.quality.rms_px.toFixed(3) : "—"} px</li>)}</ul>
+        {metric && <p>Held-out distance RMS <strong>{value("distance_rms_mm")} mm</strong> · maximum {value("distance_max_mm")} mm · reprojection {value("reprojection_rms_px")} px · minimum ray angle {value("min_ray_angle_deg")}°.</p>}
         <label><input type="checkbox" checked={approved} onChange={e => setApproved(e.target.checked)} /> Apply these profiles to the default room, replacing previous calibration for these cameras.</label>
         <button disabled={busy || !approved} onClick={() => void perform<unknown>({ action: "apply" }, () => {
           setMessage("Profiles imported. Check live calibration status."); setProfiles(null); setApproved(false);
         })}>Apply calibration</button>
       </>}
-      <p className="subtle">The solver needs Python 3.11+, OpenCV and NumPy on the engine computer. Low reprojection error alone does not establish 3D accuracy.</p>
+      <p className="subtle">The solver needs Python 3.11+, OpenCV and NumPy on the engine computer. The held-out board verifies static relative distances, not absolute world position or dynamic accuracy.</p>
     </>}
     {step === 2 && <>
       <h3>Optical timing · engine capture path</h3>

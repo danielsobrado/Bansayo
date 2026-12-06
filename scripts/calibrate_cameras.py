@@ -205,6 +205,79 @@ def profile(kind, device, method, data, quality, depends_on=(), room=None):
     }
 
 
+def validation_sets(directory):
+    path = Path(directory) / "validation-sets.json"
+    if not path.exists():
+        return []
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or not rows or len(rows) != len(set(rows)) or any(
+            not isinstance(row, str) or not re.fullmatch(r"[0-9]{4,}", row) for row in rows):
+        raise ValueError("Invalid held-out capture list.")
+    return rows
+
+
+def validate_metric_board(detections, intrinsics, report, sets):
+    """Triangulate held-out common corners and compare their known separation."""
+    errors, reprojection, angles = [], [], []
+    corners = 0
+    for stem in sets:
+        if any(stem not in views for views in detections.values()):
+            raise ValueError(f"Validation set {stem}: board must be detected in every camera.")
+        observations = {
+            name: {tuple(obj): img for obj, img in zip(*views[stem])}
+            for name, views in detections.items()
+        }
+        shared = sorted(set.intersection(*(set(v) for v in observations.values())))
+        if len(shared) < MIN_CORNERS:
+            raise ValueError(f"Validation set {stem}: insufficient common board corners.")
+        points = []
+        for obj in shared:
+            rows, rays, cameras = [], [], []
+            for name, view in observations.items():
+                k, dist = intrinsics[name]
+                r_wc = report[name]["r_wc"]
+                centre = np.array(report[name]["position_m"])
+                r_cw = r_wc.T
+                projection = np.column_stack([r_cw, -r_cw @ centre])
+                uv = cv2.undistortPoints(np.array(view[obj]).reshape(1, 1, 2), k, dist).ravel()
+                rows.extend([uv[0] * projection[2] - projection[0],
+                             uv[1] * projection[2] - projection[1]])
+                ray = r_wc @ np.array([*uv, 1.0])
+                rays.append(ray / np.linalg.norm(ray))
+                cameras.append((name, r_cw, centre, view[obj], k, dist))
+            angle = max(math.degrees(math.acos(np.clip(abs(np.dot(a, b)), 0, 1)))
+                        for i, a in enumerate(rays) for b in rays[i + 1:])
+            if angle < 3:
+                raise ValueError(f"Validation set {stem}: triangulation angle below 3 degrees.")
+            _, _, vh = np.linalg.svd(np.array(rows))
+            if abs(vh[-1, 3]) < 1e-10:
+                raise ValueError(f"Validation set {stem}: degenerate reconstruction.")
+            xyz = vh[-1, :3] / vh[-1, 3]
+            if not np.isfinite(xyz).all():
+                raise ValueError(f"Validation set {stem}: non-finite reconstruction.")
+            for name, rotation, centre, pixel, k, dist in cameras:
+                camera = rotation @ (xyz - centre)
+                if camera[2] <= 0:
+                    raise ValueError(f"Validation set {stem}: reconstructed corner behind {name}.")
+                projection, _ = cv2.projectPoints(camera.reshape(1, 3), np.zeros(3), np.zeros(3), k, dist)
+                reprojection.append(float(np.linalg.norm(projection.ravel() - pixel)))
+            points.append(xyz)
+            angles.append(angle)
+        for i, a in enumerate(shared):
+            for j in range(i + 1, len(shared)):
+                expected = np.linalg.norm(np.array(a) - shared[j])
+                measured = np.linalg.norm(points[i] - points[j])
+                errors.append(float((measured - expected) * 1000))
+        corners += len(points)
+    if not errors or not np.isfinite(errors).all() or not np.isfinite(reprojection).all():
+        raise ValueError("Held-out validation produced no finite metric observations.")
+    return {"sets": len(sets), "corners": corners, "distance_pairs": len(errors),
+            "distance_rms_mm": float(np.sqrt(np.mean(np.square(errors)))),
+            "distance_max_mm": float(np.max(np.abs(errors))),
+            "reprojection_rms_px": float(np.sqrt(np.mean(np.square(reprojection)))),
+            "min_ray_angle_deg": float(min(angles))}
+
+
 def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin_height_m=0.0, log=print,
           room=None, lenses=None):
     """Returns (profiles, report). Raises ValueError with an actionable message.
@@ -215,6 +288,9 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
     if not math.isfinite(square_m) or square_m <= 0 or not math.isfinite(origin_height_m) or origin_height_m < 0:
         raise ValueError("Board square size must be positive and floor height nonnegative.")
     origin_set = floor_origin(directory, origin_set)
+    held_out = validation_sets(directory)
+    if origin_set in held_out:
+        raise ValueError("The floor reference cannot also be a held-out view.")
     board = make_board(cols, rows, square_m, square_m * marker_ratio)
     cameras = sorted(p for p in Path(directory).iterdir() if p.is_dir())
     if not cameras:
@@ -248,11 +324,12 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
             intrinsics[name] = (k, dist)
             report[name] = {}
             continue
-        if len(views) < MIN_VIEWS:
-            raise ValueError(f"{name}: board found in {len(views)} images; capture at least {MIN_VIEWS} "
+        training = [v for stem, v in views.items() if stem not in held_out]
+        if len(training) < MIN_VIEWS:
+            raise ValueError(f"{name}: board found in {len(training)} fitting images; capture at least {MIN_VIEWS} "
                              f"with the board tilted across the whole view")
-        obj = [v[0] for v in views.values()]
-        img = [v[1] for v in views.values()]
+        obj = [v[0] for v in training]
+        img = [v[1] for v in training]
         rms, k, dist, _, _ = cv2.calibrateCamera(obj, img, sizes[name], None, None)
         dist = dist.ravel().tolist()[:5] + [0.0] * max(0, 5 - dist.size)
         if not np.isfinite(k).all() or not np.isfinite(dist).all() or min(k[0, 0], k[1, 1]) <= 0 or not math.isfinite(rms):
@@ -261,11 +338,11 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
             raise ValueError(f"{name}: intrinsic RMS {rms:.2f} px exceeds {MAX_INTRINSIC_RMS_PX}; "
                              f"remove blurred images or capture more varied views")
         intrinsics[name] = (k, np.array(dist))
-        log(f"{name}: intrinsics from {len(views)} views, RMS {rms:.3f} px, fx {k[0, 0]:.1f} fy {k[1, 1]:.1f}")
+        log(f"{name}: intrinsics from {len(training)} views, RMS {rms:.3f} px, fx {k[0, 0]:.1f} fy {k[1, 1]:.1f}")
         profiles.append(profile("intrinsics", name, "charuco_opencv", {
             "image_size_px": list(sizes[name]), "fx_px": k[0, 0], "fy_px": k[1, 1],
             "cx_px": k[0, 2], "cy_px": k[1, 2], "distortion": dist,
-        }, {"rms_px": rms, "views": len(views)}))
+        }, {"rms_px": rms, "views": len(training)}))
         report[name] = {"intrinsic_rms_px": rms}
     shared = set.intersection(*(set(v) for v in detections.values()))
     if origin_set not in shared:
@@ -303,6 +380,12 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
         }, {"rms_px": pnp_rms, "corners": len(obj), "origin_set": origin_set},
             depends_on=[{"kind": "camera_intrinsics", "device_id": name}], room=room))
         report[name].update({"extrinsic_rms_px": pnp_rms, "position_m": t_wc.tolist(), "r_wc": r_wc})
+    if held_out:
+        validation = validate_metric_board(detections, intrinsics, report, held_out)
+        for item in profiles:
+            if item["kind"] == "camera_extrinsics":
+                item["quality"]["held_out"] = validation
+        log(f"Held-out distance RMS: {validation['distance_rms_mm']:.2f} mm")
     return profiles, report
 
 
@@ -383,18 +466,27 @@ def cmd_selftest(a):
             r_cb = r_cw @ b_to_w
             t_cb = r_cw @ (b_to_w @ np.zeros(3) - position)
             cv2.imwrite(str(Path(d, name, "0000.png")), render(r_cb, t_cb))
+            # Held-out board translated in world, never used for lens or floor fitting.
+            held_position = np.array([0.05, 0.04, 0.03])
+            cv2.imwrite(str(Path(d, name, "0016.png")),
+                        render(r_cb, r_cw @ (held_position - position)))
             # Intrinsic views: the board tilted in front of the camera, printed side towards it.
             for i in range(1, 16):
                 rvec = rng.uniform(-0.5, 0.5, 3)
                 r, _ = cv2.Rodrigues(rvec)
                 t = np.array([rng.uniform(-0.9, 0.1), rng.uniform(-0.6, 0.0), rng.uniform(2.4, 4.0)])
                 cv2.imwrite(str(Path(d, name, f"{i:04d}.png")), render(r, t))
+        Path(d, "validation-sets.json").write_text(json.dumps(["0016"]))
         profiles, report = solve(d, cols, rows, square, 0.75, origin_set="0000", log=lambda m: None)
         # A second room reuses the lens models: only extrinsics, ids and data naming the room.
         lenses = {n: (k, np.zeros(5), (w, h)) for n in truth}
         room_profiles, room_report = solve(d, cols, rows, square, 0.75, origin_set="0000",
                                            log=lambda m: None, room="garage", lenses=lenses)
     failures = []
+    validation = next(p["quality"]["held_out"] for p in profiles if p["kind"] == "camera_extrinsics")
+    print(f"Held-out: {validation['distance_rms_mm']:.2f} mm RMS, {validation['corners']} corners")
+    if validation["distance_rms_mm"] > 15 or validation["corners"] < MIN_CORNERS:
+        failures.append("held-out metric board")
     if sorted(p["id"] for p in room_profiles) != [f"camera-extrinsics-{n}.garage" for n in sorted(truth)] \
             or any(p["data"]["room"] != "garage" for p in room_profiles):
         failures.append("room profiles")
