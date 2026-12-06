@@ -15,13 +15,21 @@ class SoloHistoryStore(context: Context) {
         (readIndex() + legacy).distinctBy { it.id }.sortedByDescending { it.startedAtMs }
     }
 
-    fun addListener(listener: OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(listener)
+    fun addListener(listener: OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        legacyPrefs.registerOnSharedPreferenceChangeListener(listener)
+    }
 
-    fun removeListener(listener: OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    fun removeListener(listener: OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        legacyPrefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
 
     fun save(session: SoloSession) = synchronized(lock) {
         val previous = readIndex()
-        val index = (listOf(session.summary) + previous.filter { it.id != session.summary.id }).take(MAX_SESSIONS)
+        val index = (listOf(session.summary) + previous.filter { it.id != session.summary.id })
+            .sortedByDescending { it.startedAtMs }.take(MAX_SESSIONS)
+        if (index.none { it.id == session.summary.id }) return@synchronized
         val attempts = JSONArray()
         session.attempts.forEach { timed ->
             val a = timed.attempt
@@ -38,7 +46,7 @@ class SoloHistoryStore(context: Context) {
                 .put("truncated", session.truncated).toString())
         val retained = index.map { it.id }.toSet()
         previous.filter { it.id !in retained }.forEach { editor.remove(key(it.id)) }
-        editor.apply()
+        check(editor.commit()) { "Cannot persist solo session history" }
     }
 
     fun load(id: String): SoloSession? = synchronized(lock) {
@@ -60,7 +68,7 @@ class SoloHistoryStore(context: Context) {
                     ))
                 }.onFailure { Log.w(TAG, "Invalid saved attempt", it) }.getOrNull()
             }
-            SoloSession(summary, attempts, detail.optBoolean("truncated") || attempts.size != rows.length())
+            SoloSession(summary, attempts.sortedBy { it.elapsedMs }, detail.optBoolean("truncated") || attempts.size != rows.length())
         } catch (error: Exception) {
             Log.w(TAG, "Cannot read solo session detail", error)
             SoloSession(summary, emptyList(), true)
