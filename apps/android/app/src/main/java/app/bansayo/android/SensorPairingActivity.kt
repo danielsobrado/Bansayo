@@ -315,15 +315,14 @@ class SensorPairingActivity : ComponentActivity() {
         }).copyOf()
         worker.execute {
             val result = runCatching {
-                val request = try {
-                    // Persist before transmission: the sensor can commit even if its reply is lost.
-                    SensorCredentialStore(this).save(sensorId, telemetry)
-                    CalibrationReferenceStore(this).remove(sensorId)
+                val request = run {
+                    // Preserve the active key until setup or live telemetry confirms the staged key.
+                    SensorCredentialStore(this).stage(sensorId, telemetry)
                     val hex = telemetry.joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
                     val plain = listOf("ssid" to name, "password" to pass, "target" to ip, "port" to udpPort.toString(), "sensor_id" to sensorId, "telemetry_key" to hex)
                         .joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }.toByteArray(Charsets.UTF_8)
                     try { SensorPairingCrypto.encrypt(key, plain) } finally { plain.fill(0) }
-                } finally { telemetry.fill(0) }
+                }
                 val connection = network.openConnection(URL("http://192.168.4.1/save"), Proxy.NO_PROXY) as HttpURLConnection
                 try {
                     connection.instanceFollowRedirects = false
@@ -346,8 +345,11 @@ class SensorPairingActivity : ComponentActivity() {
                         data.copyOf(used)
                     }
                     check(SensorPairingCrypto.verifyReply(key, request, reply)) { "Sensor confirmation could not be authenticated." }
+                    SensorCredentialStore(this).confirm(sensorId, telemetry)
+                    CalibrationReferenceStore(this).remove(sensorId)
                 } finally { connection.disconnect() }
             }
+            telemetry.fill(0)
             key.fill(0)
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
@@ -366,7 +368,7 @@ class SensorPairingActivity : ComponentActivity() {
                     finish()
                 } else {
                     Log.w(TAG, "Sensor setup failed: " + result.exceptionOrNull()?.javaClass?.simpleName)
-                    status.text = "Setup not confirmed. Check the sensor and retry with a fresh code if needed."
+                    status.text = "Setup not confirmed. If the sensor restarted, stop setup, rejoin training Wi-Fi and open Sensor Lab to verify the connection. Otherwise retry. The previous key is retained until the new key is confirmed."
                 }
             }
         }

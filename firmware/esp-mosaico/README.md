@@ -158,3 +158,9 @@ BANSAYO_ALLOW_LEGACY_UDP only for intentional PC diagnostics. A corrupt, unreada
 obsolete stored settings record never triggers fallback to compiled credentials; the device
 enters setup instead. New secure provisioning verifies the station identity from the encrypted
 request against the actual sensor. Update both Android and the Mosaico firmware together.
+
+Re-pairing stages a separate Android Keystore-wrapped credential rather than replacing the
+active credential before the sensor has committed. An authenticated setup reply or a live
+sample answering a fresh challenge under the staged key confirms it; the previous credential
+is then removed. If confirmation is lost after the sensor restarts, open Sensor Lab on the
+training Wi-Fi to recover. Forgetting a sensor clears both active and staged keys.

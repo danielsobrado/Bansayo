@@ -21,20 +21,20 @@ class SecureImuSessionTest {
         }
     }
     private var nonceSequence = 0
-    private fun packet(challenge: ByteArray, seq: Long, raw: ByteArray = raw()): ByteArray {
+    private fun packet(challenge: ByteArray, seq: Long, raw: ByteArray = raw(), credential: ByteArray = key): ByteArray {
         val header = "BSE1".toByteArray() + identity
         val nonce = ByteBuffer.allocate(12).putInt(++nonceSequence).array()
         val plain = challenge + ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(seq).array() + raw
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            init(Cipher.ENCRYPT_MODE, SecretKeySpec(credential, "AES"), GCMParameterSpec(128, nonce))
             updateAAD(header)
         }
         return header + nonce + cipher.doFinal(plain)
     }
-    private fun decodeChallenge(packet: ByteArray): ByteArray {
+    private fun decodeChallenge(packet: ByteArray, credential: ByteArray = key): ByteArray {
         assertEquals("BCH1", String(packet, 0, 4, Charsets.US_ASCII))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, packet, 11, 12))
+            init(Cipher.DECRYPT_MODE, SecretKeySpec(credential, "AES"), GCMParameterSpec(128, packet, 11, 12))
             updateAAD(packet.copyOfRange(0, 11))
         }
         return cipher.doFinal(packet, 23, packet.size - 23)
@@ -97,6 +97,35 @@ class SecureImuSessionTest {
         reply = null
         assertNull(receive(probe, 3))
         assertNull(reply)
+        session.close()
+    }
+
+    @Test fun stagedRekeyKeepsOldSensorUntilNewKeyProvesLiveness() {
+        val candidate = ByteArray(32) { (it + 40).toByte() }
+        var confirmations = 0
+        val session = SecureImuSession(mapOf(id to key.copyOf()), false,
+            pendingKeys = mapOf(id to candidate.copyOf())) { confirmedId, confirmedKey ->
+            assertEquals(id, confirmedId)
+            assertArrayEquals(candidate, confirmedKey)
+            confirmations++
+            true
+        }
+        var oldChallenge = ByteArray(0)
+        var newChallenge = ByteArray(0)
+        fun old(bytes: ByteArray, now: Long) =
+            session.accept(bytes, bytes.size, now) { oldChallenge = decodeChallenge(it) }
+        fun fresh(bytes: ByteArray, now: Long) =
+            session.accept(bytes, bytes.size, now) { newChallenge = decodeChallenge(it, candidate) }
+        assertNull(old(packet(ByteArray(16), 1), 0))
+        assertNotNull(old(packet(oldChallenge, 2), 1))
+        assertNull(fresh(packet(ByteArray(16), 1, credential = candidate), 2))
+        assertEquals(0, confirmations)
+        assertNotNull(old(packet(oldChallenge, 3), 3))
+        assertNotNull(fresh(packet(newChallenge, 2, credential = candidate), 4))
+        assertEquals(1, confirmations)
+        assertNull(old(packet(oldChallenge, 4), 5))
+        assertNotNull(fresh(packet(newChallenge, 3, credential = candidate), 6))
+        assertEquals(1, confirmations)
         session.close()
     }
 

@@ -18,7 +18,14 @@ class UdpImuReceiver(
         catch (error: Exception) { close(); throw error }
     }
     private val secure = try {
-        SecureImuSession(SensorCredentialStore(context).load(), config.allowLegacyUdp, config.staleMs)
+        val store = SensorCredentialStore(context)
+        val credentials = store.load()
+        SecureImuSession(credentials.active, config.allowLegacyUdp, config.staleMs, credentials.pending) { id, key ->
+            runCatching {
+                store.confirm(id, key)
+                CalibrationReferenceStore(context).remove(id)
+            }.onFailure { Log.e("BansayoSensorLab", "Could not confirm staged sensor credential", it) }.isSuccess
+        }
     } catch (error: Exception) {
         socket.close()
         throw error
