@@ -119,8 +119,7 @@ consumed on successful configuration. Treat it as confidential. AES-256-GCM auth
 request and confirmation (bound to the request nonce); HTTP carries ciphertext only for setup data.
 Do not share the QR or screenshot it. Rejoin the original training network after setup, select the
 live sensor, assign its mounting location, and capture a stationary reference in the guided Sensor
-Lab wizard. Existing sensors can start that wizard without provisioning again. The reference is
-valid only for the current Sensor Lab registry lifetime; it is not an anatomical calibration.
+Lab wizard. Existing sensors can start that wizard without provisioning again. For authenticated BIMU v2 sensors the Android app saves a reference candidate. Reuse requires explicit confirmation that the mounting is unchanged, matching sensor reference ID, stationarity and a neutral orientation within the configured tolerance. Reboot, re-pair or changed mounting requires capture again. This is not an anatomical calibration and does not yet drive fusion.
 Receiver IP changes still require setup again.
 
 Current Android provisioning requires the updated QR with station identity. It installs a random

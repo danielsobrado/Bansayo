@@ -37,6 +37,8 @@ internal class SensorCredentialStore(context: Context) {
         }.toMap()
     }
 
+    fun ids(): Set<String> = synchronized(lock) { prefs.all.keys.filter(SecureImuWire::validId).toSet() }
+
     fun remove(id: String) = synchronized(lock) {
         check(prefs.edit().remove(id).commit()) { "Cannot remove sensor credential." }
     }

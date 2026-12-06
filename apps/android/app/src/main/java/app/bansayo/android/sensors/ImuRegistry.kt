@@ -97,6 +97,27 @@ class ImuRegistry(private val config: LabConfig) {
         return true
     }
 
+    @Synchronized fun captureProfile(id: String, location: String, now: Long): CalibrationReference? {
+        val t = tracks[id] ?: return null
+        val reference = t.packet.reference ?: return null
+        if (!t.packet.authenticated || !steady(t, now)) return null
+        val pose = t.packet.quaternion.toList()
+        val profile = CalibrationReference(id, reference, location, pose)
+        t.referencePose = pose
+        return profile
+    }
+
+    @Synchronized fun canRestoreProfile(profile: CalibrationReference, location: String, now: Long): Boolean {
+        val t = tracks[profile.id] ?: return false
+        return steady(t, now) && profile.matches(t.packet, location, config.referenceReuseToleranceDeg)
+    }
+
+    @Synchronized fun restoreProfile(profile: CalibrationReference, location: String, now: Long): Boolean {
+        if (!canRestoreProfile(profile, location, now)) return false
+        tracks[profile.id]?.referencePose = profile.orientation.toList()
+        return true
+    }
+
     @Synchronized fun snapshots(now: Long): List<ImuSnapshot> = tracks.values.map {
         val live = now - it.received <= config.staleMs
         val span = (it.arrivalWindow.lastOrNull() ?: now) - (it.arrivalWindow.firstOrNull() ?: now)

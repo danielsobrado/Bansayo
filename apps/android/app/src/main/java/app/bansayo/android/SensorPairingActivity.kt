@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
 import app.bansayo.android.sensors.SetupWifiConnection
 import app.bansayo.android.sensors.SensorCredentialStore
+import app.bansayo.android.sensors.CalibrationReferenceStore
 import app.bansayo.android.sensors.SecureImuWire
 import android.net.ConnectivityManager
 import android.net.Network
@@ -312,6 +313,7 @@ class SensorPairingActivity : ComponentActivity() {
                 val request = try {
                     // Persist before transmission: the sensor can commit even if its reply is lost.
                     SensorCredentialStore(this).save(sensorId, telemetry)
+                    CalibrationReferenceStore(this).remove(sensorId)
                     val hex = telemetry.joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
                     val plain = listOf("ssid" to name, "password" to pass, "target" to ip, "port" to udpPort.toString(), "telemetry_key" to hex)
                         .joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }.toByteArray(Charsets.UTF_8)

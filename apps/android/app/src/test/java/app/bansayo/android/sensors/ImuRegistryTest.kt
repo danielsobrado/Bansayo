@@ -72,6 +72,23 @@ class ImuRegistryTest {
         assertEquals(200.0, s.receiveHz, 0.01)
     }
 
+    @Test fun reusesOnlyAuthenticatedMatchingStationaryReference() {
+        val registry = ImuRegistry(config)
+        val id = requireNotNull(ImuWire.parse(packet(0))).id
+        for (i in 0..310) registry.accept(requireNotNull(ImuWire.parse(packet(i))).copy(authenticated = true), i * 5L)
+        val profile = requireNotNull(registry.captureProfile(id, "Left shin", 1550))
+        registry.clearReference(id)
+        assertFalse(registry.restoreProfile(profile, "Right shin", 1550))
+        assertTrue(registry.restoreProfile(profile, "Left shin", 1550))
+        val p = requireNotNull(ImuWire.parse(packet(311))).copy(authenticated = true)
+        assertTrue(profile.matches(p.copy(quaternion = p.quaternion.map { -it }), "Left shin", 5.0))
+        assertFalse(profile.matches(p.copy(quaternion = listOf(1f, 0f, 0f, 0f)), "Left shin", 5.0))
+        assertFalse(profile.matches(p.copy(authenticated = false), "Left shin", 5.0))
+        assertFalse(registry.restoreProfile(profile, "Left shin", 3000))
+        registry.accept(requireNotNull(ImuWire.parse(packet(0, 2))).copy(authenticated = true), 3001)
+        assertFalse(registry.restoreProfile(profile, "Left shin", 3001))
+    }
+
     @Test fun detectsGapsDuplicatesAndReferenceChanges() {
         val registry = ImuRegistry(config)
         fun add(seq: Int, now: Long, ref: Long = 1) = registry.accept(requireNotNull(ImuWire.parse(packet(seq, ref))), now)

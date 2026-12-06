@@ -14,6 +14,8 @@ import android.widget.AdapterView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import app.bansayo.android.sensors.ImuRegistry
+import app.bansayo.android.sensors.CalibrationReferenceStore
+import app.bansayo.android.sensors.SensorCredentialStore
 import app.bansayo.android.sensors.ImuSnapshot
 import app.bansayo.android.sensors.LabConfig
 import app.bansayo.android.sensors.UdpImuReceiver
@@ -32,6 +34,7 @@ class SensorLabActivity : ComponentActivity() {
     private var lastAddressCheck = Long.MIN_VALUE
     private var localAddresses = emptyList<String>()
     private val prefs by lazy { getSharedPreferences("sensor-lab", MODE_PRIVATE) }
+    private val profiles by lazy { CalibrationReferenceStore(this) }
     private val address by lazy { label() }
     private val checklist by lazy { label() }
     private val details by lazy { label("Waiting for BIMU packets") }
@@ -39,7 +42,9 @@ class SensorLabActivity : ComponentActivity() {
     private val positions = listOf("Unassigned", "Right shin", "Left shin", "Right thigh", "Left thigh",
         "Right wrist", "Left wrist", "Right forearm", "Left forearm", "Right upper arm", "Left upper arm", "Torso")
     private val placement by lazy { spinner(positions) }
-    private val calibrate by lazy { primaryButton("Capture stationary reference") { capture() } }
+    private val calibrate by lazy { primaryButton("Capture new reference") { capture() } }
+    private val reuse by lazy { button("Reuse saved reference") { reuseReference() } }
+    private val referenceHint by lazy { label() }
     private var step = -1
     private var selectedId: String? = null
     private var expectedId: String? = null
@@ -57,11 +62,12 @@ class SensorLabActivity : ComponentActivity() {
         primaryButton("Add new sensor") { startActivity(Intent(this, SensorPairingActivity::class.java)) },
         button("Use or recalibrate existing sensor") { startWizard() },
         savedDevices,
-        button("Manage mounting locations") { manageAssignments() }, padding = 0) }
+        button("Manage mounting locations") { manageAssignments() },
+        button("Forget paired sensor") { forgetSensor() }, padding = 0) }
     private val pick by lazy { column(heading("Choose sensor"), devices, padding = 0) }
     private val mount by lazy { column(heading("Mounting location"), placement, padding = 0) }
     private val reference by lazy { column(heading("Stationary reference"),
-        label("Secure the sensor and stand still in a neutral pose."), calibrate, padding = 0) }
+        label("Secure the sensor and stand still in a neutral pose."), calibrate, reuse, referenceHint, padding = 0) }
     private val diagnostics by lazy { column(address,
         button("Copy receiver address") { getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText("Bansayo receiver", address.text)) },
@@ -72,6 +78,7 @@ class SensorLabActivity : ComponentActivity() {
                 .setMessage("This also clears captured orientation references.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
                     prefs.edit().clear().apply()
+                    profiles.clear()
                     registry?.snapshots(SystemClock.elapsedRealtime())?.forEach { registry?.clearReference(it.packet.id) }
                     placement.setSelection(0)
                     refresh()
@@ -131,9 +138,36 @@ class SensorLabActivity : ComponentActivity() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Remove") { _, _ ->
                         prefs.edit().remove(entry.key).apply()
+                        profiles.remove(entry.key)
                         registry?.clearReference(entry.key)
                         if (devices.selected() == entry.key) placement.setSelection(0)
                         refresh()
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun forgetSensor() {
+        val credentials = SensorCredentialStore(this)
+        val ids = credentials.ids().sorted()
+        if (ids.isEmpty()) {
+            Toast.makeText(this, "No paired sensors.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Forget paired sensor")
+            .setItems(ids.map { "${prefs.getString(it, "Unassigned")} · $it" }.toTypedArray()) { _, index ->
+                val id = ids[index]
+                AlertDialog.Builder(this).setTitle("Forget this sensor?")
+                    .setMessage("Its credential, mounting and reference will be removed. Scan a new QR to use it again.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Forget") { _, _ ->
+                        if (runCatching { credentials.remove(id) }.isFailure) {
+                            Toast.makeText(this, "Could not remove sensor credential.", Toast.LENGTH_LONG).show()
+                            return@setPositiveButton
+                        }
+                        profiles.remove(id)
+                        prefs.edit().remove(id).apply()
+                        // Recreate the receiver so the revoked key is no longer in its memory.
+                        recreate()
                     }.show()
             }.setNegativeButton("Cancel", null).show()
     }
@@ -211,7 +245,7 @@ class SensorLabActivity : ComponentActivity() {
                 step = -1
                 selectedId = null
                 expectedId = null
-                Toast.makeText(this, "Reference captured for this Sensor Lab visit.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Reference validated for this Sensor Lab visit.", Toast.LENGTH_LONG).show()
             }
         }
         render()
@@ -263,6 +297,8 @@ class SensorLabActivity : ComponentActivity() {
                     val live = registry?.snapshots(now)?.any { it.packet.id == id && now - it.receivedMs <= config.staleMs } == true
                     if (!live || errorMessage != null) return@setPositiveButton
                     prefs.edit().remove(conflict.key).putString(id, position).apply()
+                    profiles.remove(conflict.key)
+                    profiles.remove(id)
                     registry?.clearReference(conflict.key)
                     registry?.clearReference(id)
                     step = 2
@@ -271,7 +307,10 @@ class SensorLabActivity : ComponentActivity() {
                 }.show()
             return false
         }
-        if (prefs.getString(id, "Unassigned") != position) registry?.clearReference(id)
+        if (prefs.getString(id, "Unassigned") != position) {
+            profiles.remove(id)
+            registry?.clearReference(id)
+        }
         prefs.edit().putString(id, position).apply()
         refresh()
         return true
@@ -280,10 +319,34 @@ class SensorLabActivity : ComponentActivity() {
     private fun capture() {
         val id = selectedId ?: return
         if (step != 2 || id != devices.selected() || prefs.getString(id, "Unassigned") == "Unassigned" || errorMessage != null) return
-        if (registry?.captureReference(id, SystemClock.elapsedRealtime()) != true) {
+        val now = SystemClock.elapsedRealtime()
+        val location = prefs.getString(id, "Unassigned") ?: return
+        val state = registry ?: return
+        val profile = state.captureProfile(id, location, now)
+        if (profile != null) profiles.save(profile)
+        else if (state.snapshots(now).firstOrNull { it.packet.id == id }?.packet?.authenticated == true ||
+            !state.captureReference(id, now)) {
             Toast.makeText(this, "Hold still until the sensor is ready.", Toast.LENGTH_SHORT).show()
         }
         refresh()
+    }
+
+    private fun reuseReference() {
+        val id = selectedId ?: return
+        if (step != 2 || devices.selected() != id || errorMessage != null) return
+        val profile = profiles.get(id) ?: return
+        val location = prefs.getString(id, "Unassigned") ?: return
+        AlertDialog.Builder(this).setTitle("Same mounting?")
+            .setMessage("Reuse only if the sensor has not moved in its mount since the saved reference. Stand still in the same neutral pose.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Confirm") { _, _ ->
+                if (step != 2 || selectedId != id || devices.selected() != id || errorMessage != null ||
+                    prefs.getString(id, "Unassigned") != location ||
+                    registry?.restoreProfile(profile, location, SystemClock.elapsedRealtime()) != true) {
+                    Toast.makeText(this, "Reference no longer matches. Capture a new one.", Toast.LENGTH_LONG).show()
+                }
+                refresh()
+            }.show()
     }
 
     private fun refresh() {
@@ -320,6 +383,19 @@ class SensorLabActivity : ComponentActivity() {
         val assigned = selected?.let { prefs.getString(it.packet.id, "Unassigned") != "Unassigned" } == true
         if (step >= 0 && selectedId != null && selectedId != devices.selected()) next.isEnabled = false
         calibrate.isEnabled = step == 2 && selectedId == devices.selected() && live && assigned && selected?.stationary == true
+        val profile = selectedId?.let(profiles::get)
+        val location = selectedId?.let { prefs.getString(it, "Unassigned") }
+        val eligible = profile != null && location != null && selected != null &&
+            selected.packet.authenticated && selected.packet.reference == profile.referenceId && location == profile.location
+        reuse.visibility = if (eligible) View.VISIBLE else View.GONE
+        reuse.isEnabled = eligible && calibrate.isEnabled &&
+            registry?.canRestoreProfile(requireNotNull(profile), requireNotNull(location), now) == true
+        referenceHint.text = when {
+            profile == null -> "No saved reference. Capture a new one."
+            !eligible -> "Saved reference invalidated by sensor or mounting change. Capture a new one."
+            reuse.isEnabled -> "Saved reference matches the live neutral pose; reuse only if mounting is unchanged."
+            else -> "Hold the original neutral pose or capture a new reference."
+        }
         fun step(ok: Boolean, text: String) = (if (ok) "Done" else "Pending") + " — " + text
         checklist.text = listOf(
             step(ips.isNotEmpty(), "Local IPv4 available"),
