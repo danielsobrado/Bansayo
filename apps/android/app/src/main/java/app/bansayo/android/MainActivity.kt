@@ -29,16 +29,14 @@ class MainActivity : ComponentActivity() {
         val modes = scroll(
                 column(
                     header(),
+                    heading("On this phone"),
+                    hero(),
+                    tile(R.drawable.ic_settings, "Sensor Lab", "No PC needed · Wi-Fi sensor setup and diagnostics", Palette.ACCENT, SensorLabActivity::class.java),
+                    heading("With your PC"),
                     banner(),
                     notice,
-                    hero(),
-                    heading("Choose a mode"),
                     row(
-                        tile(R.drawable.ic_train, "Solo training", "Offline front kicks · left / right", Palette.OK, SoloTrainingActivity::class.java),
-                        tile(R.drawable.ic_settings, "Sensor Lab", "Offline Wi-Fi sensor setup and diagnostics", Palette.ACCENT, SensorLabActivity::class.java),
-                    ),
-                    row(
-                        tile(R.drawable.ic_camera, "Camera", "Stream this camera to the pose engine", Palette.ACCENT, CameraActivity::class.java),
+                        tile(R.drawable.ic_camera, "Camera", "Stream this camera to the PC engine", Palette.ACCENT, CameraActivity::class.java),
                         tile(R.drawable.ic_viewer, "Live view", "Skeleton, reps, phases and cues", Palette.STRIKE, ViewerActivity::class.java),
                     ),
                     row(
@@ -65,12 +63,12 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(14), 0, dp(18), 0)
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP)).apply { cornerRadius = dp(28).toFloat() }
-            addView(iconView(R.drawable.ic_train, android.graphics.Color.WHITE, 20))
+            addView(iconView(R.drawable.ic_home, android.graphics.Color.WHITE, 20))
             addView(TextView(context).apply { text = "Home"; textSize = 14f; typeface = Fonts.display; setTextColor(android.graphics.Color.WHITE); setPadding(dp(8), 0, 0, 0) })
         }, LinearLayout.LayoutParams(-2, dp(52)))
         listOf(
+            Triple(R.drawable.ic_train, "Solo training, no PC needed") { open("Solo training", SoloTrainingActivity::class.java) },
             Triple(R.drawable.ic_viewer, "Live view") { open("Live view", ViewerActivity::class.java) },
-            Triple(R.drawable.ic_camera, "Camera") { open("Camera", CameraActivity::class.java) },
             Triple(R.drawable.ic_settings, "Connection settings") { openSettings() },
         ).forEach { (res, name, go) ->
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
@@ -87,6 +85,8 @@ class MainActivity : ComponentActivity() {
 
     /** Blue gradient status strip, like the reference's energy summary card. */
     private fun banner() = LinearLayout(this).apply {
+        setOnClickListener { openSettings() }
+        contentDescription = "Pose engine connection settings"
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(14), dp(14), dp(14), dp(14))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP)).apply { cornerRadius = dp(26).toFloat() }
@@ -133,31 +133,29 @@ class MainActivity : ComponentActivity() {
         addView(iconButton(R.drawable.ic_settings, "Connection settings") { openSettings() })
     }
 
+    /** The standalone path: phone camera + on-device pose tracking, no PC or pairing. */
     private fun hero(): View {
         val pose = SkeletonView(this).apply {
             setLandmarks(SkeletonView.SIDE_KICK, 560 to 460, "coco17.body")
             strikeBones = SkeletonView.KICK_BONES
         }
-        val shade = View(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0, 0, Palette.alpha(Palette.SURFACE, 235)),
-            )
+        val stage = FrameLayout(this).apply {
+            background = rounded(Palette.SURFACE_HI, 18)
+            addView(pose, FrameLayout.LayoutParams(-1, -1))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(180))
+            post { roundCorners(dp(18).toFloat()) }
         }
-        val text = column(
-            eyebrow("Side kick · live skeleton", Palette.MUTED),
-            title("Pose tracking", 20f),
-            padding = 18, gap = 2,
+        return card(
+            stage,
+            column(
+                pill("No PC needed", Palette.OK).apply { layoutParams = LinearLayout.LayoutParams(-2, -2) },
+                title("Solo training", 22f),
+                label("Front kicks, left and right, counted with this phone's camera and on-device pose tracking.").apply { setTextIsSelectable(false) },
+                padding = 0, gap = 6,
+            ),
+            primaryButton("Start solo training") { startActivity(Intent(this, SoloTrainingActivity::class.java)) },
+            padding = 14, gap = 14,
         )
-        return FrameLayout(this).apply {
-            background = rounded(Palette.SURFACE, 24)
-            lift()
-            addView(pose, FrameLayout.LayoutParams(-1, dp(200)))
-            addView(shade, FrameLayout.LayoutParams(-1, -1))
-            addView(text, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(250))
-            post { roundCorners(dp(24).toFloat()) }
-        }
     }
 
     private fun tile(icon: Int, name: String, about: String, color: Int, target: Class<*>) =
@@ -198,9 +196,9 @@ class MainActivity : ComponentActivity() {
     private fun refresh() {
         val c = Connection.load(this)
         if (c == null) {
-            state.setPill("Not paired", Palette.GOLD)
-            summary.text = "Pair your PC for live modes"
-            notice.show("Solo training and Sensor Lab work offline. Pair your PC to use engine modes.", settings = true, tone = Palette.GOLD)
+            state.setPill("Not paired", Palette.MUTED)
+            summary.text = "Optional · pair to stream and coach"
+            notice.show(null)
             return
         }
         val request = ++check
