@@ -26,61 +26,26 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Pairing links used to open this screen; Settings owns them now.
         if (intent?.data != null) startActivity(Intent(this, SettingsActivity::class.java).setData(intent.data))
-        val modes = scroll(
+        // Fits one phone screen; the scroll is only a fallback for large fonts or small displays.
+        screen(
+            scroll(
                 column(
                     header(),
-                    heading("On this phone"),
                     hero(),
-                    tile(R.drawable.ic_settings, "Sensor Lab", "No PC needed · Wi-Fi sensor setup and diagnostics", Palette.ACCENT, SensorLabActivity::class.java),
+                    heading("Tools"),
+                    row(
+                        tile(R.drawable.ic_settings, "Sensor Lab", "No PC", Palette.OK, SensorLabActivity::class.java),
+                        tile(R.drawable.ic_camera, "Camera", "Needs PC", Palette.ACCENT, CameraActivity::class.java),
+                        tile(R.drawable.ic_admin, "Coach", "Needs PC", Palette.ACCENT_DEEP, AdminActivity::class.java),
+                    ),
                     heading("With your PC"),
                     banner(),
                     notice,
-                    row(
-                        tile(R.drawable.ic_camera, "Camera", "Stream this camera to the PC engine", Palette.ACCENT, CameraActivity::class.java),
-                        tile(R.drawable.ic_viewer, "Live view", "Skeleton, reps, phases and cues", Palette.STRIKE, ViewerActivity::class.java),
-                    ),
-                    row(
-                        tile(R.drawable.ic_train, "Train", "Sessions, history and review", Palette.GOLD, TrainingHistoryActivity::class.java),
-                        tile(R.drawable.ic_admin, "Coach", "Athletes, plans and session control", Palette.ACCENT_DEEP, AdminActivity::class.java),
-                    ),
-                ).apply { setPadding(paddingLeft, paddingTop, paddingRight, dp(112)) }, // clear of the floating menu
-            )
-        screen(
-            FrameLayout(this).apply {
-                addView(modes)
-                addView(menu(), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(20), 0, dp(20), dp(16)) })
-            },
+                    gap = 10,
+                ),
+            ),
+            tab = Tab.HOME,
         )
-    }
-
-    /** Floating pill menu: the current screen is a blue pill with its name, the rest are round icons. */
-    private fun menu() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        background = rounded(Palette.SURFACE, 40)
-        lift(8)
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(14), 0, dp(18), 0)
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP)).apply { cornerRadius = dp(28).toFloat() }
-            addView(iconView(R.drawable.ic_home, android.graphics.Color.WHITE, 20))
-            addView(TextView(context).apply { text = "Home"; textSize = 14f; typeface = Fonts.display; setTextColor(android.graphics.Color.WHITE); setPadding(dp(8), 0, 0, 0) })
-        }, LinearLayout.LayoutParams(-2, dp(52)))
-        listOf(
-            Triple(R.drawable.ic_train, "Solo training, no PC needed") { open("Solo training", SoloTrainingActivity::class.java) },
-            Triple(R.drawable.ic_viewer, "Live view") { open("Live view", ViewerActivity::class.java) },
-            Triple(R.drawable.ic_settings, "Connection settings") { openSettings() },
-        ).forEach { (res, name, go) ->
-            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(android.widget.ImageButton(context).apply {
-                setImageDrawable(icon(res, Palette.MUTED))
-                contentDescription = name
-                background = android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(Palette.alpha(Palette.ACCENT, 60)), rounded(Palette.SURFACE_HI, 26), null,
-                )
-                setOnClickListener { go() }
-            }, LinearLayout.LayoutParams(dp(52), dp(52)))
-        }
     }
 
     /** Blue gradient status strip, like the reference's energy summary card. */
@@ -88,16 +53,16 @@ class MainActivity : ComponentActivity() {
         setOnClickListener { openSettings() }
         contentDescription = "Pose engine connection settings"
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(14), dp(14), dp(14), dp(14))
+        setPadding(dp(12), dp(12), dp(12), dp(12))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP)).apply { cornerRadius = dp(26).toFloat() }
         lift(6)
         addView(FrameLayout(context).apply {
             background = rounded(Palette.alpha(android.graphics.Color.WHITE, 50), 22)
             addView(iconView(R.drawable.ic_viewer, android.graphics.Color.WHITE, 22), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
         addView(column(
-            title("Pose engine", 17f).apply { setTextColor(android.graphics.Color.WHITE) },
-            summary.apply { textSize = 13f; setTextColor(Palette.alpha(android.graphics.Color.WHITE, 210)) },
+            title("Pose engine", 16f).apply { setTextColor(android.graphics.Color.WHITE) },
+            summary.apply { textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(Palette.alpha(android.graphics.Color.WHITE, 210)) },
             padding = 0, gap = 2,
         ).apply { setPadding(dp(12), 0, dp(8), 0) }, LinearLayout.LayoutParams(0, -2, 1f))
         // The chip keeps its state color, so it sits on white to stay readable on the blue.
@@ -114,74 +79,64 @@ class MainActivity : ComponentActivity() {
         refresh()
     }
 
-    private fun header() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(
-            column(
-                eyebrow("Bansayo · martial arts motion AI", Palette.MUTED),
-                TextView(context).apply {
-                    text = "Ready to train?\nEvery strike, tracked."
-                    textSize = 26f
-                    setLineSpacing(0f, 1.05f)
-                    typeface = Fonts.display
-                    setTextColor(Palette.TEXT)
-                },
-                padding = 0, gap = 4,
-            ),
-            LinearLayout.LayoutParams(0, -2, 1f),
-        )
-        addView(iconButton(R.drawable.ic_settings, "Connection settings") { openSettings() })
-    }
+    private fun header() = column(
+        eyebrow("Bansayo · martial arts motion AI", Palette.MUTED),
+        title("Ready to train?", 26f),
+        padding = 0, gap = 2,
+    ).apply { setPadding(dp(4), dp(8), 0, 0) }
 
     /** The standalone path: phone camera + on-device pose tracking, no PC or pairing. */
-    private fun hero(): View {
-        val pose = SkeletonView(this).apply {
-            setLandmarks(SkeletonView.SIDE_KICK, 560 to 460, "coco17.body")
-            strikeBones = SkeletonView.KICK_BONES
-        }
-        val stage = FrameLayout(this).apply {
+    private fun hero() = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(12), dp(12), dp(14), dp(12))
+        background = rounded(Palette.SURFACE, 24)
+        lift()
+        addView(FrameLayout(context).apply {
             background = rounded(Palette.SURFACE_HI, 18)
-            addView(pose, FrameLayout.LayoutParams(-1, -1))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(180))
+            addView(SkeletonView(context).apply {
+                setLandmarks(SkeletonView.SIDE_KICK, 560 to 460, "coco17.body")
+                strikeBones = SkeletonView.KICK_BONES
+            }, FrameLayout.LayoutParams(-1, -1))
             post { roundCorners(dp(18).toFloat()) }
-        }
-        return card(
-            stage,
-            column(
-                pill("No PC needed", Palette.OK).apply { layoutParams = LinearLayout.LayoutParams(-2, -2) },
-                title("Solo training", 22f),
-                label("Front kicks, left and right, counted with this phone's camera and on-device pose tracking.").apply { setTextIsSelectable(false) },
-                padding = 0, gap = 6,
-            ),
-            primaryButton("Start solo training") { startActivity(Intent(this, SoloTrainingActivity::class.java)) },
-            padding = 14, gap = 14,
-        )
+        }, LinearLayout.LayoutParams(dp(118), dp(150)))
+        addView(column(
+            pill("No PC needed", Palette.OK).apply { layoutParams = LinearLayout.LayoutParams(-2, -2) },
+            title("Solo training", 20f),
+            TextView(context).apply {
+                text = "Front kicks, counted on-device"
+                textSize = 13f
+                setTextColor(Palette.MUTED)
+            },
+            primaryButton("Start") { startActivity(Intent(context, SoloTrainingActivity::class.java)) },
+            padding = 0, gap = 6,
+        ).apply { setPadding(dp(14), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
-    private fun tile(icon: Int, name: String, about: String, color: Int, target: Class<*>) =
+    /** Compact icon tile; [badge] says whether it needs the PC. */
+    private fun tile(icon: Int, name: String, badge: String, color: Int, target: Class<*>) =
         column(
             FrameLayout(this).apply {
                 background = rounded(Palette.alpha(color, 36), 14)
-                addView(iconView(icon, color), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                addView(iconView(icon, color), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
             },
-            title(name, 18f),
+            title(name, 14f).apply { maxLines = 1 },
             TextView(this).apply {
-                text = about
-                textSize = 13f
-                setTextColor(Palette.MUTED)
-                minLines = 2
+                text = badge
+                textSize = 11f
+                setTextColor(if (badge == "No PC") Palette.OK else Palette.MUTED)
             },
-            padding = 16, gap = 10,
+            padding = 12, gap = 6,
         ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
             background = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Palette.alpha(color, 70)),
-                rounded(Palette.SURFACE, 24),
+                rounded(Palette.SURFACE, 22),
                 null,
             )
-            lift()
+            lift(4)
             isClickable = true
-            contentDescription = "$name: $about"
+            contentDescription = "$name, $badge"
             setOnClickListener { open(name, target) }
         }
 
@@ -197,7 +152,7 @@ class MainActivity : ComponentActivity() {
         val c = Connection.load(this)
         if (c == null) {
             state.setPill("Not paired", Palette.MUTED)
-            summary.text = "Optional · pair to stream and coach"
+            summary.text = "Optional · stream and coach"
             notice.show(null)
             return
         }

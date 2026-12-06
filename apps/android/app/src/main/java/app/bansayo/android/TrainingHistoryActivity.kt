@@ -32,7 +32,7 @@ class TrainingHistoryActivity : ComponentActivity() {
             }),
             detailsCard, heading("Saved sessions"), list,
         ))
-        screen(screen, title = "Train")
+        screen(screen, title = "History", tab = Tab.HISTORY)
     }
 
     override fun onResume() {

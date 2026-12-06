@@ -83,7 +83,7 @@ private fun Context.pressable(shape: Drawable, ripple: Int = Palette.alpha(Palet
 private fun ViewGroup.MarginLayoutParams.gap(c: Context, top: Int) = apply { topMargin = c.dp(top) }
 
 /** Vertical stack; children get breathing room between them. */
-fun Context.column(vararg children: View, padding: Int = 20, gap: Int = 10): LinearLayout =
+fun Context.column(vararg children: View, padding: Int = 16, gap: Int = 8): LinearLayout =
     LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
@@ -91,7 +91,7 @@ fun Context.column(vararg children: View, padding: Int = 20, gap: Int = 10): Lin
     }
 
 /** Adds [v] full-width (unless it already has a size) with [gap] dp above it. */
-fun LinearLayout.add(v: View, gap: Int = 10) = addView(
+fun LinearLayout.add(v: View, gap: Int = 8) = addView(
     v,
     LinearLayout.LayoutParams(
         v.layoutParams?.width ?: ViewGroup.LayoutParams.MATCH_PARENT,
@@ -100,7 +100,7 @@ fun LinearLayout.add(v: View, gap: Int = 10) = addView(
 )
 
 /** Equal-width horizontal row. */
-fun Context.row(vararg children: View, gap: Int = 10): LinearLayout = LinearLayout(this).apply {
+fun Context.row(vararg children: View, gap: Int = 8): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     children.forEachIndexed { i, v ->
         addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -118,10 +118,10 @@ fun Context.scroll(content: View): ScrollView = ScrollView(this).apply {
 /** Section title: plain bold sentence case. */
 fun Context.heading(text: String) = TextView(this).apply {
     this.text = text
-    textSize = 17f
+    textSize = 16f
     typeface = Fonts.display
     setTextColor(Palette.TEXT)
-    setPadding(dp(4), dp(16), 0, dp(2))
+    setPadding(dp(4), dp(8), 0, 0)
 }
 
 /** Small caption above a value or block. */
@@ -135,7 +135,7 @@ fun Context.eyebrow(text: String, color: Int = Palette.ACCENT) = TextView(this).
 
 fun Context.label(text: String = "") = TextView(this).apply {
     this.text = text
-    textSize = 15f
+    textSize = 14f
     setLineSpacing(0f, 1.2f)
     setTextColor(Palette.MUTED)
     setTextIsSelectable(true)
@@ -157,7 +157,7 @@ fun Context.button(text: String, onClick: () -> Unit) = Button(this).apply {
     setTextColor(Palette.TEXT)
     stateListAnimator = null
     minHeight = dp(48)
-    setPadding(dp(16), dp(10), dp(16), dp(10))
+    setPadding(dp(14), dp(8), dp(14), dp(8))
     background = pressable(rounded(Palette.SURFACE_HI, 18, Palette.STROKE))
     setOnClickListener { onClick() }
 }
@@ -187,8 +187,8 @@ fun Context.field(hint: String, value: String = "", number: Boolean = false) = E
     textSize = 15f
     setTextColor(Palette.TEXT)
     setHintTextColor(Palette.alpha(Palette.MUTED, 150))
-    minHeight = dp(50)
-    setPadding(dp(16), dp(12), dp(16), dp(12))
+    minHeight = dp(48)
+    setPadding(dp(14), dp(10), dp(14), dp(10))
     background = rounded(Palette.SURFACE_HI, 16, Palette.STROKE)
     inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
     else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -198,7 +198,7 @@ fun Context.field(hint: String, value: String = "", number: Boolean = false) = E
 fun Context.labelled(caption: String, input: View) = column(eyebrow(caption, Palette.MUTED), input, padding = 0, gap = 6)
 
 fun Context.spinner(items: List<String>) = Spinner(this).apply {
-    minimumHeight = dp(50)
+    minimumHeight = dp(48)
     background = LayerDrawable(arrayOf(rounded(Palette.SURFACE_HI, 14, Palette.STROKE), icon(R.drawable.ic_expand, Palette.ACCENT))).apply {
         setLayerSize(1, dp(22), dp(22))
         setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
@@ -223,7 +223,7 @@ fun Context.iconView(res: Int, tint: Int, size: Int = 24) = ImageView(this).appl
 }
 
 /** A floating white panel. */
-fun Context.card(vararg children: View, padding: Int = 18, gap: Int = 12): LinearLayout =
+fun Context.card(vararg children: View, padding: Int = 14, gap: Int = 10): LinearLayout =
     column(*children, padding = padding, gap = gap).apply {
         background = rounded(Palette.SURFACE, 24)
         lift()
@@ -291,11 +291,55 @@ class Notice(context: Context) : LinearLayout(context) {
     }
 }
 
+/** Top-level destinations, shown as icon tabs on the browsing screens. */
+enum class Tab(val icon: Int, val label: String, val target: Class<out Activity>) {
+    HOME(R.drawable.ic_home, "Home", MainActivity::class.java),
+    SOLO(R.drawable.ic_train, "Solo", SoloTrainingActivity::class.java),
+    LIVE(R.drawable.ic_viewer, "Live", ViewerActivity::class.java),
+    HISTORY(R.drawable.ic_history, "History", TrainingHistoryActivity::class.java),
+    SETTINGS(R.drawable.ic_settings, "Settings", SettingsActivity::class.java),
+}
+
+/** Floating icon tab bar; the current tab's icon sits in a blue pill. Solo and Live open full-screen. */
+fun Activity.tabBar(current: Tab) = LinearLayout(this).apply {
+    setPadding(dp(6), dp(6), dp(6), dp(6))
+    background = rounded(Palette.SURFACE, 28)
+    lift(8)
+    Tab.values().forEach { tab ->
+        val on = tab == current
+        addView(column(
+            FrameLayout(context).apply {
+                if (on) background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP))
+                    .apply { cornerRadius = dp(16).toFloat() }
+                addView(iconView(tab.icon, if (on) Color.WHITE else Palette.MUTED, 22), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+                layoutParams = LinearLayout.LayoutParams(dp(52), dp(30))
+            },
+            TextView(context).apply {
+                text = tab.label
+                gravity = Gravity.CENTER
+                textSize = 11f
+                typeface = if (on) Fonts.display else Fonts.medium
+                setTextColor(if (on) Palette.ACCENT else Palette.MUTED)
+            },
+            padding = 0, gap = 2,
+        ).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(52)
+            contentDescription = tab.label
+            if (on) isSelected = true
+            background = pressable(rounded(Color.TRANSPARENT, 20))
+            setOnClickListener {
+                if (!on) startActivity(Intent(context, tab.target).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    }
+}
+
 /**
  * Sets the screen: dark edge-to-edge window, a top bar (back + title + optional settings) and
  * [content] padded clear of the system bars and keyboard.
  */
-fun ComponentActivity.screen(content: View, title: String? = null, settingsAction: Boolean = true) {
+fun ComponentActivity.screen(content: View, title: String? = null, settingsAction: Boolean = true, tab: Tab? = null) {
     enableEdgeToEdge(
         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -308,8 +352,11 @@ fun ComponentActivity.screen(content: View, title: String? = null, settingsActio
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Palette.BG, Palette.BG_DEEP))
-        if (title != null) addView(topBar(title, settingsAction))
+        if (title != null) addView(topBar(title, settingsAction && tab == null, back = tab == null))
         addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        if (tab != null) addView(tabBar(tab), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(dp(12), dp(4), dp(12), dp(8))
+        })
         setOnApplyWindowInsetsListener { v, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
@@ -324,12 +371,13 @@ fun ComponentActivity.screen(content: View, title: String? = null, settingsActio
     setContentView(root)
 }
 
-private fun Activity.topBar(text: String, settingsAction: Boolean) = LinearLayout(this).apply {
+private fun Activity.topBar(text: String, settingsAction: Boolean, back: Boolean = true) = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
-    setPadding(dp(8), dp(6), dp(8), dp(6))
-    addView(iconButton(R.drawable.ic_back, "Back") { finish() })
-    addView(title(text, 20f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    minimumHeight = dp(56)
+    setPadding(dp(8), dp(2), dp(8), dp(2))
+    if (back) addView(iconButton(R.drawable.ic_back, "Back") { finish() })
+    addView(title(text, 20f).apply { gravity = if (back) Gravity.CENTER else Gravity.START; if (!back) setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     if (settingsAction) addView(iconButton(R.drawable.ic_settings, "Connection settings") { openSettings() })
 }
 

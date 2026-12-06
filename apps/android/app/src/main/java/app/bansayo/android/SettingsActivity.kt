@@ -70,6 +70,7 @@ class SettingsActivity : ComponentActivity() {
             ),
             title = "Settings",
             settingsAction = false,
+            tab = Tab.SETTINGS,
         )
         status.visibility = android.view.View.GONE
         showDevices(null)
