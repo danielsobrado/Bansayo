@@ -39,6 +39,7 @@
             android:keepScreenOn="true"
             android:screenOrientation="landscape" />
         <activity android:name=".SoloTrainingActivity" android:exported="false" android:keepScreenOn="true" android:screenOrientation="landscape" />
+        <activity android:name=".SensorLabActivity" android:exported="false" />
         <activity android:name=".ViewerActivity" android:exported="false" android:keepScreenOn="true" />
         <activity android:name=".TrainingHistoryActivity" android:exported="false" />
         <activity android:name=".AdminActivity" android:exported="false" />

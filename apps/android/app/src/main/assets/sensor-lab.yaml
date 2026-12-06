@@ -1,0 +1,8 @@
+port: 7710
+max_devices: 16
+stale_ms: 1000
+refresh_ms: 250
+stationary_ms: 1500
+stationary_max_gyro_rad_s: 0.15
+stationary_min_accel_m_s2: 8.0
+stationary_max_accel_m_s2: 11.5

@@ -32,6 +32,29 @@ and IMUs require calibrated coordinates, clock alignment and a fusion implementa
 TODO: replay/annotation UI, session deletion/export, physical acceptance with labelled
 left/right kick attempts, negatives, occlusion and a 20-minute thermal test.
 
+## Sensor Lab (experimental)
+
+Open **Sensor Lab** without PC pairing. Connect the phone and ESP Mosaico to a
+trusted local Wi-Fi network; note the displayed IPv4 and UDP port (default 7710).
+Use the existing [Mosaico firmware](../../firmware/esp-mosaico/README.md) and set its
+destination to the phone instead of the PC. The firmware still requires a rebuild
+and flash to change network settings. Phone hotspot operation is not yet verified.
+On Android 17, local-network restrictions may depend on OS and target SDK.
+
+The screen shows a live checklist for listener, incoming BIMU packets, saved
+body location and stationary orientation reference. Multiple devices are
+identified by MAC/sensor number. Choose a device, save its placement, then
+hold still and capture its reference. The reference is session-only, invalidated
+on sensor reference changes and on leaving Sensor Lab. This is not yet anatomical
+mounting calibration. The listener closes when the screen is backgrounded.
+
+Live diagnostics show sample rate estimated from device timestamps, sequence
+gaps (including gaps caused by the sender), rejected sequence packets, quaternion,
+gyro, accelerometer, battery and RSSI when supplied. BMAG packets are not decoded.
+UDP discovery is not authenticated; only use a trusted network. No sensor data
+is sent to the PC or cloud. TODO: automatic provisioning, authenticated pairing,
+clock alignment, synchronized recording, camera comparison and physical testing.
+
 ## Build
 
 Needs the Android SDK (platform 36, build tools) and a JDK 17 or newer.
