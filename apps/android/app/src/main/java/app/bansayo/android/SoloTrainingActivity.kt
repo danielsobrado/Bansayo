@@ -37,6 +37,12 @@ class SoloTrainingActivity : ComponentActivity() {
     private val left by lazy { title("0", 48f) }
     private val right by lazy { title("0", 48f) }
     private val total by lazy { title("Total 0", 32f) }
+    private val jabCount by lazy { title("0", 48f) }
+    private val crossCount by lazy { title("0", 48f) }
+    private val kneeLeft by lazy { title("0", 48f) }
+    private val kneeRight by lazy { title("0", 48f) }
+    private val jabLabel by lazy { eyebrow("Jab") }
+    private val crossLabel by lazy { eyebrow("Cross") }
     private val status by lazy { label("Waiting for camera") }
     private val audio by lazy { label("Checking offline voice") }
     private val diagnostic by lazy { label("Optional local landmark recording · no video") }
@@ -58,11 +64,15 @@ class SoloTrainingActivity : ComponentActivity() {
     private val action by lazy { primaryButton("Start counting") { toggle() }.apply { isEnabled = false } }
     private lateinit var config: KickConfig
     private lateinit var counter: FrontKickCounter
+    private lateinit var punches: PunchCounter
+    private var stance = Stance.ORTHODOX
+    private var punchCounts = PunchCounts()
     private var selector: PoseObservationSelector = SingleSourceSelector(FRONT_SOURCE)
     private var front = true
     private var source: LocalPoseSource? = null
     private var analysis: ImageAnalysis? = null
     private var provider: ProcessCameraProvider? = null
+    private var poseModel: PoseModel? = null
     private var tts: TextToSpeech? = null
     private var voiceReady = false
     private var active = false
@@ -73,6 +83,55 @@ class SoloTrainingActivity : ComponentActivity() {
     private val usbStatus by lazy { label("USB trace off") }
     @Volatile private var sessionEpoch = 0L
     private var closingJournal: SessionJournal? = null
+    private var voiceStartPending = false
+    private var workoutProgram: WorkoutProgram? = null
+    private var workoutRun: WorkoutRun? = null
+    private var importingWorkout = false
+    private val workoutName by lazy { label() }
+    private val workoutPrompt by lazy { title("", 26f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE } }
+    private val workoutProgress by lazy { label() }
+    private val useWorkout by lazy { CheckBox(this).apply {
+        text = "Use imported workout"
+        setTextColor(Palette.TEXT)
+        setOnCheckedChangeListener { _, checked ->
+            workoutRun = null
+            prefs.edit().putBoolean(USE_WORKOUT, checked).apply()
+            showWorkout()
+        }
+    } }
+    private val importWorkout by lazy { button("Import workout") {
+        workoutPicker.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+    } }
+    private val workoutPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !active && !importingWorkout) {
+            importingWorkout = true
+            showWorkout()
+            worker.execute {
+                val result = runCatching {
+                    val input = requireNotNull(contentResolver.openInputStream(uri)) { "The file could not be opened." }
+                    val program = input.use { WorkoutProgram.parse(WorkoutProgram.readFile(it)) }
+                    check(prefs.edit().putString(WORKOUT_JSON, program.savedJson()).putBoolean(USE_WORKOUT, true).commit()) {
+                        "The workout could not be saved."
+                    }
+                    program
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    importingWorkout = false
+                    result.onSuccess {
+                        workoutProgram = it
+                        workoutRun = null
+                        useWorkout.isChecked = true
+                    }
+                    showWorkout()
+                    result.onFailure {
+                        workoutProgress.text = if (it is org.json.JSONException) "Import failed: invalid workout JSON."
+                        else "Import failed: ${it.localizedMessage ?: "the workout could not be read."}"
+                    }
+                }
+            }
+        }
+    }
     private var exportFile: File? = null
     private val exportButton by lazy { button("Export last recording") { chooseExport() }.apply { isEnabled = false } }
     private val exportDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { uri ->
@@ -149,6 +208,10 @@ class SoloTrainingActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         displays.registerDisplayListener(flip, handler)
+        // Settings may have changed the pose model while this screen was stopped.
+        provider?.let { if (poseModel != null && PoseModel.load(this) != poseModel) attachCamera(it) }
+        stance = Stance.load(this)
+        showPunches(punchCounts)
         handler.post(::resumeVoice) // the lifecycle reports STARTED only after onStart returns
     }
 
@@ -158,21 +221,22 @@ class SoloTrainingActivity : ComponentActivity() {
         arrange(newConfig.orientation)
         stage.display?.rotation?.let { analysis?.targetRotation = it }
         // A kick half-way through the turn would mix two frame orientations: drop it, keep the counts.
-        if (active && ::counter.isInitialized) counter.interrupt()
+        if (active && ::counter.isInitialized) { counter.interrupt(); punches.interrupt() }
     }
 
     private val prefs by lazy { getSharedPreferences("solo", MODE_PRIVATE) }
     private val voiceStatus by lazy { label("Voice start off") }
     private val voice: VoiceCommand by lazy {
         VoiceCommand(this, onCommand = { command ->
-            when {
-                command == Voice.START && !active && action.isEnabled && closingJournal == null -> {
-                    toggle()
-                    if (voiceReady) tts?.speak("Go", TextToSpeech.QUEUE_FLUSH, null, "voice-start")
-                }
-                command == Voice.STOP && active -> {
-                    stopSession()
-                    if (voiceReady) tts?.speak("Stopped. ${latestCounts.total} kicks", TextToSpeech.QUEUE_FLUSH, null, "voice-stop")
+            when (command) {
+                Voice.START -> startByVoice()
+                Voice.STOP -> {
+                    val wasActive = active
+                    if (wasActive || voiceStartPending) stopSession()
+                    if (wasActive && voiceReady) {
+                        val message = if (workoutRun != null) "Workout stopped" else "Stopped. ${latestCounts.total} kicks"
+                        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "voice-stop")
+                    }
                 }
             }
         }, onState = { voiceStatus.text = it })
@@ -207,16 +271,33 @@ class SoloTrainingActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A screen timeout stops the activity and with it the session; the athlete is away from the phone.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        workoutProgram = prefs.getString(WORKOUT_JSON, null)?.let { runCatching { WorkoutProgram.parse(it) }.getOrNull() }
+        useWorkout.isChecked = workoutProgram != null && prefs.getBoolean(USE_WORKOUT, true)
+        showWorkout()
         val controls = column(
-            eyebrow("Offline · front kick attempts"),
+            eyebrow("Offline · teeps, knees and straight punches"),
+            card(eyebrow("Workout"), workoutName, workoutPrompt, workoutProgress, row(action, importWorkout), useWorkout),
             total,
-            row(card(eyebrow("Left"), left), card(eyebrow("Right"), right)),
-            action, voiceToggle, voiceStatus, status, cameraButton, inspect, liveDetails,
+            row(card(eyebrow("Left teep"), left), card(eyebrow("Right teep"), right)),
+            row(card(eyebrow("Left knee"), kneeLeft), card(eyebrow("Right knee"), kneeRight)),
+            row(card(jabLabel, jabCount), card(crossLabel, crossCount)),
+            voiceToggle, voiceStatus, status, cameraButton, inspect, liveDetails,
             audio, diagnostic, record, usbTrace, usbStatus, imuEnabled, imuStatus, exportButton,
             heading("Manual reference"), truth,
             row(truthButtons[0], truthButtons[1]), row(truthButtons[2], truthButtons[3]),
             label("Camera counts attempts. IMUs are recorded for comparison, not used to count yet."),
-            button("Reset counts") { if (::counter.isInitialized) { stopSession(); counter.reset(); showCounts(KickCounts()) } },
+            button("Reset counts") {
+                if (::counter.isInitialized) {
+                    workoutRun = null
+                    stopSession()
+                    counter.reset()
+                    punches.reset()
+                    showCounts(KickCounts())
+                    showPunches(PunchCounts())
+                }
+            },
             label("Show the whole body from a diagonal side angle. Use a stable stand."),
             padding = 12,
         )
@@ -226,6 +307,7 @@ class SoloTrainingActivity : ComponentActivity() {
         try {
             config = assets.open("solo-training.yaml").use { KickConfig.load(it) }
             counter = FrontKickCounter(config)
+            punches = PunchCounter(assets.open("solo-training.yaml").use { PunchConfig.load(it) })
         } catch (error: Exception) {
             Log.e(TAG, "Invalid solo training configuration", error)
             status.text = "Training configuration could not be loaded."
@@ -238,6 +320,7 @@ class SoloTrainingActivity : ComponentActivity() {
                 !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language
             } else null
             voiceReady = voice != null && engine?.setVoice(voice) == TextToSpeech.SUCCESS
+            engine?.setSpeechRate(1.8f) // call-outs must finish before the next rep
             audio.text = if (voiceReady) "Offline voice ready" else "Offline English voice unavailable; visual count only"
         }
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bindCamera()
@@ -284,7 +367,9 @@ class SoloTrainingActivity : ComponentActivity() {
         stage.setLandmarks(emptyList(), 640 to 480, "coco17.body")
         val sourceId = if (front) FRONT_SOURCE else REAR_SOURCE
         selector = SingleSourceSelector(sourceId)
-        val local = LocalPoseSource(sourceId, ContextCompat.getMainExecutor(this), { sessionEpoch }, ::onPose, ::onError)
+        val model = PoseModel.load(this)
+        poseModel = model
+        val local = LocalPoseSource(sourceId, model, ContextCompat.getMainExecutor(this), { sessionEpoch }, ::onPose, ::onError)
         source = local
         val useCase = ImageAnalysis.Builder()
             .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
@@ -316,7 +401,7 @@ class SoloTrainingActivity : ComponentActivity() {
         val confidence = Body.kickLandmarks.minOf { i ->
             frame.landmarks.getOrNull(i)?.takeIf { it.reliable(0.0) }?.confidence ?: 0f
         }
-        val quality = "${(confidence * 100).toInt()}% min confidence · ${fps} fps"
+        val quality = "${(confidence * 100).toInt()}% min confidence · ${fps} fps · ${poseModel?.label?.substringBefore(" (") ?: ""}"
         if (!active) {
             val hint = KickTraceReadout.framingHint(Body.kickLandmarks.filter { i ->
                 frame.landmarks.getOrNull(i)?.reliable(config.minConfidence) != true
@@ -327,10 +412,12 @@ class SoloTrainingActivity : ComponentActivity() {
         if (epoch != sessionEpoch) return
         val update = counter.accept(frame)
         showCounts(update.counts)
+        val punch = punches.accept(frame)
+        showPunches(punch.counts)
         if (inspect.isChecked) liveDetails.text = KickTraceReadout.describe(update, config)
         val sequence = poseSequence++
         if (usbTrace.isChecked && usbTrace.visibility == android.view.View.VISIBLE) {
-            val encoded = PoseTraceJson.encode(frame, update, recordingId, sequence)
+            val encoded = PoseTraceJson.encode(frame, update, recordingId, sequence, punch)
             if (encoded.toByteArray(Charsets.UTF_8).size <= USB_LOG_MAX_BYTES) {
                 Log.d(USB_TRACE_TAG, encoded)
                 if (usbOversize == 0L) usbStatus.text = "USB trace active"
@@ -348,21 +435,43 @@ class SoloTrainingActivity : ComponentActivity() {
             else "${KickTraceReadout.framingHint(update.trace?.unreliable.orEmpty()) ?: "Tracking incomplete"} · $quality") +
             (lastAttempt?.let { " · Last: $it" } ?: "")
         journal?.let {
-            it.append(frame, update, recordingId, sequence)
+            it.append(frame, update, recordingId, sequence, punch)
             if (it.failed || it.dropped > 0 || it.limitReached) diagnostic.text = when {
                 it.failed -> "Recording failed"
                 it.limitReached -> "Recording size limit reached · counting continues"
                 else -> "Recording issue · ${it.dropped} dropped frames"
             }
         }
-        if (update.completed != null && voiceReady) {
-            tts?.speak("${update.completed.name.lowercase()} ${update.counts.total}", TextToSpeech.QUEUE_FLUSH, null, "rep-${update.counts.total}")
+        val run = workoutRun
+        if (run != null) {
+            if (run.accept(stance, punch.completed, update.completed)) {
+                if (run.expected == null) stopSession() else showWorkout()
+                speakWorkoutCue()
+            }
+        } else if (update.completed != null && voiceReady) {
+            // Short call-out, no count: kicks can follow each other fast and QUEUE_FLUSH cuts the previous one.
+            tts?.speak("${update.completed.name.lowercase()} teep", TextToSpeech.QUEUE_FLUSH, null, "rep-${update.counts.total}")
+        } else if (update.knee != null && voiceReady) {
+            tts?.speak("${update.knee.name.lowercase()} knee", TextToSpeech.QUEUE_FLUSH, null, "knee-${update.counts}")
+        } else if (punch.completed.isNotEmpty() && voiceReady) {
+            // Punches come in fast combinations: name the last one only.
+            tts?.speak(stance.punchName(punch.completed.last()), TextToSpeech.QUEUE_FLUSH, null, "punch-${punch.counts}")
         }
+    }
+
+    /** Counts are per hand; the stance setting decides which hand is the jab. */
+    private fun showPunches(counts: PunchCounts) {
+        punchCounts = counts
+        val jabLeft = stance.jab == Hand.LEFT
+        jabLabel.text = if (jabLeft) "Jab · left hand" else "Jab · right hand"
+        crossLabel.text = if (jabLeft) "Cross · right hand" else "Cross · left hand"
+        jabCount.text = (if (jabLeft) counts.left else counts.right).toString()
+        crossCount.text = (if (jabLeft) counts.right else counts.left).toString()
     }
 
     private fun onError(error: Exception) {
         Log.e(TAG, "Local pose or camera failure", error)
-        if (::counter.isInitialized) counter.interrupt()
+        if (::counter.isInitialized) { counter.interrupt(); punches.interrupt() }
         status.text = "Camera or pose error. Check camera access and lighting."
         liveDetails.text = "Recognition interrupted"
         lastFrameMs = null
@@ -373,6 +482,8 @@ class SoloTrainingActivity : ComponentActivity() {
         updateTruth()
         left.text = counts.left.toString()
         right.text = counts.right.toString()
+        kneeLeft.text = counts.kneeLeft.toString()
+        kneeRight.text = counts.kneeRight.toString()
         total.text = "Total ${counts.total}"
     }
 
@@ -390,7 +501,68 @@ class SoloTrainingActivity : ComponentActivity() {
     }
 
     private fun toggle() {
-        if (active) { stopSession(); return }
+        if (active || voiceStartPending) stopSession() else startSession()
+    }
+
+    private fun startByVoice() {
+        if (!action.isEnabled || voiceStartPending || importingWorkout) return
+        if (active) stopSession()
+        if (closingJournal != null) {
+            resetSessionCounts()
+            voiceStartPending = true
+            showWorkout()
+            return
+        }
+        startSession()
+        if (active && workoutRun == null && voiceReady) tts?.speak("Go", TextToSpeech.QUEUE_FLUSH, null, "voice-start")
+    }
+
+    private fun showWorkout() {
+        val program = workoutProgram
+        val enabled = program != null && useWorkout.isChecked
+        val run = workoutRun
+        importWorkout.isEnabled = !active && !importingWorkout && !voiceStartPending
+        useWorkout.visibility = if (program != null) View.VISIBLE else View.GONE
+        useWorkout.isEnabled = importWorkout.isEnabled
+        workoutName.text = program?.name ?: "Import a workout JSON from the desktop builder."
+        workoutPrompt.visibility = if (enabled && run != null) View.VISIBLE else View.GONE
+        workoutPrompt.text = when {
+            run?.expected == null -> "Workout complete"
+            active -> run.expected?.label.orEmpty()
+            else -> "Workout stopped"
+        }
+        workoutProgress.text = when {
+            importingWorkout -> "Importing workout…"
+            program == null || !enabled -> "Free counting"
+            run != null -> "${run.completed} of ${run.program.steps.size} movements complete"
+            else -> "${program.steps.size} movements · First: ${program.steps.first().label}"
+        }
+        action.text = when {
+            voiceStartPending -> "Cancel start"
+            active && enabled -> "Stop workout"
+            active -> "Stop counting"
+            enabled -> "Start workout"
+            else -> "Start counting"
+        }
+    }
+
+    private fun speakWorkoutCue() {
+        val run = workoutRun ?: return
+        if (voiceReady) tts?.speak(run.expected?.label ?: "Workout complete", TextToSpeech.QUEUE_FLUSH, null, "workout-${run.completed}")
+    }
+
+    private fun resetSessionCounts() {
+        counter.reset()
+        punches.reset()
+        showPunches(PunchCounts())
+        lastAttempt = null
+        truthLeft = 0
+        truthRight = 0
+        showCounts(KickCounts())
+    }
+
+    private fun startSession() {
+        if (importingWorkout) return
         if (closingJournal != null) {
             diagnostic.text = "Previous recording is still finalizing. Try Start again when it finishes."
             return
@@ -403,11 +575,8 @@ class SoloTrainingActivity : ComponentActivity() {
         usbStatus.text = if (usbTrace.isChecked) "USB trace waiting for poses" else "USB trace off"
         if (record.isChecked) exportFile = null
         exportButton.isEnabled = false
-        counter.reset()
-        lastAttempt = null
-        truthLeft = 0
-        truthRight = 0
-        showCounts(KickCounts())
+        resetSessionCounts()
+        workoutRun = workoutProgram?.takeIf { useWorkout.isChecked }?.let(::WorkoutRun)
         active = true
         closingJournal = null
         record.isEnabled = false
@@ -429,14 +598,16 @@ class SoloTrainingActivity : ComponentActivity() {
                 imuStatus.text = "IMU input unavailable: ${error.message} · camera continues"
             }
         } else imuStatus.text = "IMU input disabled"
-        action.text = "Stop counting"
+        showWorkout()
+        speakWorkoutCue()
     }
 
     private fun stopSession() {
+        voiceStartPending = false
         val wasActive = active
-        if (wasActive) sessionEpoch++
         active = false
         if (wasActive) {
+            sessionEpoch++
             historyCapture?.let { capture ->
                 runCatching {
                     SoloHistoryStore(this).save(capture.finish(SystemClock.elapsedRealtime(), latestCounts, truthLeft, truthRight))
@@ -459,7 +630,7 @@ class SoloTrainingActivity : ComponentActivity() {
         if (wasActive) cameraButton.isEnabled = provider?.let {
             runCatching { it.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) && it.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
         } ?: false
-        if (::counter.isInitialized) counter.interrupt()
+        if (::counter.isInitialized) { counter.interrupt(); punches.interrupt() }
         journal?.let { finished ->
             finished.appendTruth(truthLeft, truthRight, SystemClock.elapsedRealtimeNanos() / 1000)
             closingJournal = finished
@@ -475,6 +646,10 @@ class SoloTrainingActivity : ComponentActivity() {
                             finished.limitReached -> "Local journal truncated at size limit · ${finished.file.name}"
                             else -> "Local journal: ${finished.file.name} · dropped ${finished.dropped}"
                         }
+                        if (voiceStartPending) {
+                            voiceStartPending = false
+                            startByVoice()
+                        }
                     }
                 }
             }
@@ -482,7 +657,7 @@ class SoloTrainingActivity : ComponentActivity() {
         journal = null
         if (closingJournal == null) exportButton.isEnabled = exportFile != null
         tts?.stop()
-        action.text = "Start counting"
+        showWorkout()
     }
 
     override fun onStop() {
@@ -509,5 +684,7 @@ class SoloTrainingActivity : ComponentActivity() {
         private const val USB_LOG_MAX_BYTES = 3800
         private const val FRONT_SOURCE = "android.front"
         private const val REAR_SOURCE = "android.rear"
+        private const val WORKOUT_JSON = "workout_json"
+        private const val USE_WORKOUT = "use_workout"
     }
 }

@@ -8,7 +8,8 @@ export const JOINTS: Record<number, string> = {
 };
 export const EDGES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],
   [23,24],[23,25],[25,27],[24,26],[26,28]] as const;
-export type Point = [number, number, number];
+/** x, y, confidence and, in newer traces, ML Kit depth z. */
+export type Point = [number, number, number, number?];
 export interface LegTrace {
   before: string; after: string; reason: string; knee_drop: number; ankle_lift: number;
   support_drop: number; knee_angle_deg: number | null; elapsed_ms: number | null; stance_age_ms: number;
@@ -49,7 +50,7 @@ export function parseLine(line: string): Frame | null {
       typeof x.left_phase !== "string" || typeof x.right_phase !== "string" ||
       typeof x.tracking !== "boolean" || !(x.completed === null || typeof x.completed === "string") ||
       !Array.isArray(x.landmarks) || x.landmarks.length !== 33 ||
-      !x.landmarks.every(p => p === null || (Array.isArray(p) && p.length === 3 && p.every(finite) && finite(p[2]) && p[2] >= 0 && p[2] <= 1)))
+      !x.landmarks.every(p => p === null || (Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(finite) && finite(p[2]) && p[2] >= 0 && p[2] <= 1)))
     throw Error("Invalid pose record");
   const t = x.trace ?? null;
   if (t !== null && (!object(t) || typeof t.reason !== "string" || !nullable(t.delta_ms) ||

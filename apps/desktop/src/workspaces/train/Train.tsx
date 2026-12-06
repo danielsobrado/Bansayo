@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type {
   AthleteProfile,
   CueInstance,
@@ -29,6 +29,8 @@ import { FollowAlong, WorkoutResults } from "./FollowAlong";
 import { SetComparison } from "./SetComparison";
 import styles from "./train.module.css";
 
+const WorkoutBuilder = lazy(() => import("./WorkoutBuilder").then(module => ({ default: module.WorkoutBuilder })));
+
 export function useTraining(): TrainingState | null {
   return useSyncExternalStore(trainingStore.subscribe, trainingStore.get);
 }
@@ -36,6 +38,12 @@ export function useTraining(): TrainingState | null {
 /** `#/train`, `#/train/live`, `#/train/summary/<session_id>` (10 §3). */
 export function Train({ state, rest }: { state: SystemState | null; rest: string[] }) {
   const training = useTraining();
+  if (rest[0] === "workouts") return (
+    <div className="workspace-page">
+      <Heading title="Workout builder"><a href="#/train">Back to Train</a></Heading>
+      <Suspense fallback={<p className={styles.page}>Loading workout builder…</p>}><WorkoutBuilder /></Suspense>
+    </div>
+  );
   if (rest[0] === "summary") {
     const id = rest[1] ?? "";
     return SESSION_ID.test(id) ? <Summary id={id} state={state} training={training} /> : <EmptyState title="No such session" />;
@@ -76,6 +84,7 @@ function Dashboard({ state, training }: { state: SystemState | null; training: T
   return (
     <div className="workspace-page">
       <Heading title="Train">
+        <a href="#/train/workouts">Workout builder</a>
         <CapabilityBadge report={state?.capability_report} />
       </Heading>
       <div className={styles.page}>

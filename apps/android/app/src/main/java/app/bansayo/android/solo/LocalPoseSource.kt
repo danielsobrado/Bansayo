@@ -7,20 +7,17 @@ import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.pose.PoseDetection
-import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import java.util.concurrent.Executor
 
 class LocalPoseSource(
     private val sourceId: String,
+    private val model: PoseModel,
     private val callbackExecutor: Executor,
     private val sessionEpoch: () -> Long,
     private val onPose: (PoseObservation, Bitmap, Long) -> Unit,
     private val onError: (Exception) -> Unit,
 ) : ImageAnalysis.Analyzer, AutoCloseable {
-    private val detector = PoseDetection.getClient(
-        PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build(),
-    )
+    private val detector = model.detector()
     private val lock = Any()
     private var busy = false
     private var closed = false
@@ -49,9 +46,9 @@ class LocalPoseSource(
                     if (task.isSuccessful) {
                         val pose = task.result
                         val points = List(Body.LANDMARK_COUNT) { index ->
-                            pose.getPoseLandmark(index)?.let { Landmark(it.position.x, it.position.y, it.inFrameLikelihood) }
+                            pose.getPoseLandmark(index)?.let { Landmark(it.position.x, it.position.y, it.inFrameLikelihood, it.position3D.z) }
                         }
-                        onPose(PoseObservation(sourceId, timestamp, bitmap.width, bitmap.height, points, arrivalUs), bitmap, epoch)
+                        onPose(PoseObservation(sourceId, timestamp, bitmap.width, bitmap.height, points, arrivalUs, model.id), bitmap, epoch)
                     } else {
                         bitmap.recycle()
                         onError(task.exception ?: IllegalStateException("Pose inference failed"))

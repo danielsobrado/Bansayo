@@ -1,6 +1,8 @@
 package app.bansayo.android
 
 import android.content.Intent
+import app.bansayo.android.solo.PoseModel
+import app.bansayo.android.solo.Stance
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -25,6 +27,20 @@ class SettingsActivity : ComponentActivity() {
     private val gain by lazy { field("Optional", number = true) }
     private val cameraMessage by lazy { Notice(this) }
     private var connectionAttempt = 0
+    private val poseModel by lazy {
+        choice(PoseModel.values().map { it.label }, PoseModel.load(this).ordinal) { PoseModel.save(this, PoseModel.values()[it]) }
+    }
+    private val stance by lazy {
+        choice(Stance.values().map { it.label }, Stance.load(this).ordinal) { Stance.save(this, Stance.values()[it]) }
+    }
+
+    private fun choice(items: List<String>, current: Int, save: (Int) -> Unit) = spinner(items).apply {
+        setSelection(current)
+        onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = save(position)
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +81,13 @@ class SettingsActivity : ComponentActivity() {
                         row(labelled("Exposure, s", exposure), labelled("Gain", gain)),
                         button("Apply camera settings") { cameraSettings() },
                         cameraMessage,
+                    ),
+                    heading("Solo training"),
+                    card(
+                        labelled("Pose model", poseModel),
+                        labelled("Stance (jab = lead hand)", stance),
+                        label("Runs on the phone. Accurate tracks crossing legs better at a lower frame rate. " +
+                            "Applies the next time Solo training opens or returns to the screen."),
                     ),
                 ),
             ),

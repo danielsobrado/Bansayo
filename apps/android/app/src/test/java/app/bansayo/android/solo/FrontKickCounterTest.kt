@@ -7,7 +7,7 @@ import org.junit.Test
 
 class FrontKickCounterTest {
     private val config = KickConfig(0.65, 0.55, 0.30, 0.35, 0.40, 125.0, 150.0, 130.0, 2500, 250, 120)
-    private enum class Pose { STANCE, CHAMBER, EXTENDED }
+    private enum class Pose { STANCE, CHAMBER, EXTENDED, KNEE, LOW_KNEE }
 
     private fun frame(t: Long, leg: Leg, pose: Pose, confidence: Float = 1f): PoseObservation {
         val points = MutableList<Landmark?>(Body.LANDMARK_COUNT) { null }
@@ -23,6 +23,8 @@ class FrontKickCounterTest {
             Pose.STANCE -> Unit
             Pose.CHAMBER -> { put(knee, x + 60, 110f); put(ankle, x + 60, 170f) }
             Pose.EXTENDED -> { put(knee, x + 60, 110f); put(ankle, x + 120, 120f) }
+            Pose.KNEE -> { put(knee, x + 60, 100f); put(ankle, x + 60, 160f) }
+            Pose.LOW_KNEE -> { put(knee, x + 40, 130f); put(ankle, x + 10, 175f) }
         }
         return PoseObservation("android.rear", t, 640, 480, points)
     }
@@ -109,6 +111,59 @@ class FrontKickCounterTest {
         val arc = run(0.3 to 0.4, 0.6 to 0.5, 0.9 to 0.0)
         assertEquals(1.0, line, 1e-6)
         assertTrue(arc < 0.7)
+    }
+
+    @Test fun recordedLeftKicksSurviveMlKitLegLabelSwaps() {
+        // Real phone capture: ML Kit swapped knee/ankle labels mid-kick on every left kick.
+        val joints = listOf(11, 12, 23, 24, 25, 26, 27, 28)
+        val counter = FrontKickCounter(java.io.File("src/main/assets/solo-training.yaml").inputStream().use(KickConfig::load))
+        var last: KickUpdate? = null
+        javaClass.getResourceAsStream("/solo/right5-left5-front-diagonal.csv")!!.bufferedReader().useLines { lines ->
+            lines.filterNot { it.startsWith("#") }.forEach { line ->
+                val v = line.split(",")
+                val points = MutableList<Landmark?>(Body.LANDMARK_COUNT) { null }
+                joints.forEachIndexed { i, j ->
+                    if (v[1 + i * 3].isNotEmpty()) points[j] = Landmark(v[1 + i * 3].toFloat(), v[2 + i * 3].toFloat(), v[3 + i * 3].toFloat())
+                }
+                last = counter.accept(PoseObservation("android.front", v[0].toLong(), 480, 640, points))
+            }
+        }
+        // Before identity correction: left 0. The fourth left kick peaks at a 149° knee angle
+        // (extension needs 150°) with its peak frame dropped, so it is a genuine near-miss.
+        assertEquals(KickCounts(left = 4, right = 5), last!!.counts)
+    }
+
+    @Test fun swappedLegLabelsKeepIdentity() {
+        val counter = FrontKickCounter(config)
+        counter.accept(frame(0, Leg.LEFT, Pose.STANCE))
+        counter.accept(frame(80, Leg.LEFT, Pose.CHAMBER))
+        val raised = frame(160, Leg.LEFT, Pose.EXTENDED)
+        val swapped = raised.landmarks.toMutableList().apply {
+            this[25] = raised.landmarks[26].also { this[26] = raised.landmarks[25] }
+            this[27] = raised.landmarks[28].also { this[28] = raised.landmarks[27] }
+        }
+        val update = counter.accept(raised.copy(landmarks = swapped))
+        assertTrue(update.trace!!.legSwap)
+        assertEquals(KickPhase.EXTENDED, update.leftPhase)
+    }
+
+    @Test fun countsMuayThaiKneeSeparatelyFromTeeps() {
+        val counter = FrontKickCounter(config)
+        val done = listOf(Pose.STANCE, Pose.KNEE, Pose.KNEE, Pose.KNEE, Pose.STANCE)
+            .mapIndexed { i, pose -> counter.accept(frame(i * 80L, Leg.RIGHT, pose)) }.last()
+        assertEquals(Leg.RIGHT, done.knee)
+        assertEquals(KickCounts(kneeRight = 1), done.counts)
+        assertEquals("KNEE_COUNTED", done.trace?.right?.reason)
+        // A teep still counts as a teep, not a knee.
+        val teep = kick(FrontKickCounter(config), Leg.LEFT, 0)
+        assertEquals(KickCounts(left = 1), teep.counts)
+    }
+
+    @Test fun lowKneeLiftIsNotAKneeStrike() {
+        val counter = FrontKickCounter(config)
+        val done = listOf(Pose.STANCE, Pose.LOW_KNEE, Pose.LOW_KNEE, Pose.LOW_KNEE, Pose.STANCE)
+            .mapIndexed { i, pose -> counter.accept(frame(i * 80L, Leg.LEFT, pose)) }.last()
+        assertEquals(KickCounts(), done.counts)
     }
 
     @Test fun framingHintNamesWhatIsOutOfView() {

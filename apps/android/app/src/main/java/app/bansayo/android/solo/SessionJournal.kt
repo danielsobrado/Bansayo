@@ -66,9 +66,10 @@ class SessionJournal(val file: File) : AutoCloseable {
         }, "solo-journal").start()
     }
 
-    fun append(frame: PoseObservation, update: KickUpdate, sessionId: String? = null, sequence: Long? = null) {
+    fun append(frame: PoseObservation, update: KickUpdate, sessionId: String? = null, sequence: Long? = null,
+               punch: PunchUpdate? = null) {
         if (closed || failed || limitReached) return
-        offer(PoseTraceJson.encode(frame, update, sessionId, sequence))
+        offer(PoseTraceJson.encode(frame, update, sessionId, sequence, punch))
     }
 
     fun appendImu(p: ImuPacket, clock: ClockEstimate, placement: String) {

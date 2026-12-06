@@ -1,14 +1,23 @@
 package app.bansayo.android.solo
 
 import android.content.Context
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
 class SoloHistoryStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("solo_history", Context.MODE_PRIVATE)
+    private val legacyPrefs = context.applicationContext.getSharedPreferences("solo-history", Context.MODE_PRIVATE)
 
-    fun list(): List<SoloSessionSummary> = synchronized(lock) { readIndex() }
+    fun list(): List<SoloSessionSummary> = synchronized(lock) {
+        val legacy = legacyPrefs.all.mapNotNull { (id, raw) -> readLegacySummary(id, raw as? String) }
+        (readIndex() + legacy).distinctBy { it.id }.sortedByDescending { it.startedAtMs }
+    }
+
+    fun addListener(listener: OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(listener)
+
+    fun removeListener(listener: OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(listener)
 
     fun save(session: SoloSession) = synchronized(lock) {
         val previous = readIndex()
@@ -33,7 +42,10 @@ class SoloHistoryStore(context: Context) {
     }
 
     fun load(id: String): SoloSession? = synchronized(lock) {
-        val summary = readIndex().firstOrNull { it.id == id } ?: return@synchronized null
+        val summary = readIndex().firstOrNull { it.id == id }
+        if (summary == null) {
+            return@synchronized readLegacySummary(id, legacyPrefs.all[id] as? String)?.let { SoloSession(it, emptyList(), false) }
+        }
         val raw = prefs.getString(key(id), null) ?: return@synchronized SoloSession(summary, emptyList(), true)
         try {
             val detail = JSONObject(raw)
@@ -53,6 +65,17 @@ class SoloHistoryStore(context: Context) {
             Log.w(TAG, "Cannot read solo session detail", error)
             SoloSession(summary, emptyList(), true)
         }
+    }
+
+    private fun readLegacySummary(id: String, raw: String?): SoloSessionSummary? {
+        if (raw == null) return null
+        return runCatching {
+            val row = JSONObject(raw)
+            val manualLeft = row.getInt("manual_left")
+            val manualRight = row.getInt("manual_right")
+            SoloSessionSummary(id, row.getLong("started_at_ms"), row.getLong("duration_ms"),
+                row.getInt("left"), row.getInt("right"), manualLeft, manualRight, manualLeft > 0 || manualRight > 0)
+        }.onFailure { Log.w(TAG, "Invalid saved solo set", it) }.getOrNull()
     }
 
     private fun readIndex(): List<SoloSessionSummary> = try {

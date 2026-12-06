@@ -25,6 +25,16 @@ and knee extension rate, ankle-path straightness from chamber to full extension)
 status line and written to traces as `attempt`. Straightness is 2D, so it depends on the camera angle.
 These values are only recorded, for labelling in the desktop Recognition Lab and exporting as CSV for
 classifier training. They do not decide counts, and nothing classifies kick type yet.
+Muay Thai knees are counted per leg, separately from teeps: a chamber that returns to stance without
+extending, with the knee at about hip height (`knee_strike_drop`) and the leg kept folded
+(`knee_strike_max_angle_deg`). Voice call-outs are short and fast ("left teep", "right knee", "jab").
+Straight punches are counted per hand (guard → near-full extension at chest height or above → guard) and shown
+as jab and cross according to the stance chosen in Settings (orthodox: left jab). Hooks and uppercuts are
+not counted. Elbow angle and reach use ML Kit's experimental depth (`z`, written as a fourth landmark value
+in traces) when the arm has it, so a punch toward the camera is less foreshortened; a diagonal view is still
+more reliable. Frames where a blurred fist loses the wrist hold the punch phase instead of resetting it.
+Settings → Solo training also selects the bundled pose model: ML Kit accurate (default, better at
+crossing legs, lower frame rate) or ML Kit fast. Traces record the model as `model` and punch counts as `punch`.
 Settings are in `app/src/main/assets/solo-training.yaml`. Stop counting before leaving
 the screen. Each new Start resets the counters. Opt-in diagnostic JSONL records
 landmarks, phases and counts only (64 MiB maximum per recording; new recordings stop when the local storage budget or file-count limit is reached), in app-private `files/solo-sessions/`. No video is saved.
@@ -36,6 +46,12 @@ of CameraX and ML Kit. The first version selects a single source; additional cam
 and IMUs require calibrated coordinates, clock alignment and a fusion implementation.
 TODO: replay/annotation UI, session deletion/export, physical acceptance with labelled
 left/right kick attempts, negatives, occlusion and a 20-minute thermal test.
+
+### Desktop workouts
+
+Open **Train → Workout builder** in the desktop app. The starting example repeats **Jab → Cross → Right teep** ten times. **Save JSON** exports the editable graph and the ordered movements. You can reopen the file in the builder.
+
+Copy the JSON to your phone. In **Solo training**, tap **Import workout**, choose the file, then tap **Start workout**. The app cues each movement and advances when the camera counts it. Jab and cross use the stance selected in Settings. Left and right teep use the existing front-kick counter for the specified leg. The last import is available offline when you reopen the app. Uncheck **Use imported workout** to return to free counting.
 
 ## On-device recognition debugging
 

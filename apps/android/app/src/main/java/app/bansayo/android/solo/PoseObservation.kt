@@ -1,6 +1,7 @@
 package app.bansayo.android.solo
 
-data class Landmark(val x: Float, val y: Float, val confidence: Float) {
+/** [z] is ML Kit's experimental depth (image-pixel scale, hips at 0, negative = toward the camera); NaN if unknown. */
+data class Landmark(val x: Float, val y: Float, val confidence: Float, val z: Float = Float.NaN) {
     fun reliable(min: Double) = x.isFinite() && y.isFinite() &&
         confidence.isFinite() && confidence >= min && confidence <= 1f
 }
@@ -13,6 +14,8 @@ data class PoseObservation(
     val height: Int,
     val landmarks: List<Landmark?>,
     val analyzerArrivalUs: Long? = null,
+    /** [PoseModel.id] that produced the landmarks. */
+    val model: String? = null,
 )
 
 fun interface PoseObservationSelector {
@@ -27,6 +30,10 @@ class SingleSourceSelector(private val sourceId: String) : PoseObservationSelect
 object Body {
     const val LEFT_SHOULDER = 11
     const val RIGHT_SHOULDER = 12
+    const val LEFT_ELBOW = 13
+    const val RIGHT_ELBOW = 14
+    const val LEFT_WRIST = 15
+    const val RIGHT_WRIST = 16
     const val LEFT_HIP = 23
     const val RIGHT_HIP = 24
     const val LEFT_KNEE = 25

@@ -6,6 +6,8 @@ data class KickTrace(
     val torsoPx: Double? = null,
     val unreliable: List<Int> = emptyList(),
     val gapReset: Boolean = false,
+    /** Knee and ankle labels were swapped back to keep leg identity continuous. */
+    val legSwap: Boolean = false,
     val left: LegTrace? = null,
     val right: LegTrace? = null,
     val config: KickConfig? = null,

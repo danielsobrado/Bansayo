@@ -1,66 +1,92 @@
 package app.bansayo.android
 
 import android.content.Intent
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import org.json.JSONObject
-import java.util.Locale
 import app.bansayo.android.solo.SoloHistoryStore
 import app.bansayo.android.solo.SoloSessionSummary
+import org.json.JSONObject
+import java.util.Locale
 
 class TrainingHistoryActivity : ComponentActivity() {
-    private lateinit var conn: Connection
-    private val soloList by lazy { column(padding = 0, gap = 10) }
-    private val remoteContent by lazy { column(padding = 0, gap = 10) }
+    private var conn: Connection? = null
     private lateinit var screen: ScrollView
+    private val history by lazy { SoloHistoryStore(this) }
+    private val historyChanged = OnSharedPreferenceChangeListener { _, _ -> refreshSolo() }
+    private val soloList by lazy { column(padding = 0, gap = 8) }
+    private var soloEntries = emptyList<SoloSessionSummary>()
+    private var shownSoloEntries = 0
+    private val olderSets by lazy { button("Show older sets") { appendSoloEntries(10) } }
     private val list by lazy { column(padding = 0, gap = 10) }
     private val details by lazy { label().apply { setTextColor(Palette.TEXT); typeface = Fonts.mono; textSize = 13f } }
-    private val detailsCard by lazy { card(eyebrow("Session review", Palette.STRIKE), details).apply { visibility = android.view.View.GONE } }
+    private val detailsCard by lazy { card(eyebrow("Session review", Palette.STRIKE), details).apply { visibility = View.GONE } }
     private val athlete by lazy { title("", 22f) }
     private val live by lazy { pill("No live session", Palette.MUTED) }
     private val notice by lazy { Notice(this) }
+    private val enginePanel by lazy { column(
+        card(eyebrow("Athlete"), athlete, live),
+        notice,
+        row(button("Refresh") { refresh() }, primaryButton("Live view") {
+            startActivity(Intent(this, ViewerActivity::class.java))
+        }),
+        heading("Saved engine sessions"), list, padding = 0,
+    ) }
     private var detailRequest = 0
     private var refreshRequest = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        remoteContent.add(card(eyebrow("Athlete"), athlete, live), 0)
-        remoteContent.add(notice)
-        remoteContent.add(row(button("Refresh") { refresh() }, primaryButton("Live view") {
-            startActivity(Intent(this, ViewerActivity::class.java))
-        }))
-        remoteContent.add(detailsCard)
-        remoteContent.add(heading("Saved engine sessions"))
-        remoteContent.add(list)
-        screen = scroll(column(heading("Solo sets"), soloList, remoteContent))
+        screen = scroll(column(
+            detailsCard, heading("Solo sets"), soloList, olderSets, enginePanel,
+        ))
         screen(screen, title = "History", tab = Tab.HISTORY)
     }
 
     override fun onResume() {
         super.onResume()
+        refreshSolo()
+        conn = Connection.load(this)
+        enginePanel.visibility = if (conn == null) View.GONE else View.VISIBLE
+        refresh()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        history.addListener(historyChanged)
+    }
+
+    override fun onStop() {
+        history.removeListener(historyChanged)
+        super.onStop()
+    }
+
+    private fun refreshSolo() {
+        soloEntries = history.list()
+        shownSoloEntries = 0
         soloList.removeAllViews()
-        val sessions = SoloHistoryStore(this).list()
-        if (sessions.isEmpty()) soloList.add(label("No saved solo sets yet."), 0)
-        sessions.forEach { soloList.add(soloCard(it)) }
-        val connection = Connection.load(this)
-        remoteContent.visibility = if (connection == null) android.view.View.GONE else android.view.View.VISIBLE
-        if (connection != null) {
-            conn = connection
-            refresh()
-        } else {
-            refreshRequest++
-            detailRequest++
+        if (soloEntries.isEmpty()) soloList.add(label("No solo sets yet."), 0)
+        appendSoloEntries(3)
+    }
+
+    private fun appendSoloEntries(count: Int) {
+        val end = (shownSoloEntries + count).coerceAtMost(soloEntries.size)
+        for (index in shownSoloEntries until end) {
+            soloList.add(soloCard(soloEntries[index]), if (index == 0) 0 else 8)
         }
+        shownSoloEntries = end
+        olderSets.visibility = if (end < soloEntries.size) View.VISIBLE else View.GONE
     }
 
     private fun soloCard(session: SoloSessionSummary) = card(
         title(session.dateLabel(), 17f),
         label("${session.left + session.right} counted · L ${session.left} / R ${session.right}"),
         label("${session.durationLabel()} · Manual L ${session.manualLeft} / R ${session.manualRight}"),
-        eyebrow("View charts ›"),
+        eyebrow("View session ›"),
         padding = 16, gap = 4,
     ).apply {
         background = android.graphics.drawable.RippleDrawable(
@@ -77,9 +103,10 @@ class TrainingHistoryActivity : ComponentActivity() {
     private fun refresh() {
         val request = ++refreshRequest
         detailRequest++
-        detailsCard.visibility = android.view.View.GONE
+        detailsCard.visibility = View.GONE
         list.removeAllViews()
         notice.show(null)
+        val conn = conn ?: return
         athlete.text = "Loading…"
         Engine.call(this, conn, "GET", "state") { data, error ->
             if (request != refreshRequest || isFinishing || isDestroyed) return@call
@@ -107,10 +134,11 @@ class TrainingHistoryActivity : ComponentActivity() {
     }
 
     private fun openSession(entry: JSONObject) {
+        val conn = conn ?: return
         val id = Uri.encode(entry.optString("id"))
         val request = ++detailRequest
         details.text = "Loading session…"
-        detailsCard.visibility = android.view.View.VISIBLE
+        detailsCard.visibility = View.VISIBLE
         screen.smoothScrollTo(0, 0)
         Engine.call(this, conn, "GET", "training/sessions/$id") { value, error ->
             if (request != detailRequest || isFinishing || isDestroyed) return@call
