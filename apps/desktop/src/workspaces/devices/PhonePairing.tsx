@@ -21,6 +21,21 @@ export function PhonePairing() {
   const [error, setError] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
+  const [endpoint, setEndpoint] = useState("");
+  const secureUri = (() => {
+    if (!pairing?.token || !endpoint.trim()) return null;
+    try {
+      const url = new URL("https://" + endpoint.trim());
+      if (url.username || url.password || url.pathname !== "/" || url.search || url.hash || !url.hostname) return null;
+      const params = new URLSearchParams({
+        host: url.hostname.replace(/^\[|\]$/g, ""),
+        port: url.port || "443",
+        tls: "1",
+        token: pairing.token,
+      });
+      return "bansayo://pair?" + params.toString();
+    } catch { return null; }
+  })();
 
   useEffect(() => {
     void request<Pairing>("GET", "/lan/pairing").then((r) => {
@@ -30,28 +45,34 @@ export function PhonePairing() {
   }, []);
 
   useEffect(() => {
-    if (!shown || !pairing?.uri) return;
-    // Inline SVG: the app's content security policy allows no data: images.
-    void QRCode.toString(pairing.uri, { type: "svg", margin: 1, width: 220 }).then(setQr);
-  }, [shown, pairing?.uri]);
+    setQr(null);
+    if (!shown || !secureUri) return;
+    let active = true;
+    void QRCode.toString(secureUri, { type: "svg", margin: 1, width: 220 })
+      .then((svg) => { if (active) setQr(svg); })
+      .catch(() => { if (active) setError("Could not generate pairing QR."); });
+    return () => { active = false; };
+  }, [shown, secureUri]);
 
   return (
     <div className="page-panel-content" aria-label="Phone pairing">
       <h3 className="eyebrow">Phone pairing</h3>
       {error && <p className="subtle">{error}</p>}
       {pairing && !pairing.enabled && <p className="subtle">{pairing.message}</p>}
-      {pairing?.enabled && !pairing.host && (
-        <p className="subtle">LAN mode is on, but this PC has no network address to show.</p>
-      )}
-      {pairing?.enabled && pairing.host && (
+      {pairing?.enabled && (
         <>
           <p className="subtle">
-            Scan with the phone's camera to open the Bansayo app paired with this engine. Phone and PC must be on the
-            same Wi-Fi.
+            Configure a trusted HTTPS gateway first (docs/android-secure-desktop-pairing.md).
+            Android rejects unencrypted engine pairing.
           </p>
-          <p className="calibration-note">{pairing.warning}</p>
+          <label>
+            HTTPS gateway hostname (optional :port)
+            <input value={endpoint} placeholder="training.example.com" onChange={(event) => {
+              setShown(false); setQr(null); setEndpoint(event.target.value);
+            }} />
+          </label>
           {!shown ? (
-            <button onClick={() => setShown(true)}>Show pairing code</button>
+            <button disabled={!secureUri} onClick={() => setShown(true)}>Show secure pairing code</button>
           ) : (
             <>
               {qr && (
@@ -65,11 +86,9 @@ export function PhonePairing() {
               )}
               <dl className="mono">
                 <dt>Address</dt>
-                <dd>{pairing.host}</dd>
-                <dt>Port</dt>
-                <dd>{pairing.port}</dd>
-                <dt>Token</dt>
-                <dd>{pairing.token}</dd>
+                <dd>{endpoint}</dd>
+                <dt>Transport</dt>
+                <dd>HTTPS/WSS</dd>
               </dl>
               <button onClick={() => setShown(false)}>Hide</button>
             </>

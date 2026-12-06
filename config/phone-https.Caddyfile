@@ -1,0 +1,20 @@
+# Set BANSAYO_PHONE_HOST to a certificate-valid DNS name and BANSAYO_LAN_TOKEN
+# to the engine token. Keep the engine listening on loopback only.
+{$BANSAYO_PHONE_HOST} {
+    @pairing path /api/v1/lan/pairing*
+    handle @pairing {
+        respond "Pair on the desktop" 403
+    }
+    @authorized {
+        path /api/v1/*
+        header Authorization "Bearer {$BANSAYO_LAN_TOKEN}"
+    }
+    handle @authorized {
+        reverse_proxy 127.0.0.1:7700 {
+            header_up X-Bansayo-Remote 1
+        }
+    }
+    handle {
+        respond "Unauthorized" 401
+    }
+}

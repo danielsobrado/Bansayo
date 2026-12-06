@@ -19,39 +19,47 @@ import org.json.JSONTokener
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Where the engine is and the pairing token (ADR-042). Kept in the app's private preferences. */
-data class Connection(val host: String, val port: Int, val token: String) {
-    val base get() = HttpUrl.Builder().scheme("http").host(host).port(port).addPathSegments("api/v1/").build().toString()
-    val wsBase get() = base.replaceFirst("http://", "ws://")
+/** The remote engine is accessed only over certificate-validated HTTPS/WSS. */
+data class Connection private constructor(val host: String, val port: Int, val token: String) {
+    val base get() = HttpUrl.Builder().scheme("https").host(host).port(port).addPathSegments("api/v1/").build().toString()
+    val wsBase get() = base.replaceFirst("https://", "wss://")
+
+    override fun toString(): String = "Connection($host:$port)"
 
     companion object {
         private const val PREFS = "engine"
 
         fun validated(host: String, port: Int, token: String): Connection? {
-            if (host.isBlank() || port !in 1..65535 || token.any { it.code !in 32..126 }) return null
-            val url = runCatching { HttpUrl.Builder().scheme("http").host(host.trim()).port(port).build() }.getOrNull() ?: return null
+            if (host.isBlank() || port !in 1..65535 || token.length !in 16..512 || token.any { it.code !in 33..126 }) return null
+            val url = runCatching { HttpUrl.Builder().scheme("https").host(host.trim()).port(port).build() }.getOrNull() ?: return null
             return Connection(url.host, url.port, token)
         }
 
         fun load(ctx: Context): Connection? {
             val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            // Never migrate a plaintext LAN token into a remote request.
+            if (p.contains("token")) p.edit().remove("token").apply()
             val host = p.getString("host", null) ?: return null
-            return validated(host, p.getInt("port", 7700), p.getString("token", "") ?: "")
+            val port = p.getInt("port", 443)
+            val sealed = p.getString("sealed_token", null) ?: return null
+            return runCatching {
+                validated(host, port, EngineTokenStore.open(sealed, "$host:$port"))
+            }.getOrNull()
         }
 
         fun save(ctx: Context, c: Connection) {
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString("host", c.host).putInt("port", c.port).putString("token", c.token).apply()
+            val sealed = EngineTokenStore.seal(c.token, "${c.host}:${c.port}")
+            check(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("host", c.host).putInt("port", c.port).putString("sealed_token", sealed)
+                .remove("token").commit()) { "Cannot save engine connection." }
         }
 
-        /** `bansayo://pair?host=192.168.1.20&port=7700&token=…`, as the desktop shows it. */
         fun fromPairingUri(uri: Uri): Connection? {
-            if (uri.scheme != "bansayo" || uri.host != "pair") return null
+            if (uri.scheme != "bansayo" || uri.host != "pair" || uri.getQueryParameter("tls") != "1") return null
             val host = uri.getQueryParameter("host") ?: return null
             val portText = uri.getQueryParameter("port")
-            val port = if (portText == null) 7700 else portText.toIntOrNull() ?: return null
-            val token = uri.getQueryParameter("token") ?: return null
-            return validated(host, port, token)
+            val port = if (portText == null) 443 else portText.toIntOrNull() ?: return null
+            return validated(host, port, uri.getQueryParameter("token") ?: return null)
         }
     }
 }
@@ -62,6 +70,8 @@ object Engine {
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .pingInterval(10, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     private val JSON = "application/json".toMediaType()

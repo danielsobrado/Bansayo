@@ -380,6 +380,10 @@ fn control_error(e: ControlError) -> Response {
 }
 /// Peers on this machine; requests served without connection info (in-process) count as local.
 fn local_peer(request: &Request) -> bool {
+    // The HTTPS gateway marks forwarded traffic; it must not inherit loopback privileges.
+    if request.headers().contains_key("x-bansayo-remote") {
+        return false;
+    }
     request
         .extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
@@ -390,6 +394,9 @@ fn local_peer(request: &Request) -> bool {
 /// engine never falls back to open access (17 §5).
 async fn lan_auth(State(api): State<Api>, request: Request, next: Next) -> Response {
     let Some(token) = api.lan_token.as_deref() else {
+        if request.headers().contains_key("x-bansayo-remote") {
+            return failure(ApiErrorCode::Unauthorized, "Remote gateway requires LAN authentication.");
+        }
         return next.run(request).await;
     };
     if local_peer(&request) {

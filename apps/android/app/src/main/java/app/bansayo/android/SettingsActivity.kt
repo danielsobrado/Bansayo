@@ -16,8 +16,12 @@ import org.json.JSONObject
  */
 class SettingsActivity : ComponentActivity() {
     private val host by lazy { field("e.g. 192.168.1.20") }
-    private val port by lazy { field("7700", "7700", number = true) }
-    private val token by lazy { field("Pairing token") }
+    private val port by lazy { field("443", "443", number = true) }
+    private val token by lazy { field("Pairing token").apply {
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        isSaveEnabled = false
+        importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+    } }
     private val state by lazy { pill("Not configured", Palette.MUTED) }
     private val status by lazy { label() }
     private val notice by lazy { Notice(this) }
@@ -44,6 +48,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         screen(
             scroll(
                 column(
@@ -55,10 +60,10 @@ class SettingsActivity : ComponentActivity() {
                             addView(state)
                         },
                         label(
-                            "On the desktop open Devices → Phone pairing → Show pairing code, and scan the QR " +
-                                "code with the phone's camera app. Or type the three values below.",
+                            "Configure the desktop HTTPS endpoint, then scan its secure pairing QR. " +
+                                "Alternatively enter the HTTPS hostname, port and token.",
                         ),
-                        labelled("PC address", host),
+                        labelled("HTTPS hostname", host),
                         row(labelled("Port", port), labelled("Token", token)),
                         primaryButton("Test and save connection") { connect() },
                         status,
@@ -67,8 +72,7 @@ class SettingsActivity : ComponentActivity() {
                     card(
                         eyebrow("Network", Palette.GOLD),
                         label(
-                            "Phone and PC must be on the same Wi-Fi. The link is not encrypted: use a trusted " +
-                                "home network only.",
+                            "HTTPS/WSS and a trusted certificate are required. Unencrypted desktop pairing is blocked.",
                         ),
                         padding = 16, gap = 6,
                     ),
@@ -108,9 +112,17 @@ class SettingsActivity : ComponentActivity() {
 
     /** A pairing link from the desktop's QR code: fill in, save and test. */
     private fun handle(intent: Intent?): Boolean {
-        val c = intent?.data?.let { Connection.fromPairingUri(it) } ?: return false
+        val uri = intent?.data ?: return false
+        intent.data = null
+        val c = Connection.fromPairingUri(uri)
+        if (c == null) {
+            notice.show("Invalid or insecure pairing link. Configure a trusted HTTPS endpoint on the desktop.", settings = false)
+            return true
+        }
+        connectionAttempt++
         show(c)
-        connect()
+        state.setPill("Confirm pairing", Palette.GOLD)
+        notice.show("Verify the HTTPS hostname before tapping Test and save connection.", settings = false, tone = Palette.GOLD)
         return true
     }
 
@@ -144,7 +156,11 @@ class SettingsActivity : ComponentActivity() {
                 return@call
             }
             val s = data
-            Connection.save(this, c)
+            if (runCatching { Connection.save(this, c) }.isFailure) {
+                state.setPill("Not saved", Palette.STRIKE)
+                notice.show("The encrypted credential could not be saved. Pair again.", settings = false)
+                return@call
+            }
             state.setPill("Connected", Palette.OK)
             val phones = Engine.networkCameras(s).joinToString { Engine.id(it) }
             status.text = buildString {
