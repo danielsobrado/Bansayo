@@ -96,3 +96,5 @@ Host queue drops and malformed lines are shown; ADB logcat itself is lossy. The 
 Android journal remains the preferred evidence. IMU and truth records are not imported by
 this pose-only view; preserve original mixed journals separately. No video, network pairing,
 threshold tuning or model changes are required. Physical acceptance remains required.
+
+For new recordings the session identifier and accepted pose sequence distinguish training runs and expose internal gaps. Sequence gaps are not camera sensor frame losses; leading/trailing missing poses and logcat buffering are not fully measurable. Stop capture drains the host queue. Save recordings before leaving the workspace. For the first physical test, keep Android's local diagnostic recording enabled as the authoritative backup.

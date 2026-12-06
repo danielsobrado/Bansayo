@@ -14,6 +14,7 @@ export function RecognitionLab() {
   const [missing,setMissing]=useState(0);
   const [limited,setLimited]=useState(false), [joint,setJoint]=useState(25), [marks,setMarks]=useState<Mark[]>([]);
   const capture=useRef<Frame[]>([]), mounted=useRef(false), active=useRef(false);
+  const stopping=useRef(false), pendingPoll=useRef<Promise<void>|null>(null);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(active.current)void usbStop().catch(()=>{});};},[]);
   function appendBatch(batch:{lines:string[];dropped:number}) {
     const decoded=decodeLines(batch.lines);
@@ -31,19 +32,27 @@ export function RecognitionLab() {
   useEffect(()=>{
     if(!live)return;
     let cancelled=false, timer:ReturnType<typeof setTimeout>;
-    async function poll(){
+    async function receive(){
       try{
         const batch=await usbPoll(); if(cancelled)return;
         appendBatch(batch);
+        if(stopping.current)return;
         if(batch.exited || capture.current.length>=MAX_FRAMES){
           if(batch.exited)setError("ADB ended: "+batch.exited+". Check USB authorization and device selection.");
           if(capture.current.length>=MAX_FRAMES)setLimited(true);
           setLive(false);active.current=false;const final=await usbStop();if(mounted.current)appendBatch(final);return;
         }
-        timer=setTimeout(poll,150);
       }catch(e){if(!cancelled){setError(String(e));setLive(false);active.current=false;void usbStop().catch(()=>{});}}
     }
-    void poll();return()=>{cancelled=true;clearTimeout(timer);};
+    function poll(){
+      if(cancelled||stopping.current)return;
+      const pending=receive();pendingPoll.current=pending;
+      void pending.finally(()=>{
+        if(pendingPoll.current===pending)pendingPoll.current=null;
+        if(!cancelled&&!stopping.current&&active.current)timer=setTimeout(poll,150);
+      });
+    }
+    poll();return()=>{cancelled=true;clearTimeout(timer);};
   },[live]);
   useEffect(()=>{
     if(!playing||follow)return;
@@ -58,7 +67,7 @@ export function RecognitionLab() {
   function seek(i:number){setFollow(false);setPlaying(false);setIndex(i);}
   function reset(){capture.current=[];setFrames([]);setMarks([]);setMalformed(0);setDropped(0);setMissing(0);setLimited(false);setIndex(0);setFollow(true);setPlaying(false);setError("");}
   async function start(){
-    setBusy(true);setError("");
+    setBusy(true);setError("");stopping.current=false;
     try{
       await usbStart(serial);active.current=true;
       if(!mounted.current){active.current=false;await usbStop();return;}
@@ -66,7 +75,14 @@ export function RecognitionLab() {
     }catch(e){if(mounted.current)setError(String(e));}
     finally{if(mounted.current)setBusy(false);}
   }
-  async function stop(){setBusy(true);try{const batch=await usbStop();active.current=false;appendBatch(batch);}catch(e){setError(String(e));}finally{setLive(false);setBusy(false);}}
+  async function stop(){
+    stopping.current=true;setBusy(true);
+    try{
+      await pendingPoll.current;
+      if(active.current){const batch=await usbStop();active.current=false;if(mounted.current)appendBatch(batch);}
+    }catch(e){if(mounted.current)setError(String(e));}
+    finally{if(mounted.current){setLive(false);setBusy(false);}}
+  }
   async function load(file:File){
     setBusy(true);setError("");
     try{

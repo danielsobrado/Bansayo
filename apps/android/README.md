@@ -159,3 +159,5 @@ Solo training includes an optional Wi-Fi IMU input and manual left/right referen
 For updated Mosaico firmware, Sensor Lab links to the temporary board-hosted Wi-Fi setup page. The phone joins the setup network manually in Android settings; note the original training-network IP before switching. See firmware/esp-mosaico/README.md for details. No Bluetooth or automatic discovery of the setup AP is required.
 
 After stopping a recorded session, use **Export last recording** to save its JSONL through Android's file picker. The export button is for the current activity's last finalized recording. Enter actual left/right repetitions before stopping; a manual count difference is not per-event precision/recall. Live IMU arrival spread is a transport diagnostic, not absolute synchronization error.
+
+New pose records include a per-training-session UUID and accepted pose sequence. USB log entries above the safe payload size are omitted rather than truncated, with a visible omission count. Enable local recording alongside USB for complete evidence within the local journal limits.

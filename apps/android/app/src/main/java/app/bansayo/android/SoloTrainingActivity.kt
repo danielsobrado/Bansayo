@@ -65,6 +65,8 @@ class SoloTrainingActivity : ComponentActivity() {
     private var active = false
     private var recordingId = ""
     private var poseSequence = 0L
+    private var usbOversize = 0L
+    private val usbStatus by lazy { label("USB trace off") }
     @Volatile private var sessionEpoch = 0L
     private var closingJournal: SessionJournal? = null
     private var exportFile: File? = null
@@ -127,7 +129,7 @@ class SoloTrainingActivity : ComponentActivity() {
             eyebrow("Offline · front kick attempts"),
             total,
             row(card(eyebrow("Left"), left), card(eyebrow("Right"), right)),
-            status, inspect, liveDetails, audio, diagnostic, record, usbTrace, imuEnabled, imuStatus, action, cameraButton, exportButton,
+            status, inspect, liveDetails, audio, diagnostic, record, usbTrace, usbStatus, imuEnabled, imuStatus, action, cameraButton, exportButton,
             heading("Manual reference"), truth,
             row(truthButtons[0], truthButtons[1]), row(truthButtons[2], truthButtons[3]),
             label("Camera counts attempts. IMUs are recorded for comparison, not used to count yet."),
@@ -247,8 +249,11 @@ class SoloTrainingActivity : ComponentActivity() {
             val encoded = PoseTraceJson.encode(frame, update, recordingId, sequence)
             if (encoded.toByteArray(Charsets.UTF_8).size <= USB_LOG_MAX_BYTES) {
                 Log.d(USB_TRACE_TAG, encoded)
+                if (usbOversize == 0L) usbStatus.text = "USB trace active"
             } else {
-                Log.w(TAG, "USB pose trace exceeds safe log payload; local journal retains the pose")
+                usbOversize++
+                usbStatus.text = "USB omitted $usbOversize oversized poses · use local recording"
+                if (usbOversize == 1L) Log.w(TAG, "USB pose trace exceeds safe log payload")
             }
         }
         status.text = if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
@@ -303,6 +308,8 @@ class SoloTrainingActivity : ComponentActivity() {
         sessionEpoch++
         recordingId = UUID.randomUUID().toString()
         poseSequence = 0L
+        usbOversize = 0L
+        usbStatus.text = if (usbTrace.isChecked) "USB trace waiting for poses" else "USB trace off"
         if (record.isChecked) exportFile = null
         exportButton.isEnabled = false
         counter.reset()
@@ -338,6 +345,7 @@ class SoloTrainingActivity : ComponentActivity() {
         if (wasActive) sessionEpoch++
         active = false
         liveDetails.text = "Start counting to inspect recognition"
+        if (wasActive) usbStatus.text = "USB trace stopped · $usbOversize oversized poses omitted"
         handler.removeCallbacks(imuTick)
         imuInput?.close()
         imuInput = null
