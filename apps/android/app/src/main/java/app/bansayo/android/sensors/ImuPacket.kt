@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 data class ImuPacket(
     val id: String, val sequence: Long, val deviceUs: Long, val reference: Long?,
     val status: Int, val quaternion: List<Float>, val gyro: List<Float>?, val accel: List<Float>?,
-    val battery: Int?, val rssi: Int?,
+    val battery: Int?, val rssi: Int?, val authenticated: Boolean = false,
 )
 
 object ImuWire {

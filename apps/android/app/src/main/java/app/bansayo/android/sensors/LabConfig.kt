@@ -9,6 +9,7 @@ data class LabConfig(
     val port: Int, val maxDevices: Int, val staleMs: Long, val refreshMs: Long,
     val stationaryMs: Long, val maxGyro: Double, val minAccel: Double, val maxAccel: Double,
     val maxStationaryGapMs: Long = 100,
+    val allowLegacyUdp: Boolean = false,
 ) {
     init {
         require(port in 1024..65535 && maxDevices in 1..64)
@@ -22,7 +23,8 @@ data class LabConfig(
             fun n(k: String) = requireNotNull(values[k] as? Number) { "Missing sensor setting: $k" }
             return LabConfig(n("port").toInt(), n("max_devices").toInt(), n("stale_ms").toLong(),
                 n("refresh_ms").toLong(), n("stationary_ms").toLong(), n("stationary_max_gyro_rad_s").toDouble(),
-                n("stationary_min_accel_m_s2").toDouble(), n("stationary_max_accel_m_s2").toDouble(), n("max_stationary_gap_ms").toLong())
+                n("stationary_min_accel_m_s2").toDouble(), n("stationary_max_accel_m_s2").toDouble(), n("max_stationary_gap_ms").toLong(),
+                values["allow_legacy_udp"] as? Boolean ?: false)
         }
     }
 }

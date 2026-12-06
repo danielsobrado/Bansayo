@@ -15,7 +15,10 @@ internal object SensorPairingCrypto {
     private val requestAad = "bansayo.sensor.setup.v1.request".toByteArray(Charsets.US_ASCII)
     private val replyAad = "bansayo.sensor.setup.v1.reply".toByteArray(Charsets.US_ASCII)
 
-    private val withAp = Regex("bansayo://sensor-pair[?]ap=(Bansayo-[0-9A-F]{6})#([0-9a-fA-F]{64})")
+    private val withAp = Regex("bansayo://sensor-pair[?]ap=(Bansayo-[0-9A-F]{6})(?:&id=([0-9A-F]{12}))?#([0-9a-fA-F]{64})")
+
+    fun sensorId(text: String): String? = withAp.matchEntire(text.trim())?.groupValues?.get(2)
+        ?.takeIf { it.isNotEmpty() }?.chunked(2)?.joinToString(":")?.plus("/0")
 
     fun setupSsid(text: String): String? = withAp.matchEntire(text.trim())?.groupValues?.get(1)
 
@@ -29,7 +32,7 @@ internal object SensorPairingCrypto {
     }
 
     fun key(text: String): ByteArray {
-        val hex = withAp.matchEntire(text.trim())?.groupValues?.get(2) ?: text.trim().removePrefix(PREFIX)
+        val hex = withAp.matchEntire(text.trim())?.groupValues?.get(3) ?: text.trim().removePrefix(PREFIX)
         require(hex.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid pairing code." }
         return ByteArray(32) { index -> hex.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
     }

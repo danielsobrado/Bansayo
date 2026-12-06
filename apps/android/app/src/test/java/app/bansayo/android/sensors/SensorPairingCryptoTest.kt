@@ -21,6 +21,9 @@ class SensorPairingCryptoTest {
         assertArrayEquals(key, SensorPairingCrypto.key(code))
         assertEquals("700416f8feb740db403de12b", SensorPairingCrypto.apPassword(key))
         assertNull(SensorPairingCrypto.setupSsid(SensorPairingCrypto.PREFIX + hex))
+        val secure = code.replace("#", "&id=AA0000000000#")
+        assertEquals("AA:00:00:00:00:00/0", SensorPairingCrypto.sensorId(secure))
+        assertArrayEquals(key, SensorPairingCrypto.key(secure))
         assertThrows(IllegalArgumentException::class.java) {
             SensorPairingCrypto.key(code.replace("Bansayo-A1B2C3", "OtherNetwork"))
         }

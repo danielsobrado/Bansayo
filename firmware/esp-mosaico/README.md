@@ -36,7 +36,7 @@ cargo run -p bansayo-engine --release -- --config config/local-mosaico.yaml
 ```
 
 Allow inbound UDP 7710 on the PC's private network only. The HTTP API can stay
-on loopback. The native UDP protocol is unauthenticated, with a configured MAC
+on loopback. Legacy native UDP (compiled or older saved settings) is unauthenticated, with a configured MAC
 allowlist, not a security boundary; never expose it to the internet.
 
 Keep the board still at startup until calibration finishes. In Studio, assign
@@ -123,7 +123,26 @@ Lab wizard. Existing sensors can start that wizard without provisioning again. T
 valid only for the current Sensor Lab registry lifetime; it is not an anatomical calibration.
 Receiver IP changes still require setup again.
 
-Wi-Fi credentials are stored in firmware NVS; at-rest flash encryption requires device configuration.
-UDP telemetry and desktop engine HTTP pairing are separate, currently unauthenticated/plaintext
-transports and must not be represented as secure. MAC selection does not authenticate telemetry.
-Physical interoperability, replay/failure tests and firmware target build are required before production use.
+Current Android provisioning requires the updated QR with station identity. It installs a random
+256-bit telemetry key using the encrypted setup request. Android stores the key wrapped by
+Android Keystore; firmware stores it alongside Wi-Fi settings in NVS. ESP flash/NVS encryption
+requires device configuration. Re-pair after lost credentials, or after a failed re-key.
+Android rejects legacy packets by default (explicit allow_legacy_udp in sensor-lab.yaml is
+for diagnostics only and never allows plaintext from an enrolled identity). Desktop direct
+BIMU/BMAG input remains legacy and cannot decode the secure Android stream. Desktop HTTP
+pairing is separate. Physical interoperability, performance and firmware target build remain required.
+
+### Secure UDP framing (BSE1/BCH1)
+
+Both messages have an 11-byte authenticated header (4-byte ASCII magic, six station MAC bytes,
+one sensor number), a 12-byte random GCM nonce, ciphertext and a 16-byte GCM tag.
+BSE1 plaintext is the 16-byte receiver challenge, little-endian uint64 counter, and unchanged
+BIMU or BMAG payload. BCH1 plaintext is the 16-byte fresh receiver challenge. Before receiving
+a valid challenge the device sends only encrypted probes; Android does not expose them as data.
+A receiver challenge is per sensor, per receiver lifetime and renewed after a stale gap.
+Only authenticated matching-challenge packets with increasing counters are accepted.
+The sensor accepts challenges only from its configured receiver IP/UDP port. MAC and traffic
+metadata are visible, but motion data is encrypted. Authenticated replay of an old challenge
+can disrupt delivery, not expose plaintext or make stale samples pass the current challenge.
+Android currently consumes BIMU only; encrypted BMAG is not yet processed there.
+This experimental protocol requires target-device security and latency acceptance before production.

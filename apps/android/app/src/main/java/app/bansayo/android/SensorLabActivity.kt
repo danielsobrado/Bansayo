@@ -42,6 +42,7 @@ class SensorLabActivity : ComponentActivity() {
     private val calibrate by lazy { primaryButton("Capture stationary reference") { capture() } }
     private var step = -1
     private var selectedId: String? = null
+    private var expectedId: String? = null
     private var advanced = false
     private val progress by lazy { title("", 22f) }
     private val guidance by lazy { label() }
@@ -49,8 +50,8 @@ class SensorLabActivity : ComponentActivity() {
     private val back by lazy { button("Back") { if (step > 0) step--; if (step == 0) selectedId = null; render() } }
     private val wizard by lazy { column(progress, guidance, padding = 0) }
     private val navigation by lazy { column(row(back, next),
-        button("Stop wizard") { step = -1; selectedId = null; render() }, padding = 0) }
-    private val securityNotice by lazy { label("Experimental sensor link: telemetry is not authenticated or encrypted. Use a private network.") }
+        button("Stop wizard") { step = -1; selectedId = null; expectedId = null; render() }, padding = 0) }
+    private val securityNotice by lazy { label("Paired sensor telemetry is encrypted. Legacy devices require explicit diagnostic configuration.") }
     private val savedDevices by lazy { label() }
     private val home by lazy { column(
         primaryButton("Add new sensor") { startActivity(Intent(this, SensorPairingActivity::class.java)) },
@@ -65,7 +66,7 @@ class SensorLabActivity : ComponentActivity() {
         button("Copy receiver address") { getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText("Bansayo receiver", address.text)) },
         checklist, heading("Live diagnostics"), details,
-        label("UDP is unauthenticated; use a private network. Camera fusion is not enabled."),
+        label("Camera fusion is not enabled. Legacy packets are not trusted as secure."),
         button("Clear saved assignments") {
             AlertDialog.Builder(this).setTitle("Clear all mounting locations?")
                 .setMessage("This also clears captured orientation references.")
@@ -88,7 +89,7 @@ class SensorLabActivity : ComponentActivity() {
         screen(scroll(column(securityNotice, home, wizard, pick, mount, reference, navigation,
             button("Show / hide advanced diagnostics") { advanced = !advanced; render() },
             diagnostics)), title = "Sensor Lab", settingsAction = false)
-        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard() else render()
+        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard(intent.getStringExtra(EXTRA_SENSOR_ID)) else render()
         devices.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -112,7 +113,7 @@ class SensorLabActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard()
+        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard(intent.getStringExtra(EXTRA_SENSOR_ID))
     }
 
     private fun manageAssignments() {
@@ -137,9 +138,11 @@ class SensorLabActivity : ComponentActivity() {
             }.setNegativeButton("Cancel", null).show()
     }
 
-    private fun startWizard() {
+    private fun startWizard(expected: String? = null) {
+        expectedId = expected
         selectedId = null
         step = 0
+        if (expected != null && expected in known) devices.setSelection(known.indexOf(expected))
         render()
     }
 
@@ -175,13 +178,13 @@ class SensorLabActivity : ComponentActivity() {
         val live = sensor != null && now - sensor.receivedMs <= config.staleMs && errorMessage == null
         val assigned = id != null && prefs.getString(id, "Unassigned") != "Unassigned"
         next.isEnabled = when (step) {
-            0 -> live
+            0 -> live && (expectedId == null || (sensor?.packet?.authenticated == true && id == expectedId))
             1 -> live && id == devices.selected() && placement.selected() != null && placement.selected() != "Unassigned"
             2 -> live && assigned && id == devices.selected() && sensor?.referencePose != null
             else -> false
         }
         guidance.text = when (step) {
-            0 -> if (live) "Sensor detected. Choose it and tap Next." else errorMessage?.let { "Receiver unavailable. Reopen Sensor Lab to retry." }
+            0 -> if (live && next.isEnabled) "Sensor detected. Choose it and tap Next." else errorMessage?.let { "Receiver unavailable. Reopen Sensor Lab to retry." }
                 ?: "Waiting for sensor. Turn it on and reconnect to your training Wi-Fi."
             1 -> if (live) "Select where you will wear the sensor and attach it securely." else "Sensor disconnected. Go Back to choose another."
             2 -> when {
@@ -207,6 +210,7 @@ class SensorLabActivity : ComponentActivity() {
             2 -> {
                 step = -1
                 selectedId = null
+                expectedId = null
                 Toast.makeText(this, "Reference captured for this Sensor Lab visit.", Toast.LENGTH_LONG).show()
             }
         }
@@ -220,7 +224,7 @@ class SensorLabActivity : ComponentActivity() {
         val state = ImuRegistry(config)
         registry = state
         try {
-            receiver = UdpImuReceiver(config.port, state) { error ->
+            receiver = UdpImuReceiver(this, config, state) { error ->
                 runOnUiThread {
                     if (registry === state) { errorMessage = error.message ?: "Receive failed"; refresh() }
                 }
@@ -303,9 +307,10 @@ class SensorLabActivity : ComponentActivity() {
             .sortedBy { it.value.toString() }
         savedDevices.text = if (assignments.isEmpty()) "No saved mounting locations"
             else assignments.joinToString("\n") { "${it.value} · ${if (it.key in liveIds) "Online" else "Offline"}" }
-        val keys = snapshots.filter { now - it.receivedMs <= config.staleMs }.map { it.packet.id }.sorted()
+        val keys = snapshots.filter { now - it.receivedMs <= config.staleMs &&
+            (expectedId == null || it.packet.id == expectedId) }.map { it.packet.id }.sorted()
         if (known != keys) {
-            val previous = if (step > 0) selectedId else devices.selected()
+            val previous = if (step > 0) selectedId else expectedId ?: devices.selected()
             known = keys
             devices.setItems(keys)
             if (keys.isNotEmpty()) devices.setSelection(keys.indexOf(previous).coerceAtLeast(0))
@@ -324,7 +329,7 @@ class SensorLabActivity : ComponentActivity() {
             step(live && selected?.referencePose != null, "Stationary reference captured"),
         ).joinToString("\n")
         details.text = errorMessage?.let { "Receiver error: $it" } ?: selected?.let { describe(it, live) }
-            ?: "Waiting for BIMU v1/v2 packets on port ${config.port}."
+            ?: "Waiting for paired sensors on port ${config.port}."
         if (step > 0 && selectedId != devices.selected()) { selectedId = null; step = 0; render() }
         updateWizard()
     }
@@ -334,7 +339,7 @@ class SensorLabActivity : ComponentActivity() {
         fun vector(v: List<Float>?) = v?.joinToString(", ") { String.format(Locale.ROOT, "%.3f", it) } ?: "Unavailable"
         val gaps = s.missing.toDouble() / (s.accepted.toDouble() + s.missing).coerceAtLeast(1.0) * 100
         return listOf(
-            "${if (live) "LIVE" else "STALE"} · ${p.id} · status ${p.status}",
+            "${if (live) "LIVE" else "STALE"} · ${p.id} · ${if (p.authenticated) "Secure" else "Legacy"} · status ${p.status}",
             "Estimated sender sample rate: ${String.format(Locale.ROOT, "%.1f", s.hz)} Hz",
             "Received accepted rate: ${String.format(Locale.ROOT, "%.1f", s.receiveHz)} Hz",
             "Accepted: ${s.accepted} · sequence gaps: ${s.missing} (${String.format(Locale.ROOT, "%.1f", gaps)}%) · rejected: ${s.rejected}",
@@ -348,6 +353,7 @@ class SensorLabActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_GUIDED = "sensor_setup_guided"
+        const val EXTRA_SENSOR_ID = "sensor_setup_id"
         private const val TAG = "BansayoSensorLab"
     }
 }

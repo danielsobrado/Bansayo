@@ -8,6 +8,7 @@ typedef struct {
     char password[64];
     char target[16];
     uint16_t port;
+    uint8_t telemetry_key[32];
 } tracker_wifi_settings_t;
 
 bool tracker_settings_load(tracker_wifi_settings_t *out);

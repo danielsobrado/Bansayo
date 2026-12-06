@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <stdatomic.h>
+#include <stddef.h>
 #include "pairing_crypto.h"
 
 static const char *TAG = "tracker_setup";
@@ -45,7 +46,7 @@ bool tracker_settings_load(tracker_wifi_settings_t *out)
         size_t size = sizeof(*out);
         const esp_err_t result = nvs_get_blob(handle, "settings", out, &size);
         nvs_close(handle);
-        if (result == ESP_OK && size == sizeof(*out) && valid(out)) return true;
+        if (result == ESP_OK && (size == sizeof(*out) || size == offsetof(tracker_wifi_settings_t, telemetry_key)) && valid(out)) return true;
     }
     memset(out, 0, sizeof(*out));
     if (strlen(CONFIG_BANSAYO_WIFI_SSID) >= sizeof(out->ssid) ||
@@ -149,12 +150,23 @@ static esp_err_t save(httpd_req_t *req)
     body[plain_size] = 0;
     tracker_wifi_settings_t s = {0};
     char port[6];
+    char secret[65] = {0};
     const bool fields_ok = field(body, "ssid", s.ssid, sizeof(s.ssid)) &&
         field(body, "password", s.password, sizeof(s.password)) &&
         field(body, "target", s.target, sizeof(s.target)) &&
-        field(body, "port", port, sizeof(port));
+        field(body, "port", port, sizeof(port)) &&
+        field(body, "telemetry_key", secret, sizeof(secret)) && strlen(secret) == 64;
+    bool key_ok = fields_ok;
+    for (size_t i = 0; key_ok && i < sizeof(s.telemetry_key); ++i) {
+        const int hi = hex(secret[2*i]), lo = hex(secret[2*i+1]);
+        if (hi < 0 || lo < 0) key_ok = false;
+        else s.telemetry_key[i] = (uint8_t)(16*hi + lo);
+    }
+    pairing_wipe(secret, sizeof(secret));
     pairing_wipe(body, sizeof(body));
-    if (!fields_ok) {
+    uint8_t nonzero = 0;
+    for (size_t i = 0; i < sizeof(s.telemetry_key); ++i) nonzero |= s.telemetry_key[i];
+    if (!fields_ok || !key_ok || !nonzero) {
         pairing_wipe(&s, sizeof(s));
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid fields");
     }
@@ -203,8 +215,9 @@ esp_err_t tracker_provision_run(void)
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&init), TAG, "wifi");
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "storage");
-    uint8_t mac[6];
+    uint8_t mac[6], station[6];
     ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_AP, mac), TAG, "MAC");
+    ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_STA, station), TAG, "station MAC");
     wifi_config_t ap = {0};
     snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Bansayo-%02X%02X%02X", mac[3], mac[4], mac[5]);
     snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%08lx%04lx",
@@ -229,8 +242,9 @@ esp_err_t tracker_provision_run(void)
         esp_wifi_stop();
         return updated;
     }
-    char uri[128];
-    snprintf(uri, sizeof(uri), "bansayo://sensor-pair?ap=%s#", (char *)ap.ap.ssid);
+    char uri[160];
+    snprintf(uri, sizeof(uri), "bansayo://sensor-pair?ap=%s&id=%02X%02X%02X%02X%02X%02X#",
+             (char *)ap.ap.ssid, station[0], station[1], station[2], station[3], station[4], station[5]);
     const size_t prefix = strlen(uri);
     for (size_t i = 0; i < sizeof(pairing_key); ++i)
         snprintf(uri + prefix + 2*i, 3, "%02x", (unsigned)pairing_key[i]);

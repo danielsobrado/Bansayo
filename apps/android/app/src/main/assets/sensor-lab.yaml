@@ -7,3 +7,4 @@ stationary_max_gyro_rad_s: 0.15
 stationary_min_accel_m_s2: 8.0
 stationary_max_accel_m_s2: 11.5
 max_stationary_gap_ms: 100
+allow_legacy_udp: false

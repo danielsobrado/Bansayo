@@ -1,6 +1,8 @@
 #include "network.h"
 #include "provision.h"
 #include "tracker_config.h"
+#include "secure_telemetry.h"
+#include "pairing_crypto.h"
 #include "esp_check.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -19,6 +21,7 @@ static EventGroupHandle_t events;
 static const EventBits_t ip_ready = BIT0;
 static struct sockaddr_in destination;
 static int udp = -1;
+static bool secure;
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -63,6 +66,12 @@ esp_err_t tracker_network_init(uint8_t mac[6])
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "station mode");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &config), TAG, "station config");
     ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_STA, mac), TAG, "station MAC");
+    for (size_t i = 0; i < sizeof(settings.telemetry_key); ++i) secure |= settings.telemetry_key[i] != 0;
+    const bool crypto_ready = !secure || secure_telemetry_init(settings.telemetry_key, mac, TRACKER_SENSOR_NUMBER);
+    pairing_wipe(settings.telemetry_key, sizeof(settings.telemetry_key));
+    pairing_wipe(settings.password, sizeof(settings.password));
+    pairing_wipe(config.sta.password, sizeof(config.sta.password));
+    if (!crypto_ready) return ESP_FAIL;
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Wi-Fi start");
     ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "disable Wi-Fi power save");
     ESP_LOGI(TAG, "Tracker key %02X:%02X:%02X:%02X:%02X:%02X/%u -> %s:%d",
@@ -91,6 +100,24 @@ static bool send_packet(const uint8_t *packet, size_t size)
     if (udp < 0) {
         udp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         if (udp < 0) return false;
+    }
+    uint8_t encrypted[SECURE_MAX_PACKET];
+    if (secure) {
+        // Limit inbound work per sample. Only the configured receiver can issue challenges.
+        for (unsigned i = 0; i < 2; ++i) {
+            uint8_t request[SECURE_CHALLENGE_PACKET + 1];
+            struct sockaddr_in source = {0};
+            socklen_t source_len = sizeof(source);
+            const int received = recvfrom(udp, request, sizeof(request), MSG_DONTWAIT,
+                (struct sockaddr *)&source, &source_len);
+            if (received <= 0) break;
+            if (source.sin_addr.s_addr == destination.sin_addr.s_addr && source.sin_port == destination.sin_port)
+                (void)secure_telemetry_accept_challenge(request, (size_t)received);
+        }
+        size_t written = 0;
+        if (!secure_telemetry_encode(packet, size, encrypted, &written)) return false;
+        packet = encrypted;
+        size = written;
     }
     const int n = sendto(udp, packet, size, MSG_DONTWAIT,
                         (const struct sockaddr *)&destination, sizeof(destination));

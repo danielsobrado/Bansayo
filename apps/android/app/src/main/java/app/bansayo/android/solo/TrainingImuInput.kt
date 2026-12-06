@@ -15,7 +15,7 @@ class TrainingImuInput(context: Context, journal: SessionJournal?, onError: (Exc
         .mapValues { it.value.toString() }
     private val timing = java.util.concurrent.ConcurrentHashMap<String, app.bansayo.android.sensors.ClockEstimate>()
     private val clocks = LinkedHashMap<String, ImuClock>(16, 0.75f, true)
-    private val receiver = UdpImuReceiver(config.port, registry, onAccepted = { packet, receiveUs ->
+    private val receiver = UdpImuReceiver(context, config, registry, onAccepted = { packet, receiveUs ->
         if (packet.id !in clocks && clocks.size >= config.maxDevices) {
             val oldest = clocks.keys.first()
             clocks.remove(oldest)
@@ -29,13 +29,13 @@ class TrainingImuInput(context: Context, journal: SessionJournal?, onError: (Exc
     fun describe(): String {
         val now = SystemClock.elapsedRealtime()
         val live = registry.snapshots(now).filter { now - it.receivedMs <= config.staleMs }
-        if (live.isEmpty()) return "Waiting for Wi-Fi IMUs on UDP ${config.port}"
+        if (live.isEmpty()) return "Waiting for paired Wi-Fi IMUs on UDP ${config.port}"
         return live.joinToString("\n") { s ->
             val position = placements[s.packet.id] ?: "Unassigned"
             val hz = String.format(Locale.ROOT, "%.0f", s.receiveHz)
             val estimate = timing[s.packet.id]
             val sync = if (estimate?.settled == true) "arrival spread ${estimate.spreadUs / 1000.0} ms" else "clock settling"
-            "$position · ${s.packet.id} · $hz Hz · gaps ${s.missing} · $sync"
+            "$position · ${s.packet.id} · ${if (s.packet.authenticated) "Secure" else "Legacy"} · $hz Hz · gaps ${s.missing} · $sync"
         }
     }
 

@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
 import app.bansayo.android.sensors.SetupWifiConnection
+import app.bansayo.android.sensors.SensorCredentialStore
+import app.bansayo.android.sensors.SecureImuWire
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -51,6 +53,7 @@ class SensorPairingActivity : ComponentActivity() {
     private var step = 0
     private var sending = false
     private var connecting = false
+    private var pendingTelemetry: ByteArray? = null
     private var connectionGeneration = 0
     private var setupWifi: SetupWifiConnection? = null
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -195,7 +198,7 @@ class SensorPairingActivity : ComponentActivity() {
                         startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                     }
                 })
-                stage.addView(label("Setup is encrypted. Training UDP itself is not yet encrypted; use a trusted private network."))
+                stage.addView(label("Setup and paired sensor telemetry are encrypted. Use a private training network."))
             }
         }
         previous.visibility = if (step == 0) View.INVISIBLE else View.VISIBLE
@@ -238,6 +241,13 @@ class SensorPairingActivity : ComponentActivity() {
         val parsed = runCatching { SensorPairingCrypto.key(text) }.getOrNull()
         if (parsed == null) { status.text = "Invalid sensor pairing code."; return }
         parsed.fill(0)
+        if (SensorPairingCrypto.sensorId(text) == null) {
+            status.text = "Update the sensor firmware to enable secure telemetry pairing."; return
+        }
+        if (code.text.toString().trim() != text.trim()) {
+            pendingTelemetry?.fill(0)
+            pendingTelemetry = null
+        }
         code.setText(text)
         step = 1
         render()
@@ -271,6 +281,14 @@ class SensorPairingActivity : ComponentActivity() {
             submit.isEnabled = true
             status.text = "Scan or enter a valid pairing code."; return
         }
+        val sensorId = SensorPairingCrypto.sensorId(code.text.toString())
+        if (sensorId == null) {
+            key.fill(0)
+            releaseWifi()
+            submit.isEnabled = true
+            status.text = "Secure sensor firmware is required."
+            return
+        }
         val name = ssid.text.toString()
         val pass = password.text.toString()
         val ip = target.text.toString().trim()
@@ -288,11 +306,17 @@ class SensorPairingActivity : ComponentActivity() {
         previous.isEnabled = false
         stop.isEnabled = false
         status.text = "Sending encrypted setup… Please keep this screen open."
+        val telemetry = (pendingTelemetry ?: SecureImuWire.freshKey().also { pendingTelemetry = it }).copyOf()
         worker.execute {
             val result = runCatching {
-                val plain = listOf("ssid" to name, "password" to pass, "target" to ip, "port" to udpPort.toString())
-                    .joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }.toByteArray(Charsets.UTF_8)
-                val request = try { SensorPairingCrypto.encrypt(key, plain) } finally { plain.fill(0) }
+                val request = try {
+                    // Persist before transmission: the sensor can commit even if its reply is lost.
+                    SensorCredentialStore(this).save(sensorId, telemetry)
+                    val hex = telemetry.joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
+                    val plain = listOf("ssid" to name, "password" to pass, "target" to ip, "port" to udpPort.toString(), "telemetry_key" to hex)
+                        .joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }.toByteArray(Charsets.UTF_8)
+                    try { SensorPairingCrypto.encrypt(key, plain) } finally { plain.fill(0) }
+                } finally { telemetry.fill(0) }
                 val connection = network.openConnection(URL("http://192.168.4.1/save"), Proxy.NO_PROXY) as HttpURLConnection
                 try {
                     connection.instanceFollowRedirects = false
@@ -330,6 +354,7 @@ class SensorPairingActivity : ComponentActivity() {
                     password.text.clear()
                     startActivity(Intent(this, SensorLabActivity::class.java)
                         .putExtra(SensorLabActivity.EXTRA_GUIDED, true)
+                        .putExtra(SensorLabActivity.EXTRA_SENSOR_ID, sensorId)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     finish()
                 } else {
@@ -355,6 +380,8 @@ class SensorPairingActivity : ComponentActivity() {
 
     override fun onDestroy() {
         releaseWifi()
+        pendingTelemetry?.fill(0)
+        pendingTelemetry = null
         code.text.clear()
         password.text.clear()
         worker.shutdown()
