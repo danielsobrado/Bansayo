@@ -7,6 +7,7 @@ import type {
 } from "@contracts";
 import { CameraPreview } from "./CameraPreview";
 import { CameraProperties } from "./CameraProperties";
+import { CameraSetupWizard } from "./CameraSetupWizard";
 import type { SceneSelection } from "../../lib/sceneSelection";
 import { DockLayout } from "../../shell/DockLayout";
 import { SceneExplorer, type SceneGroup } from "../../shell/SceneExplorer";
@@ -57,6 +58,7 @@ export function Cameras({ state }: { state: SystemState | null }) {
   const [selection, setSelection] = useState<SceneSelection | null>(null);
   const [viewMode, setViewMode] = useState<"split" | "camera" | "grid" | "reconstruction">("split");
   const [showAprilTags, setShowAprilTags] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [floorVisible, setFloorVisible] = useState(true);
   const landmark = selection?.kind === "landmark" ? selection.index : null;
   const select = (target: SceneSelection) => {
@@ -117,7 +119,10 @@ export function Cameras({ state }: { state: SystemState | null }) {
       <header className="workspace-heading workbench-heading">
         <h1>Cameras</h1>
         <span className="mono subtle">{cameras.length} sources · {poses.length} calibrated</span>
+        <button type="button" onClick={() => setSetupOpen(true)}>Setup guide</button>
       </header>
+      {setupOpen && <CameraSetupWizard cameras={cameras} feature={state?.features.find(f => f.id === "landmarks_3d_triangulated")}
+        onClose={() => setSetupOpen(false)} />}
       {camera ? (
         <DockLayout workspace="cameras"
           toolbar={() => <>

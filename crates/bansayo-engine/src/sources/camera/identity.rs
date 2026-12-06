@@ -282,10 +282,7 @@ mod tests {
             interface_id: Some(SERIAL.into()),
             ..Default::default()
         };
-        assert_eq!(
-            select(&contradictory, &present),
-            Err(MatchError::NotFound)
-        );
+        assert_eq!(select(&contradictory, &present), Err(MatchError::NotFound));
     }
 
     #[test]

@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install opencv-python-headless==4.10.0.84 numpy==1.26.4
-      - run: python -m unittest discover -s scripts -p test_calibrate_cameras.py
+      - run: python -m unittest discover -s scripts -p 'test_*camera*.py'
       - run: python scripts/calibrate_cameras.py selftest
 
   simulator-acceptance:

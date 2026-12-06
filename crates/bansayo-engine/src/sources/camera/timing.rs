@@ -105,7 +105,10 @@ mod tests {
         assert!((29.5..30.5).contains(&m.measured_fps), "{m:?}");
         s.restart();
         s.frame(t + 5_000_000);
-        assert!(s.summary().is_none(), "old timing must not survive reconnect");
+        assert!(
+            s.summary().is_none(),
+            "old timing must not survive reconnect"
+        );
         s.frame(t + 5_010_000);
         s.frame(t + 5_020_000);
         assert_eq!(s.summary().unwrap().window_frames, 2);

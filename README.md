@@ -133,6 +133,24 @@ still requires recapture.
    shows the camera-only skeleton and knee/hip angles; the Godot room shows the figure, angles,
    counts and record/replay controls.
 
+Open Cameras → Setup guide to compare camera identities, calibration, live landmark coverage,
+capture/inference rates, jitter and latest frame timestamp spread. The guide is a readiness
+check, not a physical accuracy certificate. Capture and solve still use the external script.
+
+For an optical timing check, stop the engine and aim both cameras at the same steady light
+source occupying the central fifth of each image. Keep the light off during warmup, then
+switch it on/off slowly at irregular intervals (at least five complete pulses):
+
+```sh
+python scripts/measure_camera_sync.py --camera CAM1=0 --camera CAM2=1 --reference CAM1 --out timing.json
+```
+
+Match the engine's camera IDs, indices, resolution and requested FPS. The report estimates
+relative arrival delay with OpenCV, dispersion and sample-bracket uncertainty. It does not
+measure absolute exposure time or guarantee the same buffering as the Rust engine. Do not
+automatically apply the candidate `latency_ms` values; compare repeated measurements and
+validate dynamic accuracy using the actual engine before changing configuration.
+
 Use a release build for live cameras (inference is several times slower in debug). Without
 hardware, `frames_dir:` in place of `device:` plays a folder of images as a camera, and
 `config/sim-cameras-skeleton.yaml` shows the camera-only skeleton from four simulated cameras.
