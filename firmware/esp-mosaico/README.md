@@ -120,7 +120,7 @@ request and confirmation (bound to the request nonce); HTTP carries ciphertext o
 Do not share the QR or screenshot it. Rejoin the original training network after setup, select the
 live sensor, assign its mounting location, and capture a stationary reference in the guided Sensor
 Lab wizard. Existing sensors can start that wizard without provisioning again. For authenticated BIMU v2 sensors the Android app saves a reference candidate. Reuse requires explicit confirmation that the mounting is unchanged, matching sensor reference ID, stationarity and a neutral orientation within the configured tolerance. Reboot, re-pair or changed mounting requires capture again. This is not an anatomical calibration and does not yet drive fusion.
-Receiver IP changes still require setup again.
+Paired secure sensors can rediscover the phone after a receiver IPv4 change on the same broadcast-capable training network. Re-pair if the Wi-Fi network credentials change or broadcast discovery is blocked.
 
 Current Android provisioning requires the updated QR with station identity. It installs a random
 256-bit telemetry key using the encrypted setup request. Android stores the key wrapped by
@@ -145,3 +145,7 @@ metadata are visible, but motion data is encrypted. Authenticated replay of an o
 can disrupt delivery, not expose plaintext or make stale samples pass the current challenge.
 Android currently consumes BIMU only; encrypted BMAG is not yet processed there.
 This experimental protocol requires target-device security and latency acceptance before production.
+
+### Address rediscovery
+
+Secure firmware sends a rate-limited BSD1 authenticated discovery probe containing the encrypted four-byte marker "find"; no motion samples are broadcast. The phone replies with BCH2 containing its receiver challenge, the probe nonce and its routed IPv4 address, all authenticated and encrypted. The sensor accepts only a matching unexpired, single-use probe response from the configured UDP port and matching source address, and updates its destination in RAM. The fixed configured port is retained; DHCP changes do not require manual IP entry on broadcast-capable LANs. Legacy telemetry is not broadcast. Router/client isolation, broadcast filtering and VPN routing can prevent discovery; physical network acceptance is required.

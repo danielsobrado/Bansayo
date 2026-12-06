@@ -6,6 +6,7 @@ import android.util.Log
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.net.Inet4Address
 
 class UdpImuReceiver(
     context: Context, config: LabConfig, private val registry: ImuRegistry,
@@ -30,7 +31,15 @@ class UdpImuReceiver(
                 datagram.length = buffer.size
                 socket.receive(datagram)
                 val receiveUs = SystemClock.elapsedRealtimeNanos() / 1000
-                secure.accept(buffer, datagram.length, receiveUs / 1000) { challenge ->
+                secure.accept(buffer, datagram.length, receiveUs / 1000, routeAddress = {
+                    // Resolve the actual outgoing IPv4 route without sending a datagram.
+                    runCatching {
+                        DatagramSocket().use { probe ->
+                            probe.connect(datagram.socketAddress)
+                            (probe.localAddress as? Inet4Address)?.takeUnless { it.isAnyLocalAddress || it.isLoopbackAddress }?.address
+                        }
+                    }.getOrNull()
+                }) { challenge ->
                     try { socket.send(DatagramPacket(challenge, challenge.size, datagram.socketAddress)) }
                     catch (error: java.io.IOException) {
                         if (!socket.isClosed) Log.w("BansayoSensorLab", "Could not send sensor challenge")

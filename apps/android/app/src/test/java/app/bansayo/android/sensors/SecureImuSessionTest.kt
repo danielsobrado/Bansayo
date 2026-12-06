@@ -59,6 +59,37 @@ class SecureImuSessionTest {
         session.close()
     }
 
+    @Test fun discoveryRespondsOnlyToAuthenticatedProbeAndBindsAddress() {
+        val session = SecureImuSession(mapOf(id to key.copyOf()), false)
+        val header = "BSD1".toByteArray() + identity
+        val nonce = ByteBuffer.allocate(12).putInt(++nonceSequence).array()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            updateAAD(header)
+        }
+        val probe = header + nonce + cipher.doFinal("find".toByteArray())
+        val ip = byteArrayOf(192.toByte(), 168.toByte(), 1, 42)
+        var reply: ByteArray? = null
+        fun receive(bytes: ByteArray, now: Long) = session.accept(bytes, bytes.size, now, routeAddress = { ip }) { reply = it }
+        assertNull(receive(probe.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }, 0))
+        assertNull(reply)
+        assertNull(receive(probe, 1))
+        val response = requireNotNull(reply)
+        assertEquals("BCH2", String(response, 0, 4, Charsets.US_ASCII))
+        val decrypt = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, response, 11, 12))
+            updateAAD(response.copyOfRange(0, 11))
+        }
+        val plain = decrypt.doFinal(response, 23, response.size - 23)
+        assertArrayEquals(nonce, plain.copyOfRange(16, 28))
+        assertArrayEquals(ip, plain.copyOfRange(28, 32))
+        assertNotNull(receive(packet(plain.copyOfRange(0, 16), 1), 2))
+        reply = null
+        assertNull(receive(probe, 3))
+        assertNull(reply)
+        session.close()
+    }
+
     @Test fun legacyCannotImpersonateEnrolledSensor() {
         val session = SecureImuSession(mapOf(id to key.copyOf()), true)
         assertNull(session.accept(raw(), 72, 0) {})

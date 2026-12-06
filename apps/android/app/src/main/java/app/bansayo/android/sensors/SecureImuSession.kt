@@ -10,6 +10,7 @@ internal class SecureImuSession(
         var counter = 0L
         var lastAccepted: Long? = null
         var lastChallenge: Long? = null
+        var lastDiscovery: Long? = null
 
         fun renew() {
             challenge.fill(0)
@@ -17,12 +18,27 @@ internal class SecureImuSession(
             counter = 0L
             lastAccepted = null
             lastChallenge = null
+            lastDiscovery = null
         }
     }
 
     private val states = mutableMapOf<String, State>()
 
-    fun accept(bytes: ByteArray, length: Int, nowMs: Long, sendChallenge: (ByteArray) -> Unit): ImuPacket? {
+    fun accept(bytes: ByteArray, length: Int, nowMs: Long,
+               routeAddress: () -> ByteArray? = { null }, sendChallenge: (ByteArray) -> Unit): ImuPacket? {
+        val discovery = SecureImuWire.discoveryId(bytes, length)
+        if (discovery != null) {
+            val key = keys[discovery] ?: return null
+            val probe = SecureImuWire.discoveryNonce(key, bytes, length) ?: return null
+            val state = states.getOrPut(discovery) { State() }
+            if (state.lastAccepted?.let { nowMs - it > staleMs } == true) state.renew()
+            if (state.lastDiscovery?.let { nowMs - it < CHALLENGE_INTERVAL_MS } != true) {
+                val address = routeAddress()?.takeIf { it.size == 4 } ?: return null
+                state.lastDiscovery = nowMs
+                sendChallenge(SecureImuWire.migration(key, discovery, state.challenge, probe, address))
+            }
+            return null
+        }
         val id = SecureImuWire.id(bytes, length)
         if (id == null) {
             if (!allowLegacy) return null

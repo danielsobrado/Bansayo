@@ -1,6 +1,7 @@
 #include "secure_telemetry.h"
 #include "pairing_crypto.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "psa/crypto.h"
 #include <string.h>
 
@@ -8,6 +9,9 @@ static psa_key_id_t key_id;
 static uint8_t identity[7];
 static uint8_t challenge[SECURE_CHALLENGE];
 static uint64_t counter;
+static uint8_t discovery_nonce[SECURE_NONCE];
+static int64_t discovery_expires;
+enum { DISCOVERY_VALID_US = 3000000 };
 
 bool secure_telemetry_init(const uint8_t key[32], const uint8_t mac[6], uint8_t sensor)
 {
@@ -65,4 +69,42 @@ bool secure_telemetry_encode(const uint8_t *payload, size_t size, uint8_t *out, 
     if (status != PSA_SUCCESS) return false;
     *written = SECURE_HEADER + SECURE_NONCE + encoded;
     return true;
+}
+
+bool secure_telemetry_discovery(uint8_t *out, size_t *written)
+{
+    memcpy(out, "BSD1", 4);
+    memcpy(out + 4, identity, sizeof(identity));
+    esp_fill_random(out + SECURE_HEADER, SECURE_NONCE);
+    size_t encoded = 0;
+    const psa_status_t status = psa_aead_encrypt(key_id, PSA_ALG_GCM, out + SECURE_HEADER, SECURE_NONCE,
+        out, SECURE_HEADER, (const uint8_t *)"find", 4,
+        out + SECURE_HEADER + SECURE_NONCE, 4 + SECURE_TAG, &encoded);
+    if (status != PSA_SUCCESS || encoded != 4 + SECURE_TAG) return false;
+    memcpy(discovery_nonce, out + SECURE_HEADER, SECURE_NONCE);
+    discovery_expires = esp_timer_get_time() + DISCOVERY_VALID_US;
+    *written = SECURE_HEADER + SECURE_NONCE + encoded;
+    return true;
+}
+
+bool secure_telemetry_accept_migration(const uint8_t *packet, size_t size, const uint8_t address[4])
+{
+    if (size != SECURE_MIGRATION_PACKET || memcmp(packet, "BCH2", 4) ||
+        memcmp(packet + 4, identity, sizeof(identity)) || discovery_expires == 0 ||
+        esp_timer_get_time() > discovery_expires) return false;
+    uint8_t plain[SECURE_CHALLENGE + SECURE_NONCE + 4];
+    size_t written = 0;
+    const psa_status_t status = psa_aead_decrypt(key_id, PSA_ALG_GCM, packet + SECURE_HEADER, SECURE_NONCE,
+        packet, SECURE_HEADER, packet + SECURE_HEADER + SECURE_NONCE, sizeof(plain) + SECURE_TAG,
+        plain, sizeof(plain), &written);
+    const bool ok = status == PSA_SUCCESS && written == sizeof(plain) &&
+        !memcmp(plain + SECURE_CHALLENGE, discovery_nonce, SECURE_NONCE) &&
+        !memcmp(plain + SECURE_CHALLENGE + SECURE_NONCE, address, 4);
+    if (ok) {
+        memcpy(challenge, plain, SECURE_CHALLENGE);
+        discovery_expires = 0;
+        pairing_wipe(discovery_nonce, sizeof(discovery_nonce));
+    }
+    pairing_wipe(plain, sizeof(plain));
+    return ok;
 }

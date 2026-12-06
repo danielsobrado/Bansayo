@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "lwip/sockets.h"
@@ -22,6 +23,9 @@ static const EventBits_t ip_ready = BIT0;
 static struct sockaddr_in destination;
 static int udp = -1;
 static bool secure;
+static bool broadcast_enabled;
+static int64_t last_discovery;
+enum { DISCOVERY_INTERVAL_US = 2000000 };
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -100,19 +104,41 @@ static bool send_packet(const uint8_t *packet, size_t size)
     if (udp < 0) {
         udp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         if (udp < 0) return false;
+        if (secure) {
+            const int enabled = 1;
+            broadcast_enabled = setsockopt(udp, SOL_SOCKET, SO_BROADCAST, &enabled, sizeof(enabled)) == 0;
+            last_discovery = 0;
+        }
     }
     uint8_t encrypted[SECURE_MAX_PACKET];
     if (secure) {
-        // Limit inbound work per sample. Only the configured receiver can issue challenges.
+        // Bound inbound work per sample; address changes require a fresh authenticated discovery response.
         for (unsigned i = 0; i < 2; ++i) {
-            uint8_t request[SECURE_CHALLENGE_PACKET + 1];
+            uint8_t request[SECURE_MIGRATION_PACKET + 1];
             struct sockaddr_in source = {0};
             socklen_t source_len = sizeof(source);
             const int received = recvfrom(udp, request, sizeof(request), MSG_DONTWAIT,
                 (struct sockaddr *)&source, &source_len);
             if (received <= 0) break;
-            if (source.sin_addr.s_addr == destination.sin_addr.s_addr && source.sin_port == destination.sin_port)
+            if (source.sin_port != destination.sin_port || source.sin_family != AF_INET) continue;
+            if (source.sin_addr.s_addr == destination.sin_addr.s_addr)
                 (void)secure_telemetry_accept_challenge(request, (size_t)received);
+            if (secure_telemetry_accept_migration(request, (size_t)received,
+                    (const uint8_t *)&source.sin_addr.s_addr)) {
+                destination.sin_addr = source.sin_addr;
+            }
+        }
+        const int64_t now = esp_timer_get_time();
+        if (broadcast_enabled && (last_discovery == 0 || now - last_discovery >= DISCOVERY_INTERVAL_US)) {
+            last_discovery = now;
+            uint8_t probe[SECURE_DISCOVERY_PACKET];
+            size_t length = 0;
+            if (secure_telemetry_discovery(probe, &length)) {
+                struct sockaddr_in broadcast = destination;
+                broadcast.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+                (void)sendto(udp, probe, length, MSG_DONTWAIT,
+                    (const struct sockaddr *)&broadcast, sizeof(broadcast));
+            }
         }
         size_t written = 0;
         if (!secure_telemetry_encode(packet, size, encrypted, &written)) return false;
