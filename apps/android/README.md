@@ -8,6 +8,30 @@ is not encrypted, so use a trusted home network.
 
 Kotlin, platform views, CameraX 1.6.1, OkHttp 4.12.0; `minSdk` 26 (Android 8.0), `targetSdk` 36.
 
+## Solo training (experimental)
+
+Open **Solo training** from Home without pairing an engine. Place the phone on a stable
+stand in landscape, front camera facing the athlete from a diagonal side angle, with both
+feet and shoulders visible throughout. Switch to the rear camera if preferred. Start counting from a standing position.
+The bundled ML Kit pose model runs locally; no model download or engine connection
+is required at runtime. An installed offline English TTS voice is optional.
+
+The counter uses a chamber → extension → retraction → stance sequence, separates
+anatomical left and right, and rejects missing landmarks and timestamp gaps. It counts
+attempts, not bag contact, impact or technique quality. Other similar motions may trigger
+the initial heuristic; accuracy and throughput are not yet measured on physical devices.
+Settings are in `app/src/main/assets/solo-training.yaml`. Stop counting before leaving
+the screen. Each new Start resets the counters. Optional diagnostic JSONL records
+landmarks, phases and counts only (64 MiB maximum per recording), in app-private `files/solo-sessions/`. No video is saved.
+The files can be retrieved from a debug APK via `adb shell run-as app.bansayo.android ls files/solo-sessions`
+and `adb exec-out run-as app.bansayo.android cat files/solo-sessions/<filename>`.
+
+The recognition layer consumes timestamped source-labelled observations independently
+of CameraX and ML Kit. The first version selects a single source; additional cameras
+and IMUs require calibrated coordinates, clock alignment and a fusion implementation.
+TODO: replay/annotation UI, session deletion/export, physical acceptance with labelled
+left/right kick attempts, negatives, occlusion and a 20-minute thermal test.
+
 ## Build
 
 Needs the Android SDK (platform 36, build tools) and a JDK 17 or newer.

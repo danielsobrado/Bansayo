@@ -1,0 +1,12 @@
+# Initial heuristic thresholds; tune against labelled recordings.
+min_confidence: 0.65
+stance_knee_drop: 0.55
+stance_ankle_delta: 0.30
+chamber_knee_drop: 0.35
+min_ankle_lift: 0.40
+chamber_angle_deg: 125
+extension_angle_deg: 150
+retraction_angle_deg: 130
+max_kick_ms: 2500
+max_gap_ms: 250
+min_kick_ms: 120

@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
                     hero(),
                     notice,
                     heading("Choose a mode"),
+                    tile(R.drawable.ic_train, "Solo training", "Offline front kicks · left / right", Palette.OK, SoloTrainingActivity::class.java),
                     row(
                         tile(R.drawable.ic_camera, "Camera", "Stream this camera to the pose engine", Palette.ACCENT, CameraActivity::class.java),
                         tile(R.drawable.ic_viewer, "Live view", "Skeleton, reps, phases and cues", Palette.STRIKE, ViewerActivity::class.java),
@@ -134,7 +135,7 @@ class MainActivity : ComponentActivity() {
             isClickable = true
             contentDescription = "$name: $about"
             setOnClickListener {
-                if (Connection.load(context) == null) {
+                if (target != SoloTrainingActivity::class.java && Connection.load(context) == null) {
                     notice.show("Connect to your engine first to use $name.", settings = true, tone = Palette.GOLD)
                 } else {
                     startActivity(Intent(context, target))
@@ -147,7 +148,7 @@ class MainActivity : ComponentActivity() {
         if (c == null) {
             state.setPill("Not paired", Palette.GOLD)
             summary.text = ""
-            notice.show("Pair the phone with the Bansayo engine on your PC to start.", settings = true, tone = Palette.GOLD)
+            notice.show("Solo training works offline. Pair your PC to use engine modes.", settings = true, tone = Palette.GOLD)
             return
         }
         val request = ++check

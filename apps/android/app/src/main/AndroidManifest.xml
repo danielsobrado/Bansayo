@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
+
     <!-- LAN mode has no TLS (ADR-031 item 4): cleartext to the engine on the home network only. -->
     <application
         android:allowBackup="false"
@@ -36,6 +38,7 @@
             android:exported="false"
             android:keepScreenOn="true"
             android:screenOrientation="landscape" />
+        <activity android:name=".SoloTrainingActivity" android:exported="false" android:keepScreenOn="true" android:screenOrientation="landscape" />
         <activity android:name=".ViewerActivity" android:exported="false" android:keepScreenOn="true" />
         <activity android:name=".TrainingHistoryActivity" android:exported="false" />
         <activity android:name=".AdminActivity" android:exported="false" />

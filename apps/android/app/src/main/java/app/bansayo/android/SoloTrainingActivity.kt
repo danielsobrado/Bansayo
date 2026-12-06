@@ -1,0 +1,248 @@
+package app.bansayo.android
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import android.util.Size
+import android.view.Surface
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.content.ContextCompat
+import app.bansayo.android.solo.*
+import java.io.File
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.Executors
+
+class SoloTrainingActivity : ComponentActivity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val stage by lazy { SkeletonView(this) }
+    private val left by lazy { title("0", 48f) }
+    private val right by lazy { title("0", 48f) }
+    private val total by lazy { title("Total 0", 32f) }
+    private val status by lazy { label("Waiting for camera") }
+    private val audio by lazy { label("Checking offline voice") }
+    private val diagnostic by lazy { label("Optional local landmark recording · no video") }
+    private val record by lazy { CheckBox(this).apply { text = "Save diagnostic landmarks"; setTextColor(Palette.TEXT); isChecked = true } }
+    private val cameraButton by lazy { button("Switch camera") { switchCamera() }.apply { isEnabled = false } }
+    private val action by lazy { primaryButton("Start counting") { toggle() }.apply { isEnabled = false } }
+    private lateinit var config: KickConfig
+    private lateinit var counter: FrontKickCounter
+    private var selector: PoseObservationSelector = SingleSourceSelector(FRONT_SOURCE)
+    private var front = true
+    private var source: LocalPoseSource? = null
+    private var analysis: ImageAnalysis? = null
+    private var provider: ProcessCameraProvider? = null
+    private var tts: TextToSpeech? = null
+    private var voiceReady = false
+    private var active = false
+    private var journal: SessionJournal? = null
+    private var lastFrameMs: Long? = null
+
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) bindCamera() else status.text = "Camera permission denied. Reopen to try again."
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val controls = column(
+            eyebrow("Offline · front kick attempts"),
+            total,
+            row(card(eyebrow("Left"), left), card(eyebrow("Right"), right)),
+            status, audio, diagnostic, record, action, cameraButton,
+            button("Reset counts") { if (::counter.isInitialized) { stopSession(); counter.reset(); showCounts(KickCounts()) } },
+            label("Show the whole body from a diagonal side angle. Use a stable stand."),
+            padding = 12,
+        )
+        screen(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(stage, LinearLayout.LayoutParams(0, -1, 3f))
+            addView(scroll(controls), LinearLayout.LayoutParams(0, -1, 2f))
+        }, title = "Solo training", settingsAction = false)
+        try {
+            config = assets.open("solo-training.yaml").use { KickConfig.load(it) }
+            counter = FrontKickCounter(config)
+        } catch (error: Exception) {
+            Log.e(TAG, "Invalid solo training configuration", error)
+            status.text = "Training configuration could not be loaded."
+            return
+        }
+        tts = TextToSpeech(this) { result ->
+            if (isDestroyed) return@TextToSpeech
+            val engine = tts
+            val voice = if (result == TextToSpeech.SUCCESS) engine?.voices?.firstOrNull {
+                !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language
+            } else null
+            voiceReady = voice != null && engine?.setVoice(voice) == TextToSpeech.SUCCESS
+            audio.text = if (voiceReady) "Offline voice ready" else "Offline English voice unavailable; visual count only"
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bindCamera()
+        else permission.launch(Manifest.permission.CAMERA)
+    }
+
+    private fun bindCamera() {
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            if (isDestroyed || isFinishing) return@addListener
+            try {
+                val cameraProvider = future.get()
+                provider = cameraProvider
+                if (!cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) front = false
+                attachCamera(cameraProvider)
+            } catch (error: Exception) {
+                onError(error)
+                action.isEnabled = false
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun switchCamera() {
+        val cameraProvider = provider ?: return
+        if (active) return
+        front = !front
+        try {
+            attachCamera(cameraProvider)
+        } catch (error: Exception) {
+            action.isEnabled = false
+            onError(error)
+        }
+    }
+
+    private fun attachCamera(cameraProvider: ProcessCameraProvider) {
+        action.isEnabled = false
+        analysis?.clearAnalyzer()
+        analysis?.let { cameraProvider.unbind(it) }
+        source?.close()
+        source = null
+        analysis = null
+        lastFrameMs = null
+        stage.image = null
+        stage.setLandmarks(emptyList(), 640 to 480, "coco17.body")
+        val sourceId = if (front) FRONT_SOURCE else REAR_SOURCE
+        selector = SingleSourceSelector(sourceId)
+        val local = LocalPoseSource(sourceId, ContextCompat.getMainExecutor(this), ::onPose, ::onError)
+        source = local
+        val useCase = ImageAnalysis.Builder()
+            .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
+                ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+            ).build())
+            .setTargetRotation(stage.display?.rotation ?: Surface.ROTATION_0)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        analysis = useCase
+        useCase.setAnalyzer(worker, local)
+        cameraProvider.bindToLifecycle(this, if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, useCase)
+        cameraButton.isEnabled = cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) && cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+        cameraButton.text = if (front) "Use rear camera" else "Use front camera"
+        action.isEnabled = true
+    }
+
+    private fun onPose(raw: PoseObservation, bitmap: Bitmap) {
+        if (isFinishing || isDestroyed) { bitmap.recycle(); return }
+        val frame = selector.select(raw) ?: run { bitmap.recycle(); return }
+        stage.image = bitmap
+        // Do not recycle an image still referenced by the hardware rendering pipeline.
+        stage.setLandmarks(Body.coco17.map { i ->
+            frame.landmarks.getOrNull(i)?.takeIf { it.reliable(config.minConfidence) }
+                ?.let { floatArrayOf(it.x, it.y) }
+        }, frame.width to frame.height, "coco17.body")
+        val delta = lastFrameMs?.let { frame.timestampMs - it }
+        lastFrameMs = frame.timestampMs
+        val fps = if (delta != null && delta > 0) 1000 / delta else 0
+        val confidence = Body.kickLandmarks.minOf { i ->
+            frame.landmarks.getOrNull(i)?.takeIf { it.reliable(0.0) }?.confidence ?: 0f
+        }
+        val quality = "${(confidence * 100).toInt()}% min confidence · ${fps} fps"
+        if (!active) {
+            status.text = if (confidence >= config.minConfidence) "Ready · $quality" else "Show full body · $quality"
+            return
+        }
+        val update = counter.accept(frame)
+        showCounts(update.counts)
+        status.text = if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
+            else "Tracking incomplete · $quality"
+        journal?.let {
+            it.append(frame, update)
+            if (it.failed || it.dropped > 0 || it.limitReached) diagnostic.text = when {
+                it.failed -> "Recording failed"
+                it.limitReached -> "Recording size limit reached · counting continues"
+                else -> "Recording issue · ${it.dropped} dropped frames"
+            }
+        }
+        if (update.completed != null && voiceReady) {
+            tts?.speak("${update.completed.name.lowercase()} ${update.counts.total}", TextToSpeech.QUEUE_FLUSH, null, "rep-${update.counts.total}")
+        }
+    }
+
+    private fun onError(error: Exception) {
+        Log.e(TAG, "Local pose or camera failure", error)
+        if (::counter.isInitialized) counter.interrupt()
+        status.text = "Camera or pose error. Check camera access and lighting."
+    }
+
+    private fun showCounts(counts: KickCounts) {
+        left.text = counts.left.toString()
+        right.text = counts.right.toString()
+        total.text = "Total ${counts.total}"
+    }
+
+    private fun toggle() {
+        if (active) { stopSession(); return }
+        counter.reset()
+        showCounts(KickCounts())
+        active = true
+        record.isEnabled = false
+        cameraButton.isEnabled = false
+        journal = if (record.isChecked) SessionJournal(File(filesDir, "solo-sessions/${UUID.randomUUID()}.jsonl")) else null
+        diagnostic.text = if (journal != null) "Recording local landmarks · no video" else "Recording disabled"
+        action.text = "Stop counting"
+    }
+
+    private fun stopSession() {
+        val wasActive = active
+        active = false
+        record.isEnabled = true
+        if (wasActive) cameraButton.isEnabled = provider?.let {
+            runCatching { it.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) && it.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
+        } ?: false
+        if (::counter.isInitialized) counter.interrupt()
+        journal?.let {
+            it.close()
+            diagnostic.text = if (it.failed) "Recording failed" else "Local journal: ${it.file.name} · dropped ${it.dropped}"
+        }
+        journal = null
+        tts?.stop()
+        action.text = "Start counting"
+    }
+
+    override fun onStop() {
+        stopSession()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        analysis?.clearAnalyzer()
+        analysis?.let { provider?.unbind(it) }
+        source?.close()
+        worker.shutdown()
+        tts?.shutdown()
+        stage.image = null
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "BansayoSolo"
+        private const val FRONT_SOURCE = "android.front"
+        private const val REAR_SOURCE = "android.rear"
+    }
+}
