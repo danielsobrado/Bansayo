@@ -15,6 +15,7 @@ internal class SoloHistoryChart(
     private val xMax: Double,
     private val step: Boolean = false,
     private val fixedMax: Double? = null,
+    private val stepEnd: Double = xMax,
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val values = points.filter { it.x.isFinite() && it.y.isFinite() && it.x >= 0 && it.y >= 0 }
@@ -34,24 +35,28 @@ internal class SoloHistoryChart(
         val top = context.dp(14).toFloat()
         val bottom = height - context.dp(24).toFloat()
         if (r <= l || bottom <= top) return
-        fun px(x: Double) = l + (r - l) * (x / xMax.coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat()
+        val xMin = if (step) 0.0 else 1.0
+        fun px(x: Double) = l + (r - l) * ((x - xMin) / (xMax - xMin).coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat()
         fun py(y: Double) = bottom - (bottom - top) * (y / yMax).coerceIn(0.0, 1.0).toFloat()
         paint.textSize = 11 * resources.displayMetrics.scaledDensity
         paint.strokeWidth = context.dp(1).toFloat()
-        for (i in 0..4) {
-            val y = yMax * i / 4
+        val ticks = if (step) yMax.toInt().coerceIn(1, 4) else 4
+        for (i in 0..ticks) {
+            val y = if (step) kotlin.math.round(yMax * i / ticks) else yMax * i / ticks
             paint.color = Palette.STROKE
             canvas.drawLine(l, py(y), r, py(y), paint)
             paint.color = Palette.MUTED
             paint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(String.format(Locale.ROOT, if (yMax >= 100) "%.0f" else "%.2f", y),
+            canvas.drawText(String.format(Locale.ROOT, if (step || yMax >= 100) "%.0f" else "%.2f", y),
                 l - context.dp(5), py(y) + context.dp(4), paint)
         }
         paint.textAlign = Paint.Align.LEFT
         canvas.drawText(if (step) "0 s" else "Kick 1", l, height - context.dp(5).toFloat(), paint)
         paint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(if (step) "${xMax.toInt()} s" else "Kick ${xMax.toInt().coerceAtLeast(1)}",
-            r, height - context.dp(5).toFloat(), paint)
+        if (step || xMax > 1.0) {
+            canvas.drawText(if (step) String.format(Locale.ROOT, "%.1f s", xMax) else "Kick ${xMax.toInt()}",
+                r, height - context.dp(5).toFloat(), paint)
+        }
         for (leg in Leg.values()) {
             paint.color = if (leg == Leg.LEFT) Palette.ACCENT_DEEP else Palette.STRIKE
             paint.strokeWidth = context.dp(2).toFloat()
@@ -65,7 +70,7 @@ internal class SoloHistoryChart(
                     x = point.x
                     y = point.y
                 }
-                if (series.isNotEmpty()) canvas.drawLine(px(x), py(y), px(xMax), py(y), paint)
+                canvas.drawLine(px(x), py(y), px(stepEnd.coerceIn(x, xMax.coerceAtLeast(x))), py(y), paint)
             } else {
                 for (point in series) canvas.drawCircle(px(point.x), py(point.y), context.dp(3).toFloat(), paint)
             }
