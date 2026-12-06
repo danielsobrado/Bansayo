@@ -75,6 +75,10 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. Create `local.properties
    (`adb` is in the SDK's `platform-tools`). Without USB: copy the APK to the phone and open it,
    allowing installation from that source.
 
+Debug builds are signed with the committed `debug.keystore`, so an APK from any machine or from CI
+installs over the previous one and keeps the app's data. It is a public debug key: never use it to
+sign a build you publish.
+
 ## Set up the engine for the phone
 
 In the engine configuration (for example `config/local-cameras.yaml`):

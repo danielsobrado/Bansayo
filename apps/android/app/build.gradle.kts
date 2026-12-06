@@ -14,6 +14,17 @@ android {
         versionName = "0.1.0"
     }
 
+    // One shared debug key (committed, not secret) so CI and local builds install over each other
+    // instead of failing with INSTALL_FAILED_UPDATE_INCOMPATIBLE. Never use it for a store release.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
