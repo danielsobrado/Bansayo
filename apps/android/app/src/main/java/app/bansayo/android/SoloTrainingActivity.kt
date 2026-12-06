@@ -203,6 +203,10 @@ class SoloTrainingActivity : ComponentActivity() {
 
     private fun toggle() {
         if (active) { stopSession(); return }
+        if (closingJournal != null) {
+            diagnostic.text = "Previous recording is still finalizing. Try Start again when it finishes."
+            return
+        }
         sessionEpoch++
         counter.reset()
         showCounts(KickCounts())
@@ -229,7 +233,8 @@ class SoloTrainingActivity : ComponentActivity() {
             diagnostic.text = "Finalizing local recording…"
             finished.close {
                 runOnUiThread {
-                    if (!isDestroyed && !active && closingJournal === finished) {
+                    if (closingJournal === finished) closingJournal = null
+                    if (!isDestroyed && !active) {
                         diagnostic.text = when {
                             finished.failed -> "Recording failed or storage limit reached"
                             finished.limitReached -> "Local journal truncated at size limit · ${finished.file.name}"

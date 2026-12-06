@@ -23,12 +23,16 @@ class SessionJournal(val file: File) : AutoCloseable {
 
     init {
         Thread({
+            var reserved = false
             try {
                 check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
                 synchronized(storageLock) {
                     val existing = file.parentFile?.listFiles()?.filter { it.isFile && it.extension == "jsonl" }.orEmpty()
-                    check(existing.size < MAX_FILES && existing.sumOf { it.length() } <= MAX_TOTAL_BYTES - MAX_BYTES) { "Diagnostic storage limit reached" }
+                    val reservedBytes = activeFiles.sumOf { (MAX_BYTES - it.length()).coerceAtLeast(0L) }
+                    check(existing.size < MAX_FILES && existing.sumOf { it.length() } + reservedBytes <= MAX_TOTAL_BYTES - MAX_BYTES) { "Diagnostic storage limit reached" }
                     check(file.createNewFile()) { "Diagnostic file already exists" }
+                    activeFiles.add(file)
+                    reserved = true
                 }
                 file.bufferedWriter().use { writer ->
                     var pending = 0
@@ -49,6 +53,7 @@ class SessionJournal(val file: File) : AutoCloseable {
                 failed = true
                 Log.e("BansayoSolo", "Diagnostic journal failed", error)
             } finally {
+                if (reserved) synchronized(storageLock) { activeFiles.remove(file) }
                 val callback = synchronized(completionLock) {
                     done = true
                     completion.also { completion = null }
@@ -88,6 +93,7 @@ class SessionJournal(val file: File) : AutoCloseable {
 
     companion object {
         private val storageLock = Any()
+        private val activeFiles = mutableSetOf<File>()
         private const val MAX_BYTES = 64L * 1024 * 1024
         private const val MAX_TOTAL_BYTES = 256L * 1024 * 1024
         private const val MAX_FILES = 100

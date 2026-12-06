@@ -48,7 +48,7 @@ hold still and capture its reference. The reference is session-only, invalidated
 on sensor reference changes, stale connections, changed assignments and on leaving Sensor Lab. This is not yet anatomical
 mounting calibration. The listener closes when the screen is backgrounded.
 
-Live diagnostics show sample rate estimated from device timestamps, sequence
+Live diagnostics distinguish the estimated sender sample rate from the accepted receive rate, and show sequence
 gaps (including gaps caused by the sender), rejected sequence packets, quaternion,
 gyro, accelerometer, battery and RSSI when supplied. BMAG packets are not decoded.
 UDP discovery is not authenticated; only use a trusted network. No sensor data

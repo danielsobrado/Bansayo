@@ -162,7 +162,7 @@ class SensorLabActivity : ComponentActivity() {
             val previous = devices.selected()
             known = keys
             devices.setItems(keys)
-            devices.setSelection(keys.indexOf(previous).coerceAtLeast(0))
+            if (keys.isNotEmpty()) devices.setSelection(keys.indexOf(previous).coerceAtLeast(0))
         }
         val selected = snapshots.firstOrNull { it.packet.id == devices.selected() }
         val live = selected != null && now - selected.receivedMs <= config.staleMs && errorMessage == null
@@ -188,6 +188,7 @@ class SensorLabActivity : ComponentActivity() {
         return listOf(
             "${if (live) "LIVE" else "STALE"} · ${p.id} · status ${p.status}",
             "Estimated sender sample rate: ${String.format(Locale.ROOT, "%.1f", s.hz)} Hz",
+            "Received accepted rate: ${String.format(Locale.ROOT, "%.1f", s.receiveHz)} Hz",
             "Accepted: ${s.accepted} · sequence gaps: ${s.missing} (${String.format(Locale.ROOT, "%.1f", gaps)}%) · rejected: ${s.rejected}",
             "Battery: ${p.battery?.let { "$it%" } ?: "Unknown"} · RSSI: ${p.rssi?.let { "$it dBm" } ?: "Unknown"}",
             "Quaternion XYZW: ${vector(p.quaternion)}",

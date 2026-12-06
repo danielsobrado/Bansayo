@@ -42,6 +42,36 @@ class ImuRegistryTest {
         assertNull(registry.snapshots(5000).single().referencePose)
     }
 
+    @Test fun sparsePacketsCannotQualifyAsStationary() {
+        val registry = ImuRegistry(config)
+        for (i in 0..9) registry.accept(requireNotNull(ImuWire.parse(packet(i, clock = i * 200_000))), i * 200L)
+        val s = registry.snapshots(1800).single()
+        assertFalse(s.stationary)
+        assertEquals(5.0, s.receiveHz, 0.01)
+    }
+
+    @Test fun capacityRecoversWhenOldDevicesAreStale() {
+        val registry = ImuRegistry(config.copy(maxDevices = 1))
+        val first = requireNotNull(ImuWire.parse(packet(1)))
+        val second = first.copy(id = "second")
+        registry.accept(first, 0)
+        registry.accept(second, 100)
+        assertEquals(first.id, registry.snapshots(100).single().packet.id)
+        registry.accept(second, 1100)
+        assertEquals(second.id, registry.snapshots(1100).single().packet.id)
+    }
+
+    @Test fun handlesSequenceAndDeviceClockWrap() {
+        val registry = ImuRegistry(config)
+        registry.accept(requireNotNull(ImuWire.parse(packet(-1, clock = -5000))), 0)
+        registry.accept(requireNotNull(ImuWire.parse(packet(0, clock = 0))), 5)
+        val s = registry.snapshots(5).single()
+        assertEquals(2L, s.accepted)
+        assertEquals(0L, s.missing)
+        assertEquals(200.0, s.hz, 0.01)
+        assertEquals(200.0, s.receiveHz, 0.01)
+    }
+
     @Test fun detectsGapsDuplicatesAndReferenceChanges() {
         val registry = ImuRegistry(config)
         fun add(seq: Int, now: Long, ref: Long = 1) = registry.accept(requireNotNull(ImuWire.parse(packet(seq, ref))), now)
