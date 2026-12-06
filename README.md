@@ -117,12 +117,16 @@ still requires recapture.
    engine stopped while capturing:
    ```sh
    python scripts/calibrate_cameras.py board --out board.png      # print large, measure a square
-   python scripts/calibrate_cameras.py capture --camera CAM-FRONT=0 --camera CAM-SIDE=1 --out calib
+   python scripts/calibrate_cameras.py capture --camera CAM1=0 --camera CAM2=1 --out calib
    cargo run --release -p bansayo-engine -- --config config/local-cameras.yaml
    python scripts/calibrate_cameras.py solve --dir calib --square-m 0.20 --engine http://127.0.0.1:7700
    ```
-   Capture 15–30 sets with the board tilted across each view, then a few with it flat on the floor
-   where every camera sees it: that view defines the world origin and floor. `solve` rejects
+   Use the IDs and indices printed by setup (verify the physical front/side feeds). Press SPACE for
+   15–30 stationary lens views with the board tilted across each view, then F with it flat on
+   the floor where every camera sees it. F records the explicit world origin; for existing images,
+   pass `--origin-set` with the actual floor image stem. Use a clean capture folder for each rig
+   or resolution. The example square size must match the printed board's measured square edge.
+   Setup preserves existing local configuration unless `--force` is requested. `solve` rejects
    blurred or inconsistent data by reprojection error and imports the profiles, which persist.
    `python scripts/calibrate_cameras.py selftest` checks the solver on a synthetic scene.
 5. Stand in view: Cameras shows each feed with its landmarks and the 3D reconstruction; Studio

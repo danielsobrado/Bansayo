@@ -251,6 +251,10 @@ def step_cameras(a):
     if listed.returncode or not rows:
         say((listed.stderr or listed.stdout).strip() or "no cameras found")
         return False
+    out = ROOT / "config" / "local-cameras.yaml"
+    if out.exists() and not a.force:
+        say(f"Keeping {out.relative_to(ROOT)}; use cameras --force only to replace it deliberately.")
+        return True
     # Manual exposure for kicks (08 §3.2); a camera that cannot take it reports which setting failed.
     cameras = "\n".join(
         f"      - {{ id: CAM{i + 1}, device: {index}, resolution_px: [1280, 720], rate_hz: 30, exposure_s: 0.004 }}   # {name}"
@@ -258,8 +262,12 @@ def step_cameras(a):
     template_name = "one-webcam.yaml" if len(rows) == 1 else "cameras-two.yaml"
     template = (ROOT / "config" / template_name).read_text(encoding="utf-8")
     head = template[:template.index("    cameras:")]
-    out = ROOT / "config" / "local-cameras.yaml"
-    out.write_text(head + "    cameras:\n" + cameras + "\n", encoding="utf-8")
+    temporary = out.with_suffix(".tmp")
+    temporary.write_text(head + "    cameras:\n" + cameras + "\n", encoding="utf-8")
+    temporary.replace(out)
+    say("Keep the physical camera IDs and indices consistent with calibration:")
+    say("  python scripts/calibrate_cameras.py capture " + " ".join(
+        f"--camera CAM{i + 1}={index}" for i, (index, _) in enumerate(rows[:8])) + " --out calib")
     say(f"wrote {out.relative_to(ROOT)} with {len(rows[:8])} camera(s); check resolution_px, then run:")
     say(f"  cargo run --release -p bansayo-engine -- --config {out.relative_to(ROOT)}")
     return True

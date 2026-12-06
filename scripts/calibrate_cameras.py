@@ -2,7 +2,7 @@
 """Camera calibration for Bansayo with a printed ChArUco board (OpenCV >= 4.7, numpy).
 
   board    write a printable board image
-  capture  save synchronized frame sets from system cameras (stop the engine first)
+  capture  save stationary board frame sets from system cameras (stop the engine first)
   solve    intrinsics per camera, extrinsics from one shared board view, then import into the
            engine (POST /api/v1/calibration/profiles) or write the profiles to a JSON file
   selftest render a synthetic multi-camera scene and check that `solve` recovers it
@@ -15,14 +15,15 @@ board's first inner corner (raised by --origin-height-m if the board is not on t
 Typical session, two cameras at indices 0 and 1 named as in the engine configuration:
   python scripts/calibrate_cameras.py board --out board.png        # print it flat, measure squares
   python scripts/calibrate_cameras.py capture --camera CAM-FRONT=0 --camera CAM-SIDE=1 --out calib
-     (SPACE saves a set: 15-30 sets with the board tilted all over each view, then a few with the
-      board flat on the floor at the training spot, seen by every camera; Q quits)
+     (SPACE saves lens views; F saves the explicitly marked floor reference; Q quits.
+      Hold the board still during each capture; USB cameras are not hardware-synchronized.)
   python scripts/calibrate_cameras.py solve --dir calib --square-m 0.04 --engine http://127.0.0.1:7700
 """
 import argparse
 import datetime
 import json
 import math
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -56,58 +57,125 @@ def cmd_board(a):
     board = make_board(a.cols, a.rows, 1.0, a.marker_ratio)
     px = a.square_px
     image = board.generateImage((a.cols * px, a.rows * px), marginSize=px // 2)
-    cv2.imwrite(a.out, image)
+    if not cv2.imwrite(a.out, image):
+        raise ValueError(f"Could not write board image: {a.out}")
     print(f"Wrote {a.out}: {a.cols}x{a.rows} squares, DICT_5X5_100. Print it flat without scaling, "
           f"measure one square edge in metres and pass it as --square-m to solve.")
 
 
+def camera_specs(specs):
+    cameras = []
+    for spec in specs:
+        name, sep, index = spec.partition("=")
+        if not sep or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name) or not index.isdecimal():
+            raise ValueError(f"Invalid camera specification: {spec!r}; use DEVICE_ID=index")
+        cameras.append((name, int(index)))
+    if len({name for name, _ in cameras}) != len(cameras) or len({index for _, index in cameras}) != len(cameras):
+        raise ValueError("Each camera must have a unique ID and system index.")
+    return cameras
+
+
+def next_set(directory, names):
+    stems = [int(f.stem) for name in names for f in (directory / name).iterdir()
+             if f.suffix.lower() in (".png", ".jpg") and f.stem.isdecimal()]
+    return max(stems, default=-1) + 1
+
+
+def save_capture(directory, names, frames, number, floor=False):
+    stem = f"{number:04d}"
+    paths = [directory / name / f"{stem}.png" for name in names]
+    if any(path.exists() for path in paths):
+        raise ValueError(f"Capture set {stem} already exists.")
+    written = []
+    try:
+        for path, frame in zip(paths, frames):
+            written.append(path)
+            if not cv2.imwrite(str(path), frame):
+                raise ValueError(f"Could not save {path}")
+        if floor:
+            marker = directory / "floor-origin.json"
+            temporary = marker.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"origin_set": stem}), encoding="utf-8")
+            temporary.replace(marker)
+    except Exception:
+        for path in written:
+            path.unlink(missing_ok=True)
+        raise
+    return stem
+
+
 def cmd_capture(a):
-    cams = []
-    for spec in a.camera:
-        name, index = spec.split("=")
-        cap = cv2.VideoCapture(int(index), cv2.CAP_MSMF if sys.platform == "win32" else cv2.CAP_ANY)
-        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, a.width)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, a.height)
-        if not cap.isOpened():
-            sys.exit(f"Camera {index} ({name}) could not be opened. Is the engine still running?")
-        (Path(a.out) / name).mkdir(parents=True, exist_ok=True)
-        cams.append((name, cap))
+    specs = camera_specs(a.camera)
+    directory = Path(a.out)
+    names = [name for name, _ in specs]
     board = make_board(a.cols, a.rows, 1.0, a.marker_ratio)
-    saved = len(list((Path(a.out) / cams[0][0]).glob("*.png")))
-    print("SPACE saves a set, Q quits.")
-    while True:
-        frames = []
-        for name, cap in cams:
-            ok, frame = cap.read()
-            if not ok:
-                sys.exit(f"{name}: no frame")
-            frames.append(frame)
-        tiles = []
-        for (name, _), frame in zip(cams, frames):
-            view = frame.copy()
-            found = detect(board, frame)
-            colour = (0, 200, 0) if found else (0, 0, 255)
-            if found:
-                for x, y in found[1]:
-                    cv2.circle(view, (int(x), int(y)), 4, colour, -1)
-            cv2.putText(view, f"{name} corners: {0 if not found else len(found[1])}", (20, 40),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1.0, colour, 2)
-            tiles.append(cv2.resize(view, (640, int(640 * view.shape[0] / view.shape[1]))))
-        cv2.imshow("bansayo calibration capture", np.hstack(tiles) if len(tiles) < 3 else
-                   np.vstack([np.hstack(tiles[i:i + 2] + ([np.zeros_like(tiles[0])] if len(tiles[i:i + 2]) == 1 else []))
-                              for i in range(0, len(tiles), 2)]))
-        key = cv2.waitKey(1) & 0xFF
-        if key == ord("q"):
-            break
-        if key == ord(" "):
-            for (name, _), frame in zip(cams, frames):
-                cv2.imwrite(str(Path(a.out) / name / f"{saved:04d}.png"), frame)
-            saved += 1
-            print(f"saved set {saved}")
-    for _, cap in cams:
-        cap.release()
-    cv2.destroyAllWindows()
+    cams = []
+    try:
+        for name, index in specs:
+            cap = cv2.VideoCapture(index, cv2.CAP_MSMF if sys.platform == "win32" else cv2.CAP_ANY)
+            cams.append(cap)
+            if not cap.isOpened():
+                raise ValueError(f"Camera {index} ({name}) could not be opened. Is the engine still running?")
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, a.width)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, a.height)
+            (directory / name).mkdir(parents=True, exist_ok=True)
+        saved = next_set(directory, names)
+        print("SPACE: lens view; F: floor reference (all cameras must see it); Q: quit. Hold board still.")
+        while True:
+            # Grab first to reduce sequential capture delay; this is not hardware synchronization.
+            for name, cap in zip(names, cams):
+                if not cap.grab():
+                    raise ValueError(f"{name}: no frame")
+            frames, detections, tiles = [], [], []
+            for name, cap in zip(names, cams):
+                ok, frame = cap.retrieve()
+                if not ok or frame is None:
+                    raise ValueError(f"{name}: no frame")
+                if frame.shape[:2] != (a.height, a.width):
+                    raise ValueError(f"{name}: got {frame.shape[1]}x{frame.shape[0]}, expected {a.width}x{a.height}; match engine resolution.")
+                frames.append(frame)
+                view = frame.copy()
+                found = detect(board, frame)
+                detections.append(found is not None)
+                colour = (0, 200, 0) if found else (0, 0, 255)
+                if found:
+                    for x, y in found[1]:
+                        cv2.circle(view, (int(x), int(y)), 4, colour, -1)
+                cv2.putText(view, f"{name} corners: {0 if not found else len(found[1])}", (20, 40),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1.0, colour, 2)
+                tiles.append(cv2.resize(view, (640, int(640 * a.height / a.width))))
+            cv2.imshow("bansayo calibration capture", np.hstack(tiles) if len(tiles) < 3 else
+                       np.vstack([np.hstack(tiles[i:i + 2] + ([np.zeros_like(tiles[0])] if len(tiles[i:i + 2]) == 1 else []))
+                                  for i in range(0, len(tiles), 2)]))
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord("q"):
+                break
+            if key in (ord(" "), ord("f")):
+                floor = key == ord("f")
+                if (floor and not all(detections)) or not any(detections):
+                    print("Not saved: board must be visible" + (" in every camera." if floor else " in at least one camera."))
+                    continue
+                stem = save_capture(directory, names, frames, saved, floor)
+                print(f"Saved {'floor reference' if floor else 'lens set'} {stem}")
+                saved += 1
+    finally:
+        for cap in cams:
+            cap.release()
+        cv2.destroyAllWindows()
+
+
+def floor_origin(directory, explicit):
+    if explicit is not None:
+        return explicit
+    marker = Path(directory) / "floor-origin.json"
+    try:
+        origin = json.loads(marker.read_text(encoding="utf-8"))["origin_set"]
+        if not isinstance(origin, str) or not origin:
+            raise ValueError("invalid origin set")
+        return origin
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ValueError("Select a floor reference with F during capture, or specify --origin-set explicitly.") from error
 
 
 def rot_to_quat(r):
@@ -144,6 +212,9 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
     With `lenses` ({device: (K, dist, (w, h))}), intrinsics are reused instead of solved: only the
     room's extrinsics are returned, so another room needs one shared floor view, not a lens session.
     """
+    if not math.isfinite(square_m) or square_m <= 0 or not math.isfinite(origin_height_m) or origin_height_m < 0:
+        raise ValueError("Board square size must be positive and floor height nonnegative.")
+    origin_set = floor_origin(directory, origin_set)
     board = make_board(cols, rows, square_m, square_m * marker_ratio)
     cameras = sorted(p for p in Path(directory).iterdir() if p.is_dir())
     if not cameras:
@@ -153,10 +224,19 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
         detections[cam.name] = {}
         for f in sorted(cam.glob("*.png")) + sorted(cam.glob("*.jpg")):
             image = cv2.imread(str(f))
-            sizes[cam.name] = (image.shape[1], image.shape[0])
+            if image is None:
+                raise ValueError(f"Unreadable calibration image: {f}")
+            size = (image.shape[1], image.shape[0])
+            if cam.name in sizes and sizes[cam.name] != size:
+                raise ValueError(f"{cam.name}: mixed image resolutions; use a clean capture directory.")
+            sizes[cam.name] = size
+            if f.stem in detections[cam.name]:
+                raise ValueError(f"{cam.name}: duplicate capture set {f.stem}")
             found = detect(board, image)
             if found:
                 detections[cam.name][f.stem] = found
+        if cam.name not in sizes:
+            raise ValueError(f"{cam.name}: no calibration images.")
     profiles, report, intrinsics = [], {}, {}
     for name, views in detections.items():
         if lenses is not None:
@@ -175,6 +255,8 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
         img = [v[1] for v in views.values()]
         rms, k, dist, _, _ = cv2.calibrateCamera(obj, img, sizes[name], None, None)
         dist = dist.ravel().tolist()[:5] + [0.0] * max(0, 5 - dist.size)
+        if not np.isfinite(k).all() or not np.isfinite(dist).all() or min(k[0, 0], k[1, 1]) <= 0 or not math.isfinite(rms):
+            raise ValueError(f"{name}: invalid intrinsic solution.")
         if rms > MAX_INTRINSIC_RMS_PX:
             raise ValueError(f"{name}: intrinsic RMS {rms:.2f} px exceeds {MAX_INTRINSIC_RMS_PX}; "
                              f"remove blurred images or capture more varied views")
@@ -186,13 +268,8 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
         }, {"rms_px": rms, "views": len(views)}))
         report[name] = {"intrinsic_rms_px": rms}
     shared = set.intersection(*(set(v) for v in detections.values()))
-    if origin_set is None:
-        if not shared:
-            raise ValueError("No image set shows the board to every camera; capture one with the board "
-                             "flat on the floor where all cameras see it")
-        origin_set = max(shared, key=lambda s: sum(len(detections[c][s][0]) for c in detections))
-    elif origin_set not in shared:
-        raise ValueError(f"set {origin_set} does not show the board to every camera")
+    if origin_set not in shared:
+        raise ValueError(f"Floor set {origin_set} does not show the board to every camera; capture it again with F.")
     up = None
     for name in detections:
         obj, img = detections[name][origin_set]
@@ -202,10 +279,13 @@ def solve(directory, cols, rows, square_m, marker_ratio, origin_set=None, origin
             raise ValueError(f"{name}: board pose could not be solved in set {origin_set}")
         projected, _ = cv2.projectPoints(obj, rvec, tvec, k, dist)
         pnp_rms = float(np.sqrt(np.mean(np.sum((projected.reshape(-1, 2) - img) ** 2, axis=1))))
-        if pnp_rms > MAX_EXTRINSIC_RMS_PX:
+        if not math.isfinite(pnp_rms) or pnp_rms > MAX_EXTRINSIC_RMS_PX:
             raise ValueError(f"{name}: board pose RMS {pnp_rms:.2f} px exceeds {MAX_EXTRINSIC_RMS_PX}")
         r_cb, _ = cv2.Rodrigues(rvec)
         centre_b = (-r_cb.T @ tvec).ravel()
+        depths = (r_cb @ obj.T + tvec.reshape(3, 1))[2]
+        if not np.isfinite(centre_b).all() or not np.isfinite(depths).all() or np.any(depths <= 0):
+            raise ValueError(f"{name}: invalid floor pose or board behind camera.")
         # The floor normal points towards the cameras: the board's +z or -z, decided once.
         if up is None:
             up = 1.0 if centre_b[2] > 0 else -1.0
@@ -371,7 +451,10 @@ def main():
     s = sub.add_parser("selftest")
     s.set_defaults(func=cmd_selftest)
     a = p.parse_args()
-    a.func(a)
+    try:
+        a.func(a)
+    except (ValueError, OSError, cv2.error) as error:
+        p.exit(1, f"Calibration failed: {error}\n")
 
 
 if __name__ == "__main__":

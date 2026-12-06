@@ -22,6 +22,17 @@ jobs:
       - run: node scripts/verify-gate1.mjs
       - run: node scripts/verify-gate2.mjs
 
+  camera-calibration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install opencv-python-headless==4.10.0.84 numpy==1.26.4
+      - run: python -m unittest discover -s scripts -p test_calibrate_cameras.py
+      - run: python scripts/calibrate_cameras.py selftest
+
   simulator-acceptance:
     runs-on: ubuntu-latest
     steps:

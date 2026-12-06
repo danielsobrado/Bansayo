@@ -14,9 +14,10 @@ pub struct FrameStats {
 
 impl FrameStats {
     pub fn frame(&mut self, t_us: u64) {
-        if let Some(last) = self.last_us
-            && t_us > last
-        {
+        if self.last_us.is_some_and(|last| t_us <= last) {
+            return;
+        }
+        if let Some(last) = self.last_us {
             if self.intervals_us.len() == WINDOW_FRAMES {
                 self.intervals_us.pop_front();
             }
@@ -25,9 +26,10 @@ impl FrameStats {
         self.last_us = Some(t_us);
     }
 
-    /// After a reconnect the gap to the first frame is not a frame interval.
+    /// A reconnect starts a new timing window; the old mode and rate may no longer apply.
     pub fn restart(&mut self) {
         self.last_us = None;
+        self.intervals_us.clear();
     }
 
     pub fn summary(&self) -> Option<FrameTiming> {
@@ -81,6 +83,17 @@ mod tests {
     }
 
     #[test]
+    fn out_of_order_timestamps_do_not_move_the_interval_anchor() {
+        let mut s = FrameStats::default();
+        for t in [1000, 2000, 1500, 2000, 3000] {
+            s.frame(t);
+        }
+        let timing = s.summary().unwrap();
+        assert_eq!(timing.window_frames, 2);
+        assert_eq!(timing.mean_interval_ms, 1.0);
+    }
+
+    #[test]
     fn a_camera_asked_for_120_that_delivers_30_is_measured_at_30() {
         let mut s = FrameStats::default();
         let mut t = 0;
@@ -92,10 +105,10 @@ mod tests {
         assert!((29.5..30.5).contains(&m.measured_fps), "{m:?}");
         s.restart();
         s.frame(t + 5_000_000);
-        assert_eq!(
-            s.summary().unwrap().window_frames,
-            59,
-            "reconnect gap is not an interval"
-        );
+        assert!(s.summary().is_none(), "old timing must not survive reconnect");
+        s.frame(t + 5_010_000);
+        s.frame(t + 5_020_000);
+        assert_eq!(s.summary().unwrap().window_frames, 2);
+        assert!((s.summary().unwrap().measured_fps - 100.0).abs() < 0.01);
     }
 }

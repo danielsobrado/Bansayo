@@ -104,22 +104,25 @@ pub fn select<'a>(selector: &Selector, present: &'a [Present]) -> Result<&'a Pre
                 .is_some_and(|i| i.contains(h.as_str()))
         })
     };
-    if let Some(serial) = lower(&selector.serial) {
-        return present
+    let serial = lower(&selector.serial);
+    let endpoint = lower(&selector.interface_id)
+        .and_then(|endpoint| identity_from_endpoint("", &endpoint).interface_id);
+    if selector.interface_id.is_some() && endpoint.is_none() {
+        return Err(MatchError::NotFound);
+    }
+    if serial.is_some() || endpoint.is_some() || hardware.is_some() {
+        let found: Vec<&Present> = present
             .iter()
             .filter(fits_hardware)
-            .find(|p| p.identity.serial.as_deref() == Some(serial.as_str()))
-            .ok_or(MatchError::NotFound);
-    }
-    if let Some(endpoint) = lower(&selector.interface_id) {
-        let endpoint = identity_from_endpoint("", &endpoint).interface_id;
-        return present
-            .iter()
-            .find(|p| p.identity.interface_id == endpoint)
-            .ok_or(MatchError::NotFound);
-    }
-    if hardware.is_some() {
-        let found: Vec<&Present> = present.iter().filter(fits_hardware).collect();
+            .filter(|p| {
+                serial
+                    .as_ref()
+                    .is_none_or(|s| p.identity.serial.as_ref() == Some(s))
+                    && endpoint
+                        .as_ref()
+                        .is_none_or(|e| p.identity.interface_id.as_ref() == Some(e))
+            })
+            .collect();
         return match found.as_slice() {
             [one] => Ok(one),
             [] => Err(MatchError::NotFound),
@@ -261,6 +264,28 @@ mod tests {
         assert_eq!(select(&pinned, &present).unwrap().index, 1);
         // Same pin with the cameras enumerated the other way round.
         assert_eq!(select(&pinned, &[cam(0, B), cam(1, A)]).unwrap().index, 0);
+    }
+
+    #[test]
+    fn duplicate_serial_requires_disambiguation_and_all_selectors_must_match() {
+        let present = [cam(0, SERIAL), cam(1, SERIAL)];
+        let by_serial = Selector {
+            serial: Some("4C7A1F2E".into()),
+            ..Default::default()
+        };
+        assert!(matches!(
+            select(&by_serial, &present),
+            Err(MatchError::Ambiguous(v)) if v.len() == 2
+        ));
+        let contradictory = Selector {
+            hardware_id: Some("vid_0c45&pid_6369".into()),
+            interface_id: Some(SERIAL.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            select(&contradictory, &present),
+            Err(MatchError::NotFound)
+        );
     }
 
     #[test]
