@@ -42,7 +42,7 @@ export function parseLine(line: string): Frame | null {
       typeof x.left_phase !== "string" || typeof x.right_phase !== "string" ||
       typeof x.tracking !== "boolean" || !(x.completed === null || typeof x.completed === "string") ||
       !Array.isArray(x.landmarks) || x.landmarks.length !== 33 ||
-      !x.landmarks.every(p => p === null || (Array.isArray(p) && p.length === 3 && p.every(finite) && p[2] >= 0 && p[2] <= 1)))
+      !x.landmarks.every(p => p === null || (Array.isArray(p) && p.length === 3 && p.every(finite) && finite(p[2]) && p[2] >= 0 && p[2] <= 1)))
     throw Error("Invalid pose record");
   const t = x.trace ?? null;
   if (t !== null && (!object(t) || typeof t.reason !== "string" || !nullable(t.delta_ms) ||
