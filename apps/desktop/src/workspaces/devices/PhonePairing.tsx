@@ -31,9 +31,8 @@ export function PhonePairing() {
         host: url.hostname.replace(/^\[|\]$/g, ""),
         port: url.port || "443",
         tls: "1",
-        token: pairing.token,
       });
-      return "bansayo://pair?" + params.toString();
+      return "bansayo://pair?" + params.toString() + "#" + encodeURIComponent(pairing.token);
     } catch { return null; }
   })();
 

@@ -59,7 +59,7 @@ data class Connection private constructor(val host: String, val port: Int, val t
             val host = uri.getQueryParameter("host") ?: return null
             val portText = uri.getQueryParameter("port")
             val port = if (portText == null) 443 else portText.toIntOrNull() ?: return null
-            return validated(host, port, uri.getQueryParameter("token") ?: return null)
+            return validated(host, port, uri.fragment ?: return null)
         }
     }
 }

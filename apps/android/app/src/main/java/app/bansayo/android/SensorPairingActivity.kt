@@ -55,6 +55,7 @@ class SensorPairingActivity : ComponentActivity() {
     private var sending = false
     private var connecting = false
     private var pendingTelemetry: ByteArray? = null
+    private var pendingTelemetryCode: String? = null
     private var connectionGeneration = 0
     private var setupWifi: SetupWifiConnection? = null
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -245,9 +246,10 @@ class SensorPairingActivity : ComponentActivity() {
         if (SensorPairingCrypto.sensorId(text) == null) {
             status.text = "Update the sensor firmware to enable secure telemetry pairing."; return
         }
-        if (code.text.toString().trim() != text.trim()) {
+        if (pendingTelemetryCode != text.trim()) {
             pendingTelemetry?.fill(0)
             pendingTelemetry = null
+            pendingTelemetryCode = null
         }
         code.setText(text)
         step = 1
@@ -307,7 +309,10 @@ class SensorPairingActivity : ComponentActivity() {
         previous.isEnabled = false
         stop.isEnabled = false
         status.text = "Sending encrypted setup… Please keep this screen open."
-        val telemetry = (pendingTelemetry ?: SecureImuWire.freshKey().also { pendingTelemetry = it }).copyOf()
+        val telemetry = (pendingTelemetry ?: SecureImuWire.freshKey().also {
+            pendingTelemetry = it
+            pendingTelemetryCode = code.text.toString().trim()
+        }).copyOf()
         worker.execute {
             val result = runCatching {
                 val request = try {
@@ -384,6 +389,7 @@ class SensorPairingActivity : ComponentActivity() {
         releaseWifi()
         pendingTelemetry?.fill(0)
         pendingTelemetry = null
+        pendingTelemetryCode = null
         code.text.clear()
         password.text.clear()
         worker.shutdown()

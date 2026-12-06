@@ -96,7 +96,7 @@ class SensorLabActivity : ComponentActivity() {
         screen(scroll(column(securityNotice, home, wizard, pick, mount, reference, navigation,
             button("Show / hide advanced diagnostics") { advanced = !advanced; render() },
             diagnostics)), title = "Sensor Lab", settingsAction = false)
-        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard(intent.getStringExtra(EXTRA_SENSOR_ID)) else render()
+        if (!handleGuidedIntent(intent)) render()
         devices.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -120,7 +120,16 @@ class SensorLabActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard(intent.getStringExtra(EXTRA_SENSOR_ID))
+        handleGuidedIntent(intent)
+    }
+
+    private fun handleGuidedIntent(intent: Intent): Boolean {
+        if (!intent.getBooleanExtra(EXTRA_GUIDED, false)) return false
+        val expected = intent.getStringExtra(EXTRA_SENSOR_ID)
+        intent.removeExtra(EXTRA_GUIDED)
+        intent.removeExtra(EXTRA_SENSOR_ID)
+        startWizard(expected)
+        return true
     }
 
     private fun manageAssignments() {

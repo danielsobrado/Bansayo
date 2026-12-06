@@ -10,12 +10,26 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 fn request(addr: SocketAddr, path: &str, token: Option<&str>) -> (u16, Value) {
+    request_with_forwarding(addr, path, token, false)
+}
+
+fn request_with_forwarding(
+    addr: SocketAddr,
+    path: &str,
+    token: Option<&str>,
+    forwarded: bool,
+) -> (u16, Value) {
     let mut s = std::net::TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     let auth = token.map_or(String::new(), |t| format!("Authorization: Bearer {t}\r\n"));
+    let marker = if forwarded {
+        "X-Bansayo-Remote: 1\r\n"
+    } else {
+        ""
+    };
     write!(
         s,
-        "GET /api/v1/{path} HTTP/1.1\r\nHost: {addr}\r\n{auth}Connection: close\r\n\r\n"
+        "GET /api/v1/{path} HTTP/1.1\r\nHost: {addr}\r\n{auth}{marker}Connection: close\r\n\r\n"
     )
     .unwrap();
     let mut r = String::new();
@@ -84,6 +98,19 @@ async fn lan_mode_needs_the_token_from_other_machines() {
         std::fs::read_to_string(dir.path().join("data/lan-token")).unwrap(),
         token
     );
+    let forwarded_token = token.clone();
+    let forwarded = tokio::task::spawn_blocking(move || {
+        (
+            request_with_forwarding(local, "state", None, true),
+            request_with_forwarding(local, "state", Some(&forwarded_token), true),
+            request_with_forwarding(local, "lan/pairing", Some(&forwarded_token), true),
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(forwarded.0.0, 401);
+    assert_eq!(forwarded.1.0, 200);
+    assert_eq!(forwarded.2.0, 403);
     let Some(host) = pairing["data"]["host"].as_str().map(str::to_owned) else {
         eprintln!("no LAN address on this machine; network half skipped");
         engine.shutdown().await.unwrap();
