@@ -1,6 +1,11 @@
 package app.bansayo.android
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import app.bansayo.android.sensors.SetupWifiConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -40,11 +45,19 @@ class SensorPairingActivity : ComponentActivity() {
     private val port by lazy { field("UDP port", number = true) }
     private val status by lazy { label("Scan the QR code displayed by the sensor.") }
     private val submit by lazy { primaryButton("Next") { advance() } }
-    private val previous by lazy { button("Back") { if (!sending && step > 0) { step--; render() } } }
+    private val previous by lazy { button("Back") { goBack() } }
     private val stage by lazy { column(padding = 0) }
     private val stepTitle by lazy { title("", 22f) }
     private var step = 0
     private var sending = false
+    private var connecting = false
+    private var connectionGeneration = 0
+    private var setupWifi: SetupWifiConnection? = null
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (step != 2 || sending || isFinishing) return@registerForActivityResult
+        if (hasWifiPermission()) connectAutomatically()
+        else status.text = "Permission not granted. Use Wi-Fi settings to connect manually."
+    }
     private val sensorScanner = registerForActivityResult(ScanContract()) { result ->
         if (step == 0 && !sending) result.contents?.let(::acceptCode)
     }
@@ -64,13 +77,74 @@ class SensorPairingActivity : ComponentActivity() {
             stop)), title = "Sensor setup", settingsAction = false)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (sending) return
-                if (step > 0) { step--; render() } else finish()
+                goBack()
             }
         })
         render()
         intent.data?.toString()?.let(::acceptCode)
         intent.data = null
+    }
+
+    private fun goBack() {
+        if (sending) return
+        releaseWifi()
+        if (step > 0) { step--; render() } else finish()
+    }
+
+    private fun releaseWifi() {
+        connectionGeneration++
+        connecting = false
+        setupWifi?.close()
+        setupWifi = null
+    }
+
+    private fun wifiPermissions(): Array<String> = if (Build.VERSION.SDK_INT >= 33)
+        arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    private fun hasWifiPermission(): Boolean =
+        checkSelfPermission(wifiPermissions().first()) == PackageManager.PERMISSION_GRANTED
+
+    private fun connectAutomatically() {
+        if (Build.VERSION.SDK_INT < 29 || connecting || sending) return
+        val setupSsid = SensorPairingCrypto.setupSsid(code.text.toString()) ?: return
+        if (!hasWifiPermission()) {
+            permissions.launch(wifiPermissions())
+            return
+        }
+        val manager = connectivity ?: return
+        val key = runCatching { SensorPairingCrypto.key(code.text.toString()) }.getOrNull() ?: return
+        val passphrase = try { SensorPairingCrypto.apPassword(key) } finally { key.fill(0) }
+        releaseWifi()
+        val generation = connectionGeneration
+        connecting = true
+        submit.isEnabled = false
+        status.text = "Approve the Android connection request."
+        try {
+            setupWifi = SetupWifiConnection(manager).also { wifi ->
+                wifi.connect(setupSsid, passphrase, available = { network ->
+                    runOnUiThread {
+                        if (generation == connectionGeneration && connecting && !isDestroyed && !isFinishing) {
+                            connecting = false
+                            send(network)
+                        }
+                    }
+                }, unavailable = {
+                    runOnUiThread {
+                        if (generation == connectionGeneration && connecting && !isDestroyed && !isFinishing) {
+                            releaseWifi()
+                            submit.isEnabled = true
+                            status.text = "Could not join the sensor. Retry or use Wi-Fi settings."
+                        }
+                    }
+                })
+            }
+        } catch (error: Exception) {
+            releaseWifi()
+            submit.isEnabled = true
+            Log.w(TAG, "Automatic Wi-Fi connection unavailable: " + error.javaClass.simpleName)
+            status.text = "Automatic connection unavailable. Use Wi-Fi settings or retry."
+        }
     }
 
     private fun scan(wifi: Boolean) {
@@ -111,8 +185,16 @@ class SensorPairingActivity : ComponentActivity() {
                 stage.addView(label("The receiver address and port are detected automatically."))
             }
             2 -> {
-                stage.addView(label("Join the temporary network shown on the sensor. Return here and tap Connect to send encrypted settings."))
-                stage.addView(button("Open Wi-Fi settings") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) })
+                val automatic = Build.VERSION.SDK_INT >= 29 && SensorPairingCrypto.setupSsid(code.text.toString()) != null
+                stage.addView(label(if (automatic) "Tap Connect and approve the Android Wi-Fi request. Settings are sent automatically."
+                    else "Join the temporary network shown on the sensor, then return and tap Connect."))
+                stage.addView(button("Manual Wi-Fi settings") {
+                    if (!sending) {
+                        releaseWifi()
+                        submit.isEnabled = true
+                        startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    }
+                })
                 stage.addView(label("Setup is encrypted. Training UDP itself is not yet encrypted; use a trusted private network."))
             }
         }
@@ -124,7 +206,7 @@ class SensorPairingActivity : ComponentActivity() {
     }
 
     private fun advance() {
-        if (sending) return
+        if (sending || connecting) return
         when (step) {
             0 -> acceptCode(code.text.toString())
             1 -> {
@@ -137,7 +219,12 @@ class SensorPairingActivity : ComponentActivity() {
                 step = 2
                 render()
             }
-            2 -> send()
+            2 -> {
+                val manual = setupNetwork()
+                if (manual != null) send(manual)
+                else if (Build.VERSION.SDK_INT >= 29 && SensorPairingCrypto.setupSsid(code.text.toString()) != null) connectAutomatically()
+                else status.text = "Join the sensor network in Wi-Fi settings first."
+            }
         }
     }
 
@@ -178,19 +265,22 @@ class SensorPairingActivity : ComponentActivity() {
         }
     }
 
-    private fun send() {
+    private fun send(network: Network) {
         val key = runCatching { SensorPairingCrypto.key(code.text.toString()) }.getOrElse {
+            releaseWifi()
+            submit.isEnabled = true
             status.text = "Scan or enter a valid pairing code."; return
         }
-        val network = setupNetwork()
         val name = ssid.text.toString()
         val pass = password.text.toString()
         val ip = target.text.toString().trim()
         val udpPort = port.text.toString().toIntOrNull()
-        if (network == null || name.toByteArray().size !in 1..32 || pass.toByteArray().size !in 8..63 ||
+        if (name.toByteArray().size !in 1..32 || pass.toByteArray().size !in 8..63 ||
             !validIpv4(ip) || udpPort == null || udpPort !in 1024..65535) {
             key.fill(0)
-            status.text = "Check Wi-Fi credentials, receiver IPv4 and port; join the sensor setup Wi-Fi first."
+            releaseWifi()
+            submit.isEnabled = true
+            status.text = "Check the training network details. Go Back to correct them."
             return
         }
         sending = true
@@ -230,6 +320,7 @@ class SensorPairingActivity : ComponentActivity() {
             key.fill(0)
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
+                releaseWifi()
                 sending = false
                 submit.isEnabled = true
                 previous.isEnabled = true
@@ -256,10 +347,14 @@ class SensorPairingActivity : ComponentActivity() {
     }
 
     override fun finish() {
-        if (!sending) super.finish()
+        if (!sending) {
+            releaseWifi()
+            super.finish()
+        }
     }
 
     override fun onDestroy() {
+        releaseWifi()
         code.text.clear()
         password.text.clear()
         worker.shutdown()

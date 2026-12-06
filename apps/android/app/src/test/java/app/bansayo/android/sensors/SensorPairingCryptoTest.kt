@@ -14,6 +14,18 @@ class SensorPairingCryptoTest {
         assertThrows(IllegalArgumentException::class.java) { SensorPairingCrypto.key("bansayo://pair?token=abc") }
     }
 
+    @Test fun validatesAutomaticSetupCodeAndPasswordVector() {
+        val hex = key.joinToString("") { "%02x".format(it) }
+        val code = "bansayo://sensor-pair?ap=Bansayo-A1B2C3#" + hex
+        assertEquals("Bansayo-A1B2C3", SensorPairingCrypto.setupSsid(code))
+        assertArrayEquals(key, SensorPairingCrypto.key(code))
+        assertEquals("700416f8feb740db403de12b", SensorPairingCrypto.apPassword(key))
+        assertNull(SensorPairingCrypto.setupSsid(SensorPairingCrypto.PREFIX + hex))
+        assertThrows(IllegalArgumentException::class.java) {
+            SensorPairingCrypto.key(code.replace("Bansayo-A1B2C3", "OtherNetwork"))
+        }
+    }
+
     @Test fun encryptsAndAuthenticatesConfirmation() {
         val plain = "ssid=private&password=secret".toByteArray()
         val packet = SensorPairingCrypto.encrypt(key, plain)

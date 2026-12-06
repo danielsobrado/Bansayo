@@ -217,7 +217,20 @@ esp_err_t tracker_provision_run(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_AP, &ap), TAG, "AP config");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "AP start");
     esp_fill_random(pairing_key, sizeof(pairing_key));
-    char uri[96] = "bansayo://sensor-pair#";
+    if (!pairing_ap_password(pairing_key, (char *)ap.ap.password)) {
+        pairing_wipe(pairing_key, sizeof(pairing_key));
+        esp_wifi_stop();
+        return ESP_FAIL;
+    }
+    const esp_err_t updated = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    if (updated != ESP_OK) {
+        pairing_wipe(pairing_key, sizeof(pairing_key));
+        pairing_wipe(ap.ap.password, sizeof(ap.ap.password));
+        esp_wifi_stop();
+        return updated;
+    }
+    char uri[128];
+    snprintf(uri, sizeof(uri), "bansayo://sensor-pair?ap=%s#", (char *)ap.ap.ssid);
     const size_t prefix = strlen(uri);
     for (size_t i = 0; i < sizeof(pairing_key); ++i)
         snprintf(uri + prefix + 2*i, 3, "%02x", (unsigned)pairing_key[i]);
@@ -232,6 +245,7 @@ esp_err_t tracker_provision_run(void)
     if (result == ESP_OK) result = httpd_register_uri_handler(server, &post);
     if (result == ESP_OK) {
         tracker_display_pairing((char *)ap.ap.ssid, (char *)ap.ap.password, uri);
+        pairing_wipe(ap.ap.password, sizeof(ap.ap.password));
         pairing_wipe(uri, sizeof(uri));
         for (unsigned i = 0; i < SETUP_SECONDS && !atomic_load(&saved); ++i)
             vTaskDelay(pdMS_TO_TICKS(1000));
@@ -239,6 +253,7 @@ esp_err_t tracker_provision_run(void)
     if (server) httpd_stop(server);
     pairing_wipe(pairing_key, sizeof(pairing_key));
     pairing_wipe(uri, sizeof(uri));
+    pairing_wipe(ap.ap.password, sizeof(ap.ap.password));
     esp_wifi_stop();
     if (atomic_load(&saved)) {
         vTaskDelay(pdMS_TO_TICKS(500));

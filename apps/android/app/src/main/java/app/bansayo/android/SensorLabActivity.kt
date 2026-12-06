@@ -51,9 +51,12 @@ class SensorLabActivity : ComponentActivity() {
     private val navigation by lazy { column(row(back, next),
         button("Stop wizard") { step = -1; selectedId = null; render() }, padding = 0) }
     private val securityNotice by lazy { label("Experimental sensor link: telemetry is not authenticated or encrypted. Use a private network.") }
+    private val savedDevices by lazy { label() }
     private val home by lazy { column(
         primaryButton("Add new sensor") { startActivity(Intent(this, SensorPairingActivity::class.java)) },
-        button("Use or recalibrate existing sensor") { startWizard() }, padding = 0) }
+        button("Use or recalibrate existing sensor") { startWizard() },
+        savedDevices,
+        button("Manage mounting locations") { manageAssignments() }, padding = 0) }
     private val pick by lazy { column(heading("Choose sensor"), devices, padding = 0) }
     private val mount by lazy { column(heading("Mounting location"), placement, padding = 0) }
     private val reference by lazy { column(heading("Stationary reference"),
@@ -112,6 +115,28 @@ class SensorLabActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_GUIDED, false)) startWizard()
     }
 
+    private fun manageAssignments() {
+        val assignments = prefs.all.entries.filter { it.value is String && it.value != "Unassigned" }
+            .sortedBy { it.value.toString() }
+        if (assignments.isEmpty()) {
+            Toast.makeText(this, "No saved mounting locations.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Remove a mounting assignment")
+            .setItems(assignments.map { "${it.value} · ${it.key}" }.toTypedArray()) { _, index ->
+                val entry = assignments[index]
+                AlertDialog.Builder(this).setTitle("Remove ${entry.value}?")
+                    .setMessage("This clears the mounting location and reference for this sensor only.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Remove") { _, _ ->
+                        prefs.edit().remove(entry.key).apply()
+                        registry?.clearReference(entry.key)
+                        if (devices.selected() == entry.key) placement.setSelection(0)
+                        refresh()
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     private fun startWizard() {
         selectedId = null
         step = 0
@@ -152,7 +177,7 @@ class SensorLabActivity : ComponentActivity() {
         next.isEnabled = when (step) {
             0 -> live
             1 -> live && id == devices.selected() && placement.selected() != null && placement.selected() != "Unassigned"
-            2 -> live && assigned && sensor?.referencePose != null
+            2 -> live && assigned && id == devices.selected() && sensor?.referencePose != null
             else -> false
         }
         guidance.text = when (step) {
@@ -222,8 +247,24 @@ class SensorLabActivity : ComponentActivity() {
     private fun saveAssignment(): Boolean {
         val id = devices.selected() ?: return false
         val position = placement.selected() ?: return false
-        if (position != "Unassigned" && prefs.all.any { it.key != id && it.value == position }) {
-            Toast.makeText(this, "Location already assigned. Unassign the other device first.", Toast.LENGTH_LONG).show()
+        if (position == "Unassigned") return false
+        val conflict = prefs.all.entries.firstOrNull { it.key != id && it.value == position }
+        if (conflict != null) {
+            AlertDialog.Builder(this).setTitle("Replace sensor at $position?")
+                .setMessage("The previous sensor's mounting assignment and reference will be removed.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Replace") { _, _ ->
+                    if (step != 1 || selectedId != id || devices.selected() != id || placement.selected() != position) return@setPositiveButton
+                    val now = SystemClock.elapsedRealtime()
+                    val live = registry?.snapshots(now)?.any { it.packet.id == id && now - it.receivedMs <= config.staleMs } == true
+                    if (!live || errorMessage != null) return@setPositiveButton
+                    prefs.edit().remove(conflict.key).putString(id, position).apply()
+                    registry?.clearReference(conflict.key)
+                    registry?.clearReference(id)
+                    step = 2
+                    render()
+                    refresh()
+                }.show()
             return false
         }
         if (prefs.getString(id, "Unassigned") != position) registry?.clearReference(id)
@@ -257,6 +298,11 @@ class SensorLabActivity : ComponentActivity() {
         address.text = if (ips.isEmpty()) "No local IPv4 detected · UDP ${config.port}"
             else ips.joinToString("\n") { "$it · UDP ${config.port}" }
         val snapshots = registry?.snapshots(now).orEmpty()
+        val liveIds = snapshots.filter { now - it.receivedMs <= config.staleMs }.map { it.packet.id }.toSet()
+        val assignments = prefs.all.entries.filter { it.value is String && it.value != "Unassigned" }
+            .sortedBy { it.value.toString() }
+        savedDevices.text = if (assignments.isEmpty()) "No saved mounting locations"
+            else assignments.joinToString("\n") { "${it.value} · ${if (it.key in liveIds) "Online" else "Offline"}" }
         val keys = snapshots.filter { now - it.receivedMs <= config.staleMs }.map { it.packet.id }.sorted()
         if (known != keys) {
             val previous = if (step > 0) selectedId else devices.selected()

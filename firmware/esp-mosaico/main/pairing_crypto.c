@@ -2,6 +2,7 @@
 #include "esp_random.h"
 #include "psa/crypto.h"
 #include <string.h>
+#include <stdio.h>
 
 static const uint8_t request_aad[] = "bansayo.sensor.setup.v1.request";
 static const uint8_t reply_aad[] = "bansayo.sensor.setup.v1.reply";
@@ -58,4 +59,26 @@ bool pairing_encrypt_reply(const uint8_t key[PAIRING_KEY_BYTES], const uint8_t r
     psa_destroy_key(id);
     *written = PAIRING_NONCE_BYTES + encrypted;
     return status == PSA_SUCCESS;
+}
+
+bool pairing_ap_password(const uint8_t key[PAIRING_KEY_BYTES], char out[PAIRING_AP_PASSWORD_BYTES])
+{
+    static const uint8_t domain[] = "bansayo.sensor.setup.v2.ap";
+    uint8_t input[sizeof(domain) - 1 + PAIRING_KEY_BYTES];
+    uint8_t hash[32];
+    size_t written = 0;
+    memcpy(input, domain, sizeof(domain) - 1);
+    memcpy(input + sizeof(domain) - 1, key, PAIRING_KEY_BYTES);
+    const psa_status_t init = psa_crypto_init();
+    const psa_status_t status = init == PSA_SUCCESS
+        ? psa_hash_compute(PSA_ALG_SHA_256, input, sizeof(input), hash, sizeof(hash), &written) : init;
+    pairing_wipe(input, sizeof(input));
+    if (status != PSA_SUCCESS || written != sizeof(hash)) {
+        pairing_wipe(hash, sizeof(hash));
+        return false;
+    }
+    for (size_t i = 0; i < (PAIRING_AP_PASSWORD_BYTES - 1) / 2; ++i)
+        snprintf(out + 2*i, 3, "%02x", (unsigned)hash[i]);
+    pairing_wipe(hash, sizeof(hash));
+    return true;
 }

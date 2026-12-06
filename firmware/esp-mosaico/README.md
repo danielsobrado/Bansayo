@@ -108,8 +108,10 @@ For a memory soak, save the serial monitor output after warm-up and run `node sc
 Tap **Wi-Fi setup** on the display-enabled sensor, then open Sensor Lab → Add new sensor.
 Scan the one-time sensor QR or paste its pairing link. While connected to your training Wi-Fi,
 scan its sharing QR or enter its credentials. The phone derives the receiver IPv4 and configured
-UDP port. Join the temporary WPA2 sensor network using the displayed temporary password, return
-to Bansayo and tap Connect. The setup endpoint rejects plaintext forms; there is no plaintext
+UDP port. Tap Connect and approve Android's local Wi-Fi request (Android 10+ with
+the updated sensor QR). The temporary WPA2 password is derived from the optical key and
+is never transmitted as setup payload. Older phones, older QR formats or denied permissions
+can use the displayed temporary network name and password in Wi-Fi settings instead. The setup endpoint rejects plaintext forms; there is no plaintext
 fallback. Older firmware must be reflashed or configured locally via USB/menuconfig.
 
 The optical code is a random 256-bit setup key, valid only in the five-minute setup window and

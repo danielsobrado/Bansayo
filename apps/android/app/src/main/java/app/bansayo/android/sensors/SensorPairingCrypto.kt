@@ -1,6 +1,8 @@
 package app.bansayo.android.sensors
 
 import java.security.SecureRandom
+import java.security.MessageDigest
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -13,8 +15,21 @@ internal object SensorPairingCrypto {
     private val requestAad = "bansayo.sensor.setup.v1.request".toByteArray(Charsets.US_ASCII)
     private val replyAad = "bansayo.sensor.setup.v1.reply".toByteArray(Charsets.US_ASCII)
 
+    private val withAp = Regex("bansayo://sensor-pair[?]ap=(Bansayo-[0-9A-F]{6})#([0-9a-fA-F]{64})")
+
+    fun setupSsid(text: String): String? = withAp.matchEntire(text.trim())?.groupValues?.get(1)
+
+    fun apPassword(key: ByteArray): String {
+        require(key.size == 32)
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update("bansayo.sensor.setup.v2.ap".toByteArray(Charsets.US_ASCII))
+        val hash = digest.digest(key)
+        return try { hash.take(12).joinToString("") { String.format(Locale.ROOT, "%02x", it.toInt() and 255) } }
+        finally { hash.fill(0) }
+    }
+
     fun key(text: String): ByteArray {
-        val hex = text.trim().removePrefix(PREFIX)
+        val hex = withAp.matchEntire(text.trim())?.groupValues?.get(2) ?: text.trim().removePrefix(PREFIX)
         require(hex.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid pairing code." }
         return ByteArray(32) { index -> hex.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
     }
