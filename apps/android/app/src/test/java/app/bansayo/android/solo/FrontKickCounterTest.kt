@@ -111,6 +111,13 @@ class FrontKickCounterTest {
         assertTrue(arc < 0.7)
     }
 
+    @Test fun framingHintNamesWhatIsOutOfView() {
+        assertNull(KickTraceReadout.framingHint(emptyList()))
+        assertEquals("Feet out of view · step back", KickTraceReadout.framingHint(listOf(Body.LEFT_KNEE, Body.RIGHT_ANKLE)))
+        assertEquals("Move your whole body into view", KickTraceReadout.framingHint(listOf(Body.LEFT_HIP, Body.LEFT_ANKLE)))
+        assertEquals("Knees unclear · add light or step back", KickTraceReadout.framingHint(listOf(Body.RIGHT_KNEE)))
+    }
+
     @Test fun resetClearsCountsAndRequiresFreshStance() {
         val counter = FrontKickCounter(config)
         kick(counter, Leg.LEFT, 0)

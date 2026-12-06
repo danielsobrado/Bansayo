@@ -317,7 +317,10 @@ class SoloTrainingActivity : ComponentActivity() {
         }
         val quality = "${(confidence * 100).toInt()}% min confidence · ${fps} fps"
         if (!active) {
-            status.text = if (confidence >= config.minConfidence) "Ready · $quality" else "Show full body · $quality"
+            val hint = KickTraceReadout.framingHint(Body.kickLandmarks.filter { i ->
+                frame.landmarks.getOrNull(i)?.reliable(config.minConfidence) != true
+            })
+            status.text = "${hint ?: "Ready"} · $quality"
             return
         }
         if (epoch != sessionEpoch) return
@@ -338,7 +341,8 @@ class SoloTrainingActivity : ComponentActivity() {
         }
         update.attempt?.let { lastAttempt = KickTraceReadout.attempt(it) }
         status.text = (if (update.tracking) "L: ${update.leftPhase} · R: ${update.rightPhase} · $quality"
-            else "Tracking incomplete · $quality") + (lastAttempt?.let { " · Last: $it" } ?: "")
+            else "${KickTraceReadout.framingHint(update.trace?.unreliable.orEmpty()) ?: "Tracking incomplete"} · $quality") +
+            (lastAttempt?.let { " · Last: $it" } ?: "")
         journal?.let {
             it.append(frame, update, recordingId, sequence)
             if (it.failed || it.dropped > 0 || it.limitReached) diagnostic.text = when {

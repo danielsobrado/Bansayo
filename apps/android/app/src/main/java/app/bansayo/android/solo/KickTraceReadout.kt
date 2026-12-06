@@ -5,6 +5,16 @@ import java.util.Locale
 object KickTraceReadout {
     private fun n(value: Double?) = value?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "—"
 
+    /** Tells the athlete how to fix framing from the joints below the confidence limit; null when all are visible. */
+    fun framingHint(unreliable: Collection<Int>): String? = when {
+        unreliable.isEmpty() -> null
+        unreliable.any { it in torso } -> "Move your whole body into view"
+        unreliable.any { it == Body.LEFT_ANKLE || it == Body.RIGHT_ANKLE } -> "Feet out of view · step back"
+        else -> "Knees unclear · add light or step back"
+    }
+
+    private val torso = setOf(Body.LEFT_SHOULDER, Body.RIGHT_SHOULDER, Body.LEFT_HIP, Body.RIGHT_HIP)
+
     /** One line for the athlete after a counted kick. */
     fun attempt(a: KickAttempt) = "${a.leg.name.lowercase()} ${a.durationMs} ms · lift ${n(a.peakLift)}" +
         " · speed ${n(a.peakAnkleSpeed)}/s · knee ${a.peakKneeExtensionDps.toInt()}°/s · line ${n(a.straightness)}"
