@@ -13,10 +13,16 @@ class TrainingImuInput(context: Context, journal: SessionJournal?, onError: (Exc
     private val registry = ImuRegistry(config)
     private val placements = context.getSharedPreferences("sensor-lab", Context.MODE_PRIVATE).all
         .mapValues { it.value.toString() }
+    private val timing = java.util.concurrent.ConcurrentHashMap<String, app.bansayo.android.sensors.ClockEstimate>()
     private val clocks = LinkedHashMap<String, ImuClock>(16, 0.75f, true)
     private val receiver = UdpImuReceiver(config.port, registry, onAccepted = { packet, receiveUs ->
-        if (packet.id !in clocks && clocks.size >= config.maxDevices) clocks.remove(clocks.keys.first())
+        if (packet.id !in clocks && clocks.size >= config.maxDevices) {
+            val oldest = clocks.keys.first()
+            clocks.remove(oldest)
+            timing.remove(oldest)
+        }
         val clock = clocks.getOrPut(packet.id) { ImuClock() }.observe(packet, receiveUs)
+        timing[packet.id] = clock
         journal?.appendImu(packet, clock, placements[packet.id] ?: "Unassigned")
     }, onError = onError)
 
@@ -27,7 +33,9 @@ class TrainingImuInput(context: Context, journal: SessionJournal?, onError: (Exc
         return live.joinToString("\n") { s ->
             val position = placements[s.packet.id] ?: "Unassigned"
             val hz = String.format(Locale.ROOT, "%.0f", s.receiveHz)
-            "$position · ${s.packet.id} · $hz Hz · gaps ${s.missing}"
+            val estimate = timing[s.packet.id]
+            val sync = if (estimate?.settled == true) "arrival spread ${estimate.spreadUs / 1000.0} ms" else "clock settling"
+            "$position · ${s.packet.id} · $hz Hz · gaps ${s.missing} · $sync"
         }
     }
 

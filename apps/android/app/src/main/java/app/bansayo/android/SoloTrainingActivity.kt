@@ -37,7 +37,7 @@ class SoloTrainingActivity : ComponentActivity() {
     private val status by lazy { label("Waiting for camera") }
     private val audio by lazy { label("Checking offline voice") }
     private val diagnostic by lazy { label("Optional local landmark recording · no video") }
-    private val record by lazy { CheckBox(this).apply { text = "Save diagnostic landmarks"; setTextColor(Palette.TEXT); isChecked = false } }
+    private val record by lazy { CheckBox(this).apply { text = "Save diagnostic recording"; setTextColor(Palette.TEXT); isChecked = false } }
     private val cameraButton by lazy { button("Switch camera") { switchCamera() }.apply { isEnabled = false } }
     private val action by lazy { primaryButton("Start counting") { toggle() }.apply { isEnabled = false } }
     private lateinit var config: KickConfig
@@ -52,6 +52,33 @@ class SoloTrainingActivity : ComponentActivity() {
     private var active = false
     @Volatile private var sessionEpoch = 0L
     private var closingJournal: SessionJournal? = null
+    private var exportFile: File? = null
+    private val exportButton by lazy { button("Export last recording") { chooseExport() }.apply { isEnabled = false } }
+    private val exportDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { uri ->
+        val file = exportFile
+        if (uri != null && file != null) {
+            exportButton.isEnabled = false
+            worker.execute {
+                val result = runCatching {
+                    requireNotNull(contentResolver.openOutputStream(uri, "w")).use { output ->
+                        file.inputStream().use { it.copyTo(output) }
+                    }
+                }
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        diagnostic.text = if (result.isSuccess) "Recording exported" else "Export failed: ${result.exceptionOrNull()?.message}"
+                        exportButton.isEnabled = !active
+                    }
+                }
+            }
+        }
+    }
+
+    private fun chooseExport() {
+        if (active || closingJournal != null) return
+        val file = exportFile ?: return
+        exportDestination.launch("bansayo-${file.name}")
+    }
     private var journal: SessionJournal? = null
     private val imuEnabled by lazy { CheckBox(this).apply { text = "Include Wi-Fi IMUs"; setTextColor(Palette.TEXT) } }
     private val imuStatus by lazy { label("IMU input disabled") }
@@ -85,7 +112,7 @@ class SoloTrainingActivity : ComponentActivity() {
             eyebrow("Offline · front kick attempts"),
             total,
             row(card(eyebrow("Left"), left), card(eyebrow("Right"), right)),
-            status, audio, diagnostic, record, imuEnabled, imuStatus, action, cameraButton,
+            status, audio, diagnostic, record, imuEnabled, imuStatus, action, cameraButton, exportButton,
             heading("Manual reference"), truth,
             row(truthButtons[0], truthButtons[1]), row(truthButtons[2], truthButtons[3]),
             label("Camera counts attempts. IMUs are recorded for comparison, not used to count yet."),
@@ -248,6 +275,7 @@ class SoloTrainingActivity : ComponentActivity() {
             return
         }
         sessionEpoch++
+        exportButton.isEnabled = false
         counter.reset()
         truthLeft = 0
         truthRight = 0
@@ -299,6 +327,8 @@ class SoloTrainingActivity : ComponentActivity() {
                 runOnUiThread {
                     if (closingJournal === finished) closingJournal = null
                     if (!isDestroyed && !active) {
+                        if (finished.file.isFile && finished.file.length() > 0) exportFile = finished.file
+                        exportButton.isEnabled = exportFile != null
                         diagnostic.text = when {
                             finished.failed -> "Recording failed or storage limit reached"
                             finished.limitReached -> "Local journal truncated at size limit · ${finished.file.name}"
@@ -309,6 +339,7 @@ class SoloTrainingActivity : ComponentActivity() {
             }
         }
         journal = null
+        if (closingJournal == null) exportButton.isEnabled = exportFile != null
         tts?.stop()
         action.text = "Start counting"
     }

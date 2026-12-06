@@ -21,6 +21,7 @@
 static const char *TAG = "tracker_setup";
 static const char *NS = "bansayo_wifi";
 static atomic_bool saved;
+static char form_token[33];
 enum { SETUP_SECONDS = 300, FORM_MAX = 768 };
 
 static bool valid(const tracker_wifi_settings_t *s)
@@ -119,16 +120,20 @@ static esp_err_t page(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    return httpd_resp_sendstr(req,
+    httpd_resp_set_hdr(req, "Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'");
+    char html[1200];
+    const int size = snprintf(html, sizeof(html),
         "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
         "<title>Bansayo sensor setup</title><h1>Bansayo sensor setup</h1>"
         "<p>Enter the training Wi-Fi and the receiver address shown in Sensor Lab before joining this setup network.</p>"
-        "<form method=post action=/save autocomplete=off>"
+        "<form method=post action=/save autocomplete=off><input type=hidden name=token value=%s>"
         "<p>Wi-Fi name <input name=ssid maxlength=32 required></p>"
         "<p>Wi-Fi password <input name=password type=password minlength=8 maxlength=63 required></p>"
         "<p>Receiver IPv4 <input name=target maxlength=15 required></p>"
         "<p>UDP port <input name=port type=number min=1 max=65535 value=7710 required></p>"
-        "<button>Save and restart</button></form>");
+        "<button>Save and restart</button></form>", form_token);
+    if (size < 0 || (size_t)size >= sizeof(html)) return ESP_FAIL;
+    return httpd_resp_send(req, html, size);
 }
 
 static esp_err_t save(httpd_req_t *req)
@@ -143,6 +148,9 @@ static esp_err_t save(httpd_req_t *req)
         used += (size_t)n;
     }
     body[used] = 0;
+    char token[33];
+    if (!field(body, "token", token, sizeof(token)) || strcmp(token, form_token) != 0)
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid setup token");
     tracker_wifi_settings_t s = {0};
     char port[6];
     if (!field(body, "ssid", s.ssid, sizeof(s.ssid)) ||
@@ -191,6 +199,9 @@ esp_err_t tracker_provision_run(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_AP), TAG, "mode");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_AP, &ap), TAG, "AP config");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "AP start");
+    snprintf(form_token, sizeof(form_token), "%08lx%08lx%08lx%08lx",
+        (unsigned long)esp_random(), (unsigned long)esp_random(),
+        (unsigned long)esp_random(), (unsigned long)esp_random());
     httpd_handle_t server = NULL;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.recv_wait_timeout = 5;
