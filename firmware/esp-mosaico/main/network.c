@@ -1,4 +1,5 @@
 #include "network.h"
+#include "provision.h"
 #include "tracker_config.h"
 #include "esp_check.h"
 #include "esp_event.h"
@@ -37,11 +38,11 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 esp_err_t tracker_network_init(uint8_t mac[6])
 {
+    tracker_wifi_settings_t settings;
+    if (!tracker_settings_load(&settings)) return ESP_ERR_INVALID_ARG;
     destination.sin_family = AF_INET;
-    destination.sin_port = htons(CONFIG_BANSAYO_SERVER_PORT);
-    if (inet_pton(AF_INET, CONFIG_BANSAYO_SERVER_IP, &destination.sin_addr) != 1 ||
-        strlen(CONFIG_BANSAYO_WIFI_SSID) == 0)
-        return ESP_ERR_INVALID_ARG;
+    destination.sin_port = htons(settings.port);
+    if (inet_pton(AF_INET, settings.target, &destination.sin_addr) != 1) return ESP_ERR_INVALID_ARG;
     events = xEventGroupCreate();
     if (!events) return ESP_ERR_NO_MEM;
     ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif");
@@ -53,11 +54,11 @@ esp_err_t tracker_network_init(uint8_t mac[6])
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL), TAG, "Wi-Fi events");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, on_event, NULL), TAG, "IP events");
     wifi_config_t config = {0};
-    if (strlen(CONFIG_BANSAYO_WIFI_SSID) > sizeof(config.sta.ssid) ||
-        strlen(CONFIG_BANSAYO_WIFI_PASSWORD) >= sizeof(config.sta.password))
+    if (strlen(settings.ssid) > sizeof(config.sta.ssid) ||
+        strlen(settings.password) >= sizeof(config.sta.password))
         return ESP_ERR_INVALID_ARG;
-    memcpy(config.sta.ssid, CONFIG_BANSAYO_WIFI_SSID, strlen(CONFIG_BANSAYO_WIFI_SSID));
-    memcpy(config.sta.password, CONFIG_BANSAYO_WIFI_PASSWORD, strlen(CONFIG_BANSAYO_WIFI_PASSWORD));
+    memcpy(config.sta.ssid, settings.ssid, strlen(settings.ssid));
+    memcpy(config.sta.password, settings.password, strlen(settings.password));
     config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "station mode");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &config), TAG, "station config");
@@ -66,7 +67,7 @@ esp_err_t tracker_network_init(uint8_t mac[6])
     ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "disable Wi-Fi power save");
     ESP_LOGI(TAG, "Tracker key %02X:%02X:%02X:%02X:%02X:%02X/%u -> %s:%d",
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], TRACKER_SENSOR_NUMBER,
-        CONFIG_BANSAYO_SERVER_IP, CONFIG_BANSAYO_SERVER_PORT);
+        settings.target, settings.port);
     return ESP_OK;
 }
 

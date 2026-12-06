@@ -1,0 +1,216 @@
+#include "provision.h"
+#include "display.h"
+#include "tracker_config.h"
+#include "esp_check.h"
+#include "esp_event.h"
+#include "esp_http_server.h"
+#include "esp_netif.h"
+#include "esp_random.h"
+#include "esp_system.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "lwip/inet.h"
+#include "nvs.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
+#include <stdatomic.h>
+
+static const char *TAG = "tracker_setup";
+static const char *NS = "bansayo_wifi";
+static atomic_bool saved;
+enum { SETUP_SECONDS = 300, FORM_MAX = 768 };
+
+static bool valid(const tracker_wifi_settings_t *s)
+{
+    struct in_addr addr;
+    const size_t ssid = strnlen(s->ssid, sizeof(s->ssid));
+    const size_t pass = strnlen(s->password, sizeof(s->password));
+    if (ssid == 0 || ssid >= sizeof(s->ssid) || pass < 8 || pass >= sizeof(s->password) ||
+        strnlen(s->target, sizeof(s->target)) >= sizeof(s->target) ||
+        inet_pton(AF_INET, s->target, &addr) != 1 || s->port == 0) return false;
+    const uint32_t ip = ntohl(addr.s_addr);
+    return ip != 0 && ip != UINT32_MAX && (ip >> 24) != 127 && (ip >> 28) < 14;
+}
+
+bool tracker_settings_load(tracker_wifi_settings_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    nvs_handle_t handle;
+    if (nvs_open(NS, NVS_READONLY, &handle) == ESP_OK) {
+        size_t size = sizeof(*out);
+        const esp_err_t result = nvs_get_blob(handle, "settings", out, &size);
+        nvs_close(handle);
+        if (result == ESP_OK && size == sizeof(*out) && valid(out)) return true;
+    }
+    memset(out, 0, sizeof(*out));
+    if (strlen(CONFIG_BANSAYO_WIFI_SSID) >= sizeof(out->ssid) ||
+        strlen(CONFIG_BANSAYO_WIFI_PASSWORD) >= sizeof(out->password) ||
+        strlen(CONFIG_BANSAYO_SERVER_IP) >= sizeof(out->target)) return false;
+    strcpy(out->ssid, CONFIG_BANSAYO_WIFI_SSID);
+    strcpy(out->password, CONFIG_BANSAYO_WIFI_PASSWORD);
+    strcpy(out->target, CONFIG_BANSAYO_SERVER_IP);
+    out->port = CONFIG_BANSAYO_SERVER_PORT;
+    return valid(out);
+}
+
+esp_err_t tracker_settings_request_setup(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(h, "setup", 1);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+bool tracker_settings_take_setup_request(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return false;
+    uint8_t flag = 0;
+    bool requested = nvs_get_u8(h, "setup", &flag) == ESP_OK && flag == 1;
+    if (requested) {
+        requested = nvs_erase_key(h, "setup") == ESP_OK && nvs_commit(h) == ESP_OK;
+    }
+    nvs_close(h);
+    return requested;
+}
+
+static int hex(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+static bool field(const char *body, const char *name, char *out, size_t cap)
+{
+    const size_t n = strlen(name);
+    for (const char *p = body; *p;) {
+        const char *end = strchr(p, '&');
+        if (!end) end = p + strlen(p);
+        if ((size_t)(end - p) > n && !memcmp(p, name, n) && p[n] == '=') {
+            size_t i = 0;
+            for (p += n + 1; p < end; ++p) {
+                unsigned char c = (unsigned char)*p;
+                if (c == '+') c = ' ';
+                else if (c == '%') {
+                    if (end - p < 3 || hex(p[1]) < 0 || hex(p[2]) < 0) return false;
+                    c = (unsigned char)(16 * hex(p[1]) + hex(p[2]));
+                    p += 2;
+                }
+                if (c < 32 || c == 127 || i + 1 >= cap) return false;
+                out[i++] = (char)c;
+            }
+            out[i] = 0;
+            return true;
+        }
+        p = *end ? end + 1 : end;
+    }
+    return false;
+}
+
+static esp_err_t page(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(req,
+        "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<title>Bansayo sensor setup</title><h1>Bansayo sensor setup</h1>"
+        "<p>Enter the training Wi-Fi and the receiver address shown in Sensor Lab before joining this setup network.</p>"
+        "<form method=post action=/save autocomplete=off>"
+        "<p>Wi-Fi name <input name=ssid maxlength=32 required></p>"
+        "<p>Wi-Fi password <input name=password type=password minlength=8 maxlength=63 required></p>"
+        "<p>Receiver IPv4 <input name=target maxlength=15 required></p>"
+        "<p>UDP port <input name=port type=number min=1 max=65535 value=7710 required></p>"
+        "<button>Save and restart</button></form>");
+}
+
+static esp_err_t save(httpd_req_t *req)
+{
+    if (atomic_load(&saved) || req->content_len == 0 || req->content_len >= FORM_MAX)
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid request");
+    char body[FORM_MAX];
+    size_t used = 0;
+    while (used < req->content_len) {
+        int n = httpd_req_recv(req, body + used, req->content_len - used);
+        if (n <= 0) return ESP_FAIL;
+        used += (size_t)n;
+    }
+    body[used] = 0;
+    tracker_wifi_settings_t s = {0};
+    char port[6];
+    if (!field(body, "ssid", s.ssid, sizeof(s.ssid)) ||
+        !field(body, "password", s.password, sizeof(s.password)) ||
+        !field(body, "target", s.target, sizeof(s.target)) ||
+        !field(body, "port", port, sizeof(port)))
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid fields");
+    for (const char *p = port; *p; ++p)
+        if (!isdigit((unsigned char)*p)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid port");
+    const unsigned long number = strtoul(port, NULL, 10);
+    if (!number || number > 65535) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid port");
+    s.port = (uint16_t)number;
+    if (!valid(&s)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid Wi-Fi or receiver settings");
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = nvs_set_blob(h, "settings", &s, sizeof(s));
+        if (err == ESP_OK) err = nvs_commit(h);
+        nvs_close(h);
+    }
+    if (err != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Settings not saved");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    err = httpd_resp_sendstr(req, "Saved. Sensor will restart. Rejoin training Wi-Fi and open Sensor Lab to verify packets.");
+    atomic_store(&saved, true);
+    return err;
+}
+
+esp_err_t tracker_provision_run(void)
+{
+    ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif");
+    ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), TAG, "event loop");
+    if (!esp_netif_create_default_wifi_ap()) return ESP_FAIL;
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_RETURN_ON_ERROR(esp_wifi_init(&init), TAG, "wifi");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "storage");
+    uint8_t mac[6];
+    ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_AP, mac), TAG, "MAC");
+    wifi_config_t ap = {0};
+    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Bansayo-%02X%02X%02X", mac[3], mac[4], mac[5]);
+    snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%08lx%04lx",
+             (unsigned long)esp_random(), (unsigned long)(esp_random() & 0xffff));
+    ap.ap.ssid_len = strlen((char *)ap.ap.ssid);
+    ap.ap.channel = 1;
+    ap.ap.max_connection = 1;
+    ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_AP), TAG, "mode");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_AP, &ap), TAG, "AP config");
+    ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "AP start");
+    httpd_handle_t server = NULL;
+    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+    config.recv_wait_timeout = 5;
+    config.send_wait_timeout = 5;
+    esp_err_t result = httpd_start(&server, &config);
+    const httpd_uri_t get = {.uri = "/", .method = HTTP_GET, .handler = page};
+    const httpd_uri_t post = {.uri = "/save", .method = HTTP_POST, .handler = save};
+    if (result == ESP_OK) result = httpd_register_uri_handler(server, &get);
+    if (result == ESP_OK) result = httpd_register_uri_handler(server, &post);
+    if (result == ESP_OK) {
+        tracker_display_setup((char *)ap.ap.ssid, (char *)ap.ap.password);
+        for (unsigned i = 0; i < SETUP_SECONDS && !atomic_load(&saved); ++i)
+            vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    if (server) httpd_stop(server);
+    esp_wifi_stop();
+    if (atomic_load(&saved)) {
+        vTaskDelay(pdMS_TO_TICKS(500));
+        esp_restart();
+    }
+    tracker_display_setup("Setup closed", "Restart to try again");
+    return result;
+}

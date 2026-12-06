@@ -2,6 +2,8 @@
 #include "display.h"
 #include "imu.h"
 #include "network.h"
+#include "provision.h"
+#include "esp_system.h"
 #include "tracker_config.h"
 #include "bsp/battery.h"
 #include "esp_log.h"
@@ -38,11 +40,17 @@ static bool calibrate(calibration_t *c, ahrs_t *filter, const bimu_sample_t *s)
 void app_main(void)
 {
     ESP_ERROR_CHECK(nvs_flash_init());
+    tracker_display_init();
+    tracker_wifi_settings_t settings;
+    if (tracker_settings_take_setup_request() || !tracker_settings_load(&settings)) {
+        const esp_err_t result = tracker_provision_run();
+        if (result != ESP_OK) ESP_LOGE(TAG, "Setup failed: %s", esp_err_to_name(result));
+        return;
+    }
     ESP_ERROR_CHECK(tracker_imu_init());
     tracker_mag_init();
     const bool battery_ready = bsp_battery_init() == ESP_OK;
     if (!battery_ready) ESP_LOGW(TAG, "Battery gauge unavailable");
-    tracker_display_init();
     bimu_sample_t sample = {.sensor = TRACKER_SENSOR_NUMBER, .q = {0,0,0,1},
                             .gyro_valid = true, .accel_valid = true};
     const esp_err_t net = tracker_network_init(sample.mac);
@@ -68,6 +76,10 @@ void app_main(void)
 #endif
     for (;;) {
         vTaskDelayUntil(&wake, period_ticks);
+        if (tracker_display_setup_requested()) {
+            if (tracker_settings_request_setup() == ESP_OK) esp_restart();
+            else ESP_LOGE(TAG, "Cannot enter Wi-Fi setup");
+        }
         if (tracker_display_recalibrate()) {
             calibrated = false;
             memset(&calibration, 0, sizeof(calibration));

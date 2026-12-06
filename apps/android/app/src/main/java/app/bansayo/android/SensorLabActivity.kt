@@ -1,6 +1,8 @@
 package app.bansayo.android
 
 import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
 import android.content.ClipboardManager
 import android.app.AlertDialog
 import android.os.Bundle
@@ -55,7 +57,11 @@ class SensorLabActivity : ComponentActivity() {
             address,
             button("Copy receiver address") { getSystemService(ClipboardManager::class.java)
                 ?.setPrimaryClip(ClipData.newPlainText("Bansayo receiver", address.text)) },
-            label("In Mosaico firmware menuconfig, set Wi-Fi credentials, BANSAYO_SERVER_IP to the phone IPv4 and BANSAYO_SERVER_PORT to the port above. Build and flash. Keep still during startup calibration."),
+            label("Write down the training Wi-Fi IPv4 and port first. On the updated Mosaico, tap Wi-Fi setup, join its temporary network using the displayed password, then open the setup page. Save the training network and receiver address. Rejoin training Wi-Fi and verify live packets. Older firmware still uses menuconfig."),
+            button("Open Mosaico Wi-Fi setup") {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://192.168.4.1/"))) }
+                catch (error: Exception) { Toast.makeText(this, "Open http://192.168.4.1 in your browser", Toast.LENGTH_LONG).show() }
+            },
             heading("2 · Discover and assign"),
             devices, placement, save,
             button("Clear saved assignments") {

@@ -24,8 +24,7 @@ Under **Bansayo tracker** enter the 2.4 GHz Wi-Fi SSID/password and PC LAN
 IPv4 address. Select 100 or 200 Hz (default 200), port 7710, optionally enable
 both BMM150 live diagnostics. Use a WPA2/WPA3 personal network. Credentials
 are in the ignored local sdkconfig and are compiled into the firmware: do not
-share binaries or sdkconfig containing real credentials. No over-the-air
-provisioning yet. Use USB power for long bench tests.
+share binaries or sdkconfig containing real credentials. Runtime setup is available on display-enabled firmware after the initial flash. Use USB power for long bench tests.
 
 The board prints its station MAC and sensor number (0). Copy
 `../../config/mosaico.example.yaml` to `../../config/local-mosaico.yaml` and
@@ -96,10 +95,14 @@ Hardware acceptance remains pending:
 
 TODO: validate build and hardware on both revisions, add FIFO/data-ready
 sampling if rate/jitter warrant it, address measured reboot handling issues,
-magnetometer calibration/interference rejection. Add runtime provisioning and acknowledged telemetry later.
+magnetometer calibration/interference rejection. Validate runtime provisioning on hardware and add acknowledged telemetry later.
 
 Upstream: https://github.com/esp-mosaico/esp-mosaico-bsp (pinned above).
 
 The firmware sends BIMU v2 (72 bytes): the v1 fields followed by a nonzero 64-bit reference identifier. On startup, local AHRS recalibration or recovery from a long sampling gap, the identifier changes. The engine invalidates old mounting profiles before accepting samples in the new reference. It conservatively requires a new mounting capture after engine restart when the first v2 sample arrives. Legacy BIMU v1 (64 bytes) remains supported, but reboot detection is heuristic and cannot prove reference continuity. Upgrade the backend before flashing the v2 firmware.
 
 For a memory soak, save the serial monitor output after warm-up and run `node scripts/check-mosaico-resources.mjs SERIAL.log LIMITS.json OUTPUT.json` from the repository root. Use the example limits under `docs/validation/` only as initial proposed engineering limits. Resource lines include internal heap and current sampling task's stack high-water mark in bytes, not all BSP task stacks. Record the firmware build and board identity separately.
+
+## Runtime Wi-Fi setup
+
+On the updated display-enabled firmware, tap **Wi-Fi setup** to reboot into a temporary WPA2 setup AP. With no valid saved or compiled settings, setup starts automatically. Write down the phone's training-network IPv4 and UDP port before joining the displayed Bansayo AP. Enter its temporary random password, open http://192.168.4.1, enter the training Wi-Fi credentials and receiver address, and save. The board stores the settings in NVS and restarts. Rejoin the training network on the phone and check live packets. Settings override compiled defaults. The AP closes after five minutes; restart to retry. If the network credentials are wrong, press Wi-Fi setup again. NVS credentials are not encrypted by this implementation; UDP remains unauthenticated. Headless builds should use compiled settings. Firmware build and board verification are pending.
