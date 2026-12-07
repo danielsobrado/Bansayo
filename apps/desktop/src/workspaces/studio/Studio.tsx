@@ -57,9 +57,15 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const sensors = devices.filter((d) => d.descriptor.kind !== "camera");
   const rows = useMemo(() => segmentRows(skeleton), [skeleton]);
   const heatmap = mode === "reprojection";
-  const triangulated = useSampled(8, () =>
-    heatmap && performance.now() - landmarks3dStore.receivedAt <= STALE_FRAME_MS ? landmarks3dStore.landmarks : null,
-    heatmap,
+  const optical = useSampled(8, () => {
+    const { landmarks, receivedAt } = landmarks3dStore;
+    return heatmap && landmarks && performance.now() - receivedAt <= STALE_FRAME_MS
+      ? { landmarks, receivedAt } : null;
+  }, heatmap);
+  const triangulated = optical?.landmarks ?? null;
+  const viewportOverlays = useMemo(() =>
+    mode === "biomechanics" && overlays.angles ? { ...overlays, angles: false } : overlays,
+    [mode, overlays],
   );
   const schemas = cameras.flatMap(({ descriptor }) =>
     descriptor.camera?.landmark_schema ? [descriptor.camera.landmark_schema] : [],
@@ -72,6 +78,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
     landmark === null ? new Map() : freshLandmarks(performance.now()), schema,
     cameras.map(({ descriptor }) => descriptor.id), landmark,
   ) : null;
+  const origins = heatmap ? (reconstruction?.origin ? [reconstruction.origin] : []) : sampled.origins;
   const cameraOnly = !heatmap && cameras.length > 0 &&
     state?.features.some((feature) => feature.id === "skeleton_pose" && feature.state === "unavailable");
   const selectedDevice = selection && "id" in selection
@@ -170,7 +177,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
                 value={meshOpacity} onChange={(e) => setMeshOpacity(e.target.valueAsNumber)} />
             </label>
           </div>
-          <AnalysisControls value={overlays} onChange={setOverlays}
+          <AnalysisControls value={overlays} onChange={setOverlays} disabled={heatmap} anglesFromMode={mode === "biomechanics"}
             onSetReference={() => setReferenceRevision((n) => n + 1)} />
           <div className="dock-tool-section">
             <h3>Actions</h3>
@@ -184,7 +191,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
         viewport={<section className={`viewport-panel ${cameraOnly ? "camera-only-viewport" : ""}`} aria-label="Motion viewport">
           <ViewportCanvas skeleton={skeleton} landmarkSchema={schema} selection={selected} onSelect={select} view={view.preset}
             viewRevision={view.revision} skeletonVisible={skeletonVisible} floorVisible={floorVisible}
-            cameras={camerasVisible ? poses : undefined} overlays={overlays} referenceRevision={referenceRevision}
+            cameras={camerasVisible ? poses : undefined} overlays={viewportOverlays} referenceRevision={referenceRevision}
             mode={mode} meshOpacity={meshOpacity} jointRanges={ranges} />
           {cameras.length > 0 && <CameraInset cameras={cameras} main={cameraOnly} selected={activeCamera}
             onSelect={(id) => select({ kind: "camera", id })} />}
@@ -192,7 +199,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
             <div>
               <span className="viewport-mode mono">{view.preset === "3D" ? "Perspective" : view.preset}</span>
               {state?.engine.mode === "replay" && <OriginBadge label="replay" />}
-              {[...new Set(sampled.origins.filter((origin) => origin !== "live"))]
+              {[...new Set(origins.filter((origin) => origin !== "live"))]
                 .map((origin) => <OriginBadge key={origin} label={origin} />)}
             </div>
           </div>
@@ -207,8 +214,17 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
           {skeletonVisible && !cameraOnly && <VisualizationLegend mode={mode} meshOpacity={meshOpacity} />}
           <div className="viewport-bottom">
             <div className="viewport-readouts">
-              <span>Coverage <strong className="mono">{sampled.coverage}</strong></span>
-              <span>Pose age <strong className="mono">{formatMs(sampled.ageMs)}</strong></span>
+              {heatmap ? (
+                <>
+                  <span>Landmarks <strong className="mono">{reconstruction?.live ? `${reconstruction.reconstructed}/${reconstruction.total}` : "—"}</strong></span>
+                  <span>Landmark age <strong className="mono">{formatMs(reconstruction?.live && optical ? performance.now() - optical.receivedAt : null)}</strong></span>
+                </>
+              ) : (
+                <>
+                  <span>Coverage <strong className="mono">{sampled.coverage}</strong></span>
+                  <span>Pose age <strong className="mono">{formatMs(sampled.ageMs)}</strong></span>
+                </>
+              )}
             </div>
             <span className="axis-key mono">Y-up · metres</span>
           </div>

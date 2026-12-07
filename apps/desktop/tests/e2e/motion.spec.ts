@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import type { PerspectiveCamera } from "three";
 
 test("calibration, live motion, faults, recording, replay and responsive workspaces", async ({
   page,
@@ -125,6 +126,17 @@ test("workbench docks, selection and themes preserve the viewport", async ({ pag
   const inspector = page.getByRole("region", { name: "Properties inspector" });
   const storePath = "/src/engine/stores.ts";
   await page.getByLabel("Motion", { exact: true }).selectOption("standing");
+  await canvas.evaluate(async (node, path) => {
+    const { MotionViewport } = await import(/* @vite-ignore */ path);
+    const setView = MotionViewport.prototype.setView;
+    MotionViewport.prototype.setView = function (view: string) {
+      setView.call(this, view);
+      if (view === "Front") {
+        Reflect.set(node, "testCamera", this.camera);
+        MotionViewport.prototype.setView = setView;
+      }
+    };
+  }, "/src/viewport/MotionViewport.ts");
   await page.getByRole("button", { name: "Front", exact: true }).click();
   await expect(page.getByText("No pose data")).toBeHidden();
   const knee = await canvas.evaluate(async (node, path) => {
@@ -132,10 +144,14 @@ test("workbench docks, selection and themes preserve the viewport", async ({ pag
     const skeleton = skeletonStore.get();
     const index = skeleton?.segments.findIndex((segment: { id: string }) => segment.id === "left_shin");
     const point = frameStore.frame?.pose?.segments[index]?.position_m;
-    if (!point || !(node instanceof HTMLCanvasElement)) throw new Error("Skeleton knee position is missing");
+    const camera = Reflect.get(node, "testCamera") as PerspectiveCamera;
+    if (!point || !camera) throw new Error("Skeleton knee position or front-view camera is missing");
+    // The viewport refits after drawing the first pose in a new view.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    camera.updateMatrixWorld();
+    const ndc = camera.position.clone().set(...point).project(camera);
     const bounds = node.getBoundingClientRect();
-    const scale = bounds.height / (2 * Math.tan(19 * Math.PI / 180) * (4.2 - point[2]));
-    return { x: bounds.width / 2 + point[0] * scale, y: bounds.height / 2 - (point[1] - skeleton.height_m / 2) * scale };
+    return { x: (ndc.x + 1) * bounds.width / 2, y: (1 - ndc.y) * bounds.height / 2 };
   }, storePath);
   await canvas.click({ position: knee });
   await expect(explorer.getByRole("button", { name: "Left knee flexion" })).toHaveAttribute("aria-pressed", "true");

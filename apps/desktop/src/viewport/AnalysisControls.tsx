@@ -38,20 +38,22 @@ const TITLES: Record<AnalysisOverlay, string> = {
 };
 
 /** One checkbox per overlay so each can be shown alone; values are derived from the displayed pose. */
-export function AnalysisControls({ value, onChange, onSetReference, disabled }: {
+export function AnalysisControls({ value, onChange, onSetReference, disabled, anglesFromMode }: {
   value: OverlaySet;
   onChange: (next: OverlaySet) => void;
   onSetReference: () => void;
   disabled?: boolean;
+  anglesFromMode?: boolean;
 }) {
   return (
     <div className="dock-tool-section analysis-controls">
       <h3>Analysis <span className="subtle">derived</span></h3>
       {(Object.keys(ANALYSIS_OVERLAYS) as AnalysisOverlay[]).map((key) => {
         const color = (OVERLAY_COLORS as Partial<Record<AnalysisOverlay, string>>)[key];
+        const modeShowsAngles = key === "angles" && anglesFromMode;
         return (
-          <label key={key} title={TITLES[key]}>
-            <input type="checkbox" checked={value[key]} disabled={disabled}
+          <label key={key} title={modeShowsAngles ? "Biomechanics displays the engine's joint angles" : TITLES[key]}>
+            <input type="checkbox" checked={!!modeShowsAngles || value[key]} disabled={disabled || modeShowsAngles}
               onChange={(e) => onChange({ ...value, [key]: e.target.checked })} />
             {ANALYSIS_OVERLAYS[key]}
             {color && <span className="analysis-swatch" style={{ background: color }} aria-hidden="true" />}

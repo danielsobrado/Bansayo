@@ -1,6 +1,6 @@
 /**
  * Triangulated landmarks for one `LandmarkSchema`: a marker per landmark and the schema edges as
- * bones. Built once, then updated in place from `landmarks3dStore`: no allocation per frame.
+ * bones. Render buffers are built once and updated in place from `landmarks3dStore`.
  */
 import {
   BackSide,

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { SkeletonPose } from "@contracts";
 
 test("Motion Studio switches tracking evidence without rebuilding the viewport", async ({ page }) => {
   const errors: string[] = [];
@@ -16,8 +17,21 @@ test("Motion Studio switches tracking evidence without rebuilding the viewport",
 
   await mode.selectOption("confidence");
   await expect(legend.getByText("High ≥ 80%")).toBeVisible();
+  await canvas.evaluate(async (node, path) => {
+    const { SkeletonRig } = await import(/* @vite-ignore */ path);
+    const setPrediction = SkeletonRig.prototype.setPrediction;
+    SkeletonRig.prototype.setPrediction = function (pose: SkeletonPose, previous: SkeletonPose | null, factor: number) {
+      setPrediction.call(this, pose, previous, factor);
+      if (this.predictions.some((marker: { visible: boolean }) => marker.visible)) {
+        node.setAttribute("data-predicted-position-drawn", "");
+        SkeletonRig.prototype.setPrediction = setPrediction;
+      }
+    };
+  }, "/src/viewport/SkeletonRig.ts");
+  await page.getByLabel("Motion", { exact: true }).selectOption("squat");
   await mode.selectOption("fusion");
   await expect(legend.getByText("Predicted +50 ms")).toBeVisible();
+  await expect(canvas).toHaveAttribute("data-predicted-position-drawn", "");
 
   await mode.selectOption("reprojection");
   await expect(legend.getByText("Reprojection RMS")).toBeVisible();
@@ -29,6 +43,7 @@ test("Motion Studio switches tracking evidence without rebuilding the viewport",
   await expect(properties.getByText("Reprojection RMS")).toBeVisible();
 
   await mode.selectOption("biomechanics");
+  await expect(page.getByRole("checkbox", { name: "Joint angles", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Inspect joint angles" }).click();
   await expect.poll(() => page.locator(".biomechanics-angle:visible").count()).toBeGreaterThan(0);
   await properties.getByRole("spinbutton", { name: "Min °" }).fill("10");

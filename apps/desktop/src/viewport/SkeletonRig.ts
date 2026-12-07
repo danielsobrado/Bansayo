@@ -310,7 +310,10 @@ export class SkeletonRig {
   }
 
   private color(i: number, segment: SegmentPose, mode: VisualizationMode): string {
-    if (mode === "confidence") return confidenceColor(segment.confidence);
+    if (mode === "confidence") {
+      const hasTracking = segment.provenance === "measured" || segment.provenance === "derived";
+      return confidenceColor(hasTracking ? segment.confidence : null);
+    }
     if (mode === "fusion") return fusionColor(segment);
     if (mode === "biomechanics") return BIOMECHANICS.pose;
     return this.regionColors[i]!;

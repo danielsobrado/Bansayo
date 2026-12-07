@@ -27,6 +27,7 @@ export class Biomechanics {
       const line = new Line(this.geometry, this.material);
       const element = document.createElement("span");
       element.className = "analysis-label biomechanics-angle";
+      element.title = joint.label;
       const label = new CSS2DObject(element);
       label.position.set(0, 0.07, 0);
       node.add(line, label);
@@ -40,7 +41,9 @@ export class Biomechanics {
     this.root.visible = pose !== null;
     if (!pose) return;
     this.joints.forEach(({ joint, parent, child, start, end, node, line, element }, i) => {
-      const value = values[i]?.value;
+      const measurement = values[i];
+      const value = measurement?.provenance === "measured" || measurement?.provenance === "derived"
+        ? measurement.value : null;
       const a = pose.segments[parent], b = pose.segments[child];
       node.visible = value != null && !!a && !!b;
       if (value == null || !a || !b) return;
@@ -50,7 +53,6 @@ export class Biomechanics {
       const text = `${Math.round(degrees)}°${range ? ` [${range.min}° to ${range.max}°]` : ""}`;
       if (element.textContent !== text) element.textContent = text;
       element.style.color = outside ? BIOMECHANICS.outside : BIOMECHANICS.angle;
-      element.title = joint.label;
       node.position.set(...b.position_m);
       if (joint.method === "planar_angle") {
         // The built-in signed hip and trunk angles use the pelvis sagittal plane.

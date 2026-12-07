@@ -163,7 +163,7 @@ export class MotionViewport {
     const box = new Box3();
     for (const rig of [this.rig, this.landmarks])
       if (rig?.root.visible)
-        for (const o of rig.pickables) if (o.parent?.visible !== false) box.expandByObject(o);
+        for (const o of rig.pickables) if (o.visible && o.parent?.visible !== false) box.expandByObject(o);
     if (box.isEmpty()) return false;
     const sphere = box.getBoundingSphere(new Sphere());
     const half = MathUtils.degToRad(this.camera.fov / 2);
@@ -301,7 +301,7 @@ export class MotionViewport {
         this.rig.setPrediction(pose, previous?.pose ?? null, predict ? predictionFactor(frame, previous) : 0);
       } else this.rig.root.visible = false;
     }
-    if (!this.rig || (heatmap && this.skeletonVisible)) this.landmarks?.update(now, heatmap);
+    if (heatmap ? this.skeletonVisible : !this.rig) this.landmarks?.update(now, heatmap);
     else if (this.landmarks) this.landmarks.root.visible = false;
     const points = this.pointSource();
     const rig = this.rig;
