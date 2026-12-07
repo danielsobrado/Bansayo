@@ -74,6 +74,7 @@ export const landmarks3dStore = {
  */
 export const frameStore = {
   frame: null as FrameMessage | null,
+  previous: null as FrameMessage | null,
   /** `performance.now()` when `frame` was applied. */
   receivedAt: 0,
   lastSeq: -1,
@@ -83,6 +84,7 @@ export const frameStore = {
     if (frame.seq <= this.lastSeq) return false;
     if (this.frame && frame.t_us < this.frame.t_us) jointHistory.clear();
     this.lastSeq = frame.seq;
+    this.previous = this.frame;
     this.frame = frame;
     this.receivedAt = now;
     jointHistory.push(frame);
@@ -97,6 +99,7 @@ export const frameStore = {
   /** A new timeline/definition clears readouts without weakening sequence ordering. */
   invalidate(): void {
     this.frame = null;
+    this.previous = null;
     this.receivedAt = 0;
     jointHistory.clear();
   },

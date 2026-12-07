@@ -45,11 +45,11 @@ sources:
         fov_y_deg: 50
         position_m: [0.0, 1.2, 3.2]
         look_at_m: [0.0, 1.0, 0.0]
-        noise_px: 1.5
+        noise_px: 0.3
       - id: SIM-CAM2
         rate_hz: 30
         resolution_px: [1280, 720]
         fov_y_deg: 50
         position_m: [3.2, 1.2, 0.0]
         look_at_m: [0.0, 1.0, 0.0]
-        noise_px: 1.5
+        noise_px: 0.3

@@ -11,6 +11,9 @@ const snapshot={channels:{
 
 test("sensor studio instrumentation and responsive layouts",async({page},info)=>{
   const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
+  page.on("console",message=>{
+    if(message.type()==="error"&&message.text().includes("children with the same key"))errors.push(message.text());
+  });
   await page.route("**/api/v1/devices/*/inspection",route=>route.fulfill({json:{ok:true,data:snapshot}}));
   let engineRecording={running:false,file:null as string|null,observations:0,lost:0,bytes:0,reason:"Idle"};
   await page.route(/\/inspection\/recording(?:\/stop)?$/,route=>{

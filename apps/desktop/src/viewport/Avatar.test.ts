@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Color, Vector3 } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { expect, it, vi } from "vitest";
+import { Avatar } from "./Avatar";
+
+it("anchors the mesh to reconstructed joint origins and hides it when a required endpoint is missing", async () => {
+  const bytes = readFileSync(resolve(import.meta.dirname, "assets/ubc-male.glb"));
+  const asset = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
+  const load = vi.spyOn(GLTFLoader.prototype, "load").mockImplementation((_url, onLoad) => onLoad(asset));
+  const avatar = new Avatar(new Color());
+  try {
+    const points = new Map<string, Vector3>([
+      ["pelvis", new Vector3(0.1, 1.1, 0.2)],
+      ["spine", new Vector3(0.12, 1.27, 0.23)],
+      ["chest", new Vector3(0.13, 1.52, 0.23)],
+      ["neck", new Vector3(0.14, 1.65, 0.23)],
+      ["head", new Vector3(0.11, 1.77, 0.24)],
+    ]);
+    for (const [side, x] of [["left", 1], ["right", -1]] as const) {
+      for (const [name, position] of Object.entries({
+        clavicle: new Vector3(x * 0.14, 1.59, 0.25),
+        upper_arm: new Vector3(x * 0.26, 1.55, 0.25),
+        forearm: new Vector3(x * 0.34, 1.29, 0.29),
+        hand: new Vector3(x * 0.37, 1.32, 0.52),
+        thigh: new Vector3(x * 0.17, 1.05, 0.2),
+        shin: new Vector3(x * 0.17, 0.74, 0.43),
+        foot: new Vector3(x * 0.21, 0.37, 0.58),
+      })) points.set(`${side}_${name}`, position);
+    }
+    const draw = () => avatar.update((name) => points.get(name) ?? null);
+    const check = () => {
+      expect(avatar.root.visible).toBe(true);
+      for (const [bone, point] of Object.entries({
+        pelvis: "pelvis", Head: "head", upperarm_l: "left_upper_arm", lowerarm_l: "left_forearm",
+        hand_l: "left_hand", thigh_r: "right_thigh", calf_r: "right_shin", foot_r: "right_foot",
+      })) {
+        const at = avatar.root.getObjectByName(bone)!.getWorldPosition(new Vector3());
+        expect(at.distanceTo(points.get(point)!)).toBeLessThan(1e-6);
+      }
+    };
+    draw();
+    check();
+    points.get("right_shin")!.set(-0.16, 0.92, 0.55);
+    points.get("right_foot")!.set(-0.18, 0.70, 0.15);
+    draw();
+    check();
+    avatar.setOpacity(0);
+    draw();
+    expect(avatar.root.visible).toBe(false);
+    avatar.setOpacity(0.3);
+    points.delete("right_foot");
+    draw();
+    expect(avatar.root.visible).toBe(false);
+  } finally {
+    avatar.dispose();
+    load.mockRestore();
+  }
+});

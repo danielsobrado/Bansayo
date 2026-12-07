@@ -129,13 +129,17 @@ async fn stream(
     extra: Vec<String>,
 ) {
     let (mut sink, mut incoming) = socket.split();
+    let skeleton = api.streams.skeleton.borrow().clone();
+    let state = api.streams.state.borrow_and_update().clone();
+    let mut last_skeleton_rev = skeleton.rev;
+    let mut last_state_rev = state.rev;
     let hello = ServerMessage::Hello {
         protocol_version: PROTOCOL_VERSION,
         engine_version: env!("CARGO_PKG_VERSION").into(),
         session_epoch_utc: api.streams.epoch.clone(),
         conventions: Conventions::default(),
-        skeleton: api.streams.skeleton.borrow().clone(),
-        state: api.streams.state.borrow().clone(),
+        skeleton,
+        state,
         capabilities: Some(CAPABILITIES.iter().map(|s| (*s).to_owned()).collect()),
         observables_rev: Some(bansayo_training::observables::OBSERVABLES_REV),
     };
@@ -179,8 +183,6 @@ async fn stream(
     let mut timer = (!follow_frames && (wants_frame || wants_observables))
         .then(|| crate::ticker::ticker(Duration::from_secs_f64(1.0 / rate.min(api.publish_rate))));
     let mut last_seq = None;
-    let mut last_skeleton_rev = api.streams.skeleton.borrow().rev;
-    let mut last_state_rev = api.streams.state.borrow().rev;
     loop {
         // Only one event exists per socket task; keeping it inline avoids an allocation.
         #[allow(clippy::large_enum_variant)]

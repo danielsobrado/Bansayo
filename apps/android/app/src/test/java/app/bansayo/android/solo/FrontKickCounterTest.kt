@@ -113,12 +113,11 @@ class FrontKickCounterTest {
         assertTrue(arc < 0.7)
     }
 
-    @Test fun recordedLeftKicksSurviveMlKitLegLabelSwaps() {
-        // Real phone capture: ML Kit swapped knee/ankle labels mid-kick on every left kick.
+    private fun replay(name: String): KickUpdate {
         val joints = listOf(11, 12, 23, 24, 25, 26, 27, 28)
         val counter = FrontKickCounter(java.io.File("src/main/assets/solo-training.yaml").inputStream().use(KickConfig::load))
         var last: KickUpdate? = null
-        javaClass.getResourceAsStream("/solo/right5-left5-front-diagonal.csv")!!.bufferedReader().useLines { lines ->
+        javaClass.getResourceAsStream("/solo/$name")!!.bufferedReader().useLines { lines ->
             lines.filterNot { it.startsWith("#") }.forEach { line ->
                 val v = line.split(",")
                 val points = MutableList<Landmark?>(Body.LANDMARK_COUNT) { null }
@@ -128,9 +127,38 @@ class FrontKickCounterTest {
                 last = counter.accept(PoseObservation("android.front", v[0].toLong(), 480, 640, points))
             }
         }
+        return last!!
+    }
+
+    @Test fun recordedLeftKicksSurviveMlKitLegLabelSwaps() {
+        // Real phone capture: ML Kit swapped knee/ankle labels mid-kick on every left kick.
+        val last = replay("right5-left5-front-diagonal.csv")
         // Before identity correction: left 0. The fourth left kick peaks at a 149° knee angle
         // (extension needs 150°) with its peak frame dropped, so it is a genuine near-miss.
-        assertEquals(KickCounts(left = 4, right = 5), last!!.counts)
+        assertEquals(KickCounts(left = 4, right = 5), last.counts)
+    }
+
+    @Test fun recordedMuayThaiKneesCount() {
+        // Real knees flick the shin out to 118-145° in 2D, then land feet-together (merged legs for
+        // ~300 ms) or staggered (ankles not level).
+        // The right knee at 40 s starts while the left ankle is out of frame, so it is not counted.
+        assertEquals(KickCounts(kneeLeft = 4), replay("knees-front-portrait.csv").counts)
+    }
+
+    @Test fun mergedLandmarksMustShowALandingAndCannotMoveTimeBackwards() {
+        val counter = FrontKickCounter(config)
+        counter.accept(frame(0, Leg.LEFT, Pose.STANCE))
+        val raised = frame(80, Leg.LEFT, Pose.KNEE)
+        counter.accept(raised)
+        val merged = raised.landmarks.toMutableList().apply {
+            this[26] = this[25]
+            this[28] = this[27]
+        }
+        val update = counter.accept(raised.copy(timestampMs = 240, landmarks = merged))
+        assertEquals("LEGS_MERGED", update.trace?.reason)
+        assertEquals(KickCounts(), update.counts)
+        assertEquals("NON_MONOTONIC", counter.accept(frame(200, Leg.LEFT, Pose.STANCE)).trace?.reason)
+        assertEquals(Leg.LEFT, counter.accept(frame(320, Leg.LEFT, Pose.STANCE)).knee)
     }
 
     @Test fun swappedLegLabelsKeepIdentity() {

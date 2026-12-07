@@ -36,3 +36,6 @@ __pycache__/
 # Machine-specific configurations written by scripts/setup.py cameras
 /config/local-*.yaml
 *.log
+tmp/
+
+apps/android/.kotlin/

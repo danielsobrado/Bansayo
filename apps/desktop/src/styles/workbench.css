@@ -406,9 +406,11 @@
 /* The feed thumbnail takes whatever height Properties leaves, so the panel never needs to scroll. */
 .dock-scroll:has(> .feed-mini) { display: flex; flex-direction: column; }
 .dock-scroll:has(> .feed-mini) > * { flex-shrink: 0; }
-.dock-scroll > .feed-mini { flex: 1 1 0; min-height: 96px; display: flex; flex-direction: column; }
-.feed-mini .camera-preview { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
-.feed-mini .camera-preview canvas { width: auto; height: 100%; max-width: 100%; }
+/* Pinned to the bottom at its natural 16:9 size; shrinks only when Properties needs the height. */
+.dock-scroll > .feed-mini { flex: 0 1 auto; margin-top: auto; min-height: 96px; display: flex; flex-direction: column; }
+.feed-mini .camera-preview { flex: 0 1 auto; min-height: 0; aspect-ratio: 16 / 9; container-type: size; display: flex; justify-content: center; align-items: center; }
+/* Largest 16:9 box that fits, so the feed is never stretched. */
+.feed-mini .camera-preview canvas { width: min(100cqw, 100cqh * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
 
 /* Movement-analysis overlays (viewport/AnalysisOverlay). */
 .analysis-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -425,3 +427,56 @@
 }
 .analysis-controls h3 .subtle { font-weight: 400; text-transform: none; margin-left: var(--space-4); }
 .analysis-swatch { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; flex-shrink: 0; }
+
+.visualization-select {
+  max-width: 100%;
+  min-height: 30px;
+  padding-inline: var(--space-8);
+  border: var(--hairline) solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-1);
+  color: var(--ink-1);
+  font: inherit;
+  font-size: var(--text-label);
+}
+.dock-tool-section .mesh-opacity { display: grid; grid-template-columns: 1fr auto; }
+.mesh-opacity input { grid-column: 1 / -1; width: 100%; }
+.visualization-legend {
+  position: absolute;
+  left: var(--space-16);
+  bottom: 60px;
+  max-width: min(340px, calc(100% - 32px));
+  padding: var(--space-8);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-float);
+  background: color-mix(in oklab, var(--surface-1) 90%, transparent);
+  color: var(--ink-1);
+  font-size: var(--text-label);
+  pointer-events: none;
+}
+.visualization-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.visualization-legend li { display: flex; gap: var(--space-4); align-items: center; }
+.visualization-legend li i { width: 8px; height: 8px; border-radius: 50%; }
+.visualization-legend small { display: block; margin-top: var(--space-4); color: var(--ink-2); }
+.reprojection-scale { width: 188px; max-width: 100%; }
+.reprojection-gradient { height: 6px; margin-block: var(--space-4); border-radius: 4px; }
+.reprojection-scale .mono { display: flex; justify-content: space-between; }
+.biomechanics-angle { padding: 3px 4px; border-radius: 4px; background: #171e27; }
+.joint-range { margin-block: var(--space-12); }
+.joint-range fieldset { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0; border: 1px solid var(--line); }
+.joint-range fieldset > div { flex-basis: 100%; display: flex; gap: var(--space-8); }
+.joint-range input { width: 64px; }
+
+@media (max-width: 900px) {
+  .visualization-legend { max-width: min(270px, calc(100% - 32px)); }
+}
+.feed-modes { display: inline-flex; gap: 2px; margin-left: auto; }
+.feed-mini h2 { display: flex; align-items: center; gap: var(--space-8); }
+.feed-select { height: 24px; min-height: 24px; padding: 0 var(--space-4); font-size: var(--text-small); }

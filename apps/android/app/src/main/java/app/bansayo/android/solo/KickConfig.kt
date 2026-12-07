@@ -21,7 +21,7 @@ data class KickConfig(
     /** Knee strike: the knee must rise to at most this far below the hip (torso lengths). */
     val kneeStrikeDrop: Double = 0.15,
     /** Knee strike: the knee angle must stay at or below this; a half-extended teep opens wider. */
-    val kneeStrikeMaxAngle: Double = 110.0,
+    val kneeStrikeMaxAngle: Double = 145.0,
 ) {
     init {
         require(minConfidence in 0.0..1.0)

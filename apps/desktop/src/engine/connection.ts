@@ -188,6 +188,8 @@ export class EngineConnection {
     clearLiveValues();
     skeletonStore.set(m.skeleton);
     systemStateStore.set(m.state);
+    contentCache.syncRev(m.state.content_rev);
+    queryCache.invalidate("");
     this.greeted = true;
     this.attempt = 0;
     connectionStore.set({

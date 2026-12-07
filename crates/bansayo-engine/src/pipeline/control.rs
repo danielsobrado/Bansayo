@@ -303,6 +303,8 @@ impl Runtime {
                     .clock
                     .now_us()
                     .saturating_sub(recorder.state.started_t_us);
+                // Clients refresh the sessions list when this recording disappears from state.
+                self.finalizing_recording = Some(recorder.state.clone());
                 self.busy = true;
                 let tx = self.commands.clone();
                 tokio::spawn(async move {
@@ -437,6 +439,7 @@ impl Runtime {
         reply: Reply,
     ) {
         self.busy = false;
+        self.finalizing_recording = None;
         let data = result.and_then(|result| {
             Ok(match result {
                 Completion::Assignment(assignments, stale, id) => {

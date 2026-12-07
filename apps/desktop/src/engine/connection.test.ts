@@ -4,6 +4,7 @@ import frame from "../../../../contracts/examples/frame.json";
 import landmarks2d from "../../../../contracts/examples/landmarks_2d.json";
 import { EngineConnection, backoffDelay, type SocketLike } from "./connection";
 import { jointHistory } from "./jointHistory";
+import { queryCache } from "./queries";
 import {
   clearLiveValues,
   connectionStore,
@@ -82,7 +83,9 @@ describe("connection and live data lifecycle", () => {
       retryAt: 1500,
     });
     timers.shift()!();
+    const cacheVersion = queryCache.version.get();
     connection.handleText(JSON.stringify(hello));
+    expect(queryCache.version.get()).toBe(cacheVersion + 1);
     connection.handleText(JSON.stringify({ ...frame, seq: 0 }));
     expect(frameStore.frame?.seq).toBe(0);
     connection.stop();

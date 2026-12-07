@@ -118,6 +118,7 @@ pub enum Write {
     ),
     Delete(
         SessionId,
+        PathBuf,
         tokio::sync::oneshot::Sender<Result<bool, String>>,
     ),
     /// Rows still `active` from an earlier run become `interrupted` (12 §4).
@@ -184,8 +185,8 @@ fn run(mut conn: Connection, rx: Receiver<Write>) {
                     .and_then(|n| if n == 1 { Ok(()) } else { Err("not found or still running".into()) });
                 let _ = reply.send(r);
             }
-            Write::Delete(id, reply) => {
-                let result = delete(&mut conn, &id).map_err(|e| e.to_string());
+            Write::Delete(id, data_dir, reply) => {
+                let result = delete(&mut conn, &id, &data_dir).map_err(|e| e.to_string());
                 if matches!(result, Ok(true)) {
                     sets.remove(id.as_str());
                 }
@@ -221,7 +222,7 @@ fn run(mut conn: Connection, rx: Receiver<Write>) {
 }
 
 /// Removes a session, its re-analyses and the records that point at them.
-fn delete(conn: &mut Connection, id: &SessionId) -> rusqlite::Result<bool> {
+fn delete(conn: &mut Connection, id: &SessionId, data_dir: &Path) -> Result<bool, StoreError> {
     let tx = conn.transaction()?;
     let athletes: Vec<String> = {
         let mut q = tx.prepare(
@@ -253,6 +254,18 @@ fn delete(conn: &mut Connection, id: &SessionId) -> rusqlite::Result<bool> {
         };
         for session in sessions {
             records(&tx, &session)?;
+        }
+    }
+    if n > 0 {
+        let dir = data_dir.join("sessions").join(id.as_str());
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(StoreError::Other(format!(
+                    "session files could not be removed: {e}"
+                )));
+            }
         }
     }
     tx.commit()?;

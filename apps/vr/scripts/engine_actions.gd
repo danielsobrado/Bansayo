@@ -38,6 +38,7 @@ func request(method: int, path: String, body: String = "", done: String = "", qu
 	_busy = true
 	var http := HTTPRequest.new()
 	http.timeout = 5.0
+	http.use_threads = true
 	add_child(http)
 	var result_code := http.request(engine_url.trim_suffix("/") + "/api/v1" + path, ["Content-Type: application/json"], method, body)
 	if result_code != OK:
@@ -49,11 +50,16 @@ func request(method: int, path: String, body: String = "", done: String = "", qu
 	var result: Array = await http.request_completed
 	http.queue_free()
 	_busy = false
-	var parsed: Variant = JSON.parse_string((result[3] as PackedByteArray).get_string_from_utf8())
-	if result[0] != HTTPRequest.RESULT_SUCCESS or not parsed is Dictionary:
+	if result[0] != HTTPRequest.RESULT_SUCCESS:
 		if not quiet:
-			message.emit("Engine not reachable")
+			message.emit("Engine request timed out" if result[0] == HTTPRequest.RESULT_TIMEOUT else "Engine not reachable")
 		return null
+	var json := JSON.new()
+	if json.parse((result[3] as PackedByteArray).get_string_from_utf8()) != OK or not json.data is Dictionary:
+		if not quiet:
+			message.emit("Invalid engine response (HTTP %d)" % result[1])
+		return null
+	var parsed: Dictionary = json.data
 	if not parsed.get("ok", false):
 		if not quiet:
 			message.emit(str(parsed.get("error", {}).get("message", "Request failed")))

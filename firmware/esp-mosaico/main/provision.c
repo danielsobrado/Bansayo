@@ -243,10 +243,10 @@ esp_err_t tracker_provision_run(void)
              station[0], station[1], station[2], station[3], station[4], station[5],
              (unsigned)TRACKER_SENSOR_NUMBER);
     wifi_config_t ap = {0};
-    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Bansayo-%02X%02X%02X", mac[3], mac[4], mac[5]);
+    ap.ap.ssid_len = snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid),
+                             "Bansayo-%02X%02X%02X", mac[3], mac[4], mac[5]);
     snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%08lx%04lx",
              (unsigned long)esp_random(), (unsigned long)(esp_random() & 0xffff));
-    ap.ap.ssid_len = strlen((char *)ap.ap.ssid);
     ap.ap.channel = 1;
     ap.ap.max_connection = 1;
     ap.ap.authmode = WIFI_AUTH_WPA2_PSK;

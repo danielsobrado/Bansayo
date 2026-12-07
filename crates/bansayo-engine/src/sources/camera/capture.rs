@@ -1,5 +1,5 @@
 //! Blocking frame producers: a physical camera (Windows Media Foundation) or a folder of images.
-use image::RgbImage;
+use image::{ImageDecoder, RgbImage};
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -227,6 +227,7 @@ pub const NETWORK_TIMEOUT: Duration = Duration::from_secs(2);
 
 struct Network {
     feed: std::sync::Arc<NetworkFeed>,
+    resolution_px: [u32; 2],
     decode_us: u64,
 }
 impl Capture for Network {
@@ -236,7 +237,20 @@ impl Capture for Network {
             .take(NETWORK_TIMEOUT)
             .ok_or("no frame from the network client for 2 s")?;
         let started = Instant::now();
-        let image = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg)
+        let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(jpeg))
+            .map_err(|e| format!("network frame: {e}"))?;
+        let (width, height) = decoder.dimensions();
+        if [width, height] != self.resolution_px {
+            return Err(format!(
+                "delivers {width}x{height} frames; set resolution_px: [{width}, {height}] to match"
+            ));
+        }
+        let mut limits = image::Limits::default();
+        limits
+            .reserve(decoder.total_bytes())
+            .and_then(|()| decoder.set_limits(limits))
+            .map_err(|e| format!("network frame: {e}"))?;
+        let image = image::DynamicImage::from_decoder(decoder)
             .map_err(|e| format!("network frame: {e}"))?
             .to_rgb8();
         self.decode_us = started.elapsed().as_micros() as u64;
@@ -312,7 +326,11 @@ pub fn open_with(
                     return Err("waiting for the phone to connect and send frames".into());
                 }
             }
-            Ok(Box::new(Network { feed, decode_us: 0 }))
+            Ok(Box::new(Network {
+                feed,
+                resolution_px,
+                decode_us: 0,
+            }))
         }
     }
 }
@@ -674,21 +692,23 @@ mod tests {
         let backend = Backend::Network("PHONE".into());
         // Nobody sending: opening waits 2 s, then says so.
         assert!(open_with(&backend, [8, 4], 30.0, &feeds).is_err());
-        let jpeg = |v: u8| {
+        let jpeg = |width, v: u8| {
             let mut out = vec![];
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95)
-                .encode_image(&RgbImage::from_pixel(8, 4, image::Rgb([v, v, v])))
+                .encode_image(&RgbImage::from_pixel(width, 4, image::Rgb([v, v, v])))
                 .unwrap();
             bytes::Bytes::from(out)
         };
-        feed.push(jpeg(10));
+        feed.push(jpeg(8, 10));
         let mut c = open_with(&backend, [8, 4], 30.0, &feeds).unwrap();
         // The older frame is replaced by the newer one and counted as dropped.
-        feed.push(jpeg(200));
+        feed.push(jpeg(8, 200));
         let img = c.next().unwrap();
         assert_eq!(img.dimensions(), (8, 4));
         assert!(img.get_pixel(0, 0)[0] > 150, "{:?}", img.get_pixel(0, 0));
         assert_eq!(feed.dropped.load(std::sync::atomic::Ordering::Relaxed), 1);
+        feed.push(jpeg(16, 200));
+        assert!(c.next().unwrap_err().contains("delivers 16x4 frames"));
         assert!(c.next().is_err(), "no frame for 2 s");
         assert!(open_with(&Backend::Network("OTHER".into()), [8, 4], 30.0, &feeds).is_err());
     }

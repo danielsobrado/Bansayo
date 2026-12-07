@@ -33,6 +33,7 @@ pub(super) struct Runtime {
     pub(super) mounting_changed_while_saving: std::collections::BTreeSet<DeviceId>,
     pub(super) inspection_permit: Arc<tokio::sync::Semaphore>,
     pub recorder: Option<Recorder>,
+    pub(super) finalizing_recording: Option<RecordingState>,
     pub replay: Option<Replay>,
     pub rev: u64,
     pub seq: u64,
@@ -73,6 +74,7 @@ impl Runtime {
             mounting_changed_while_saving: Default::default(),
             inspection_permit: Arc::new(tokio::sync::Semaphore::new(1)),
             recorder: None,
+            finalizing_recording: None,
             replay: None,
             rev: 1,
             seq: 0,
@@ -125,7 +127,12 @@ impl Runtime {
     }
     pub fn current_state(&self, engine: &Runner) -> SystemState {
         let mut state = engine.state(self.rev);
-        state.recording = self.recorder.as_ref().map(|r| r.state.clone());
+        state.recording = self
+            .recorder
+            .as_ref()
+            .map(|r| &r.state)
+            .or(self.finalizing_recording.as_ref())
+            .cloned();
         if let Some(replay) = &self.replay {
             let now = replay.recording.initial.started_t_us + replay.position_us;
             state.engine.mode = EngineMode::Replay;

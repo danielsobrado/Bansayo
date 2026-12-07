@@ -178,6 +178,15 @@ export function Cameras({ state }: { state: SystemState | null }) {
                   <h2>Camera feed</h2>
                   <button type="button" className="mono feed-camera" aria-pressed={activeSelection?.kind === "camera" && active}
                     onClick={() => select({ kind: "camera", id })}>{id}</button>
+                  {active && (viewMode === "camera" || viewMode === "split") && <span className="feed-modes">
+                    {viewMode === "camera"
+                      ? <button type="button" className="icon-control" aria-label="Split with 3D view" title="Split with 3D view"
+                          onClick={() => setViewMode("split")}><Icon name="split" size={14} /></button>
+                      : <button type="button" className="icon-control" aria-label="Maximize camera feed" title="Maximize camera feed"
+                          onClick={() => setViewMode("camera")}><Icon name="expand" size={14} /></button>}
+                    <button type="button" className="icon-control" aria-label="Minimize camera feed to thumbnail"
+                      title="Minimize to thumbnail (3D view)" onClick={() => setViewMode("reconstruction")}><Icon name="minimize" size={14} /></button>
+                  </span>}
                 </header>
                 <CameraPreview device={device} highlight={active ? landmark : null}
                   showAprilTags={showAprilTags && device.descriptor.origin !== "simulated"}
@@ -204,9 +213,18 @@ export function Cameras({ state }: { state: SystemState | null }) {
             {/* With the 3D view filling the viewport, the active feed stays visible as a thumbnail here. */}
             {viewMode === "reconstruction" && <section className="feed-mini" aria-label={`Camera feed ${camera.descriptor.id}`}>
               <header className="reconstruction-heading">
-                <h2>Camera feed <span className="mono subtle">{camera.descriptor.id}</span></h2>
-                <button type="button" className="icon-control" aria-label="Maximize camera feed" title="Maximize camera feed"
-                  onClick={() => setViewMode("camera")}><Icon name="expand" size={14} /></button>
+                <h2>Camera feed {cameras.length > 1
+                  ? <select className="mono feed-select" aria-label="Camera feed source" value={camera.descriptor.id}
+                      onChange={(event) => select({ kind: "camera", id: event.target.value })}>
+                      {cameras.map(({ descriptor }) => <option key={descriptor.id}>{descriptor.id}</option>)}
+                    </select>
+                  : <span className="mono subtle">{camera.descriptor.id}</span>}</h2>
+                <span className="feed-modes">
+                  <button type="button" className="icon-control" aria-label="Split with 3D view" title="Split with 3D view"
+                    onClick={() => setViewMode("split")}><Icon name="split" size={14} /></button>
+                  <button type="button" className="icon-control" aria-label="Maximize camera feed" title="Maximize camera feed"
+                    onClick={() => setViewMode("camera")}><Icon name="expand" size={14} /></button>
+                </span>
               </header>
               <CameraPreview device={camera} highlight={landmark}
                 onSelect={(index) => select({ kind: "landmark", index })} />
@@ -326,7 +344,7 @@ function Reconstruction({
   );
 }
 
-function LandmarkInspector({
+export function LandmarkInspector({
   inspection,
 }: {
   inspection: Readout["inspection"];

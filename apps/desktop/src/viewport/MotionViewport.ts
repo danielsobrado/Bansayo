@@ -26,14 +26,16 @@ import type {
 } from "@contracts";
 import type { CameraPose } from "../engine/cameraCalibration";
 import type { SceneSelection } from "../lib/sceneSelection";
-import { frameStore, STALE_FRAME_MS } from "../engine/stores";
+import { frameStore, STALE_FRAME_MS, systemStateStore } from "../engine/stores";
 import { CameraFrustums } from "./CameraFrustums";
 import { Avatar } from "./Avatar";
+import { Biomechanics } from "./Biomechanics";
 import { AnalysisOverlay } from "./AnalysisOverlay";
 import type { OverlaySet } from "../lib/motionAnalysis";
 import { LandmarkRig } from "./LandmarkRig";
 import { readPalette, type Palette } from "./palette";
 import { SkeletonRig } from "./SkeletonRig";
+import { NO_JOINT_RANGES, predictionFactor, type JointRanges, type VisualizationMode } from "./visualization";
 
 export type ViewPreset = "Front" | "Side" | "Top" | "3D";
 export type PoseSource = (now: number) => SkeletonPose | null;
@@ -51,7 +53,10 @@ export class MotionViewport {
   private readonly camera = new PerspectiveCamera(38, 1, 0.01, 100);
   private readonly controls: OrbitControls;
   private readonly rig: SkeletonRig | null;
-  private readonly landmarks: LandmarkRig | null;
+  private landmarks: LandmarkRig | null = null;
+  private readonly biomechanics: Biomechanics | null;
+  private ranges: JointRanges = NO_JOINT_RANGES;
+  private mode: VisualizationMode = "anatomical";
   private readonly frustums: CameraFrustums;
   private readonly avatar: Avatar;
   private readonly analysis: AnalysisOverlay;
@@ -76,7 +81,6 @@ export class MotionViewport {
     private readonly host: HTMLElement,
     private readonly definition: SkeletonDefinition | null,
     private readonly select: (target: SceneSelection) => void,
-    landmarkSchema: LandmarkSchema | null = null,
     /** Replaces the live `frameStore` pose, e.g. a stored clip; called once per animation frame. */
     private readonly poseSource: PoseSource | null = null,
   ) {
@@ -86,9 +90,9 @@ export class MotionViewport {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.domElement.setAttribute(
       "aria-label",
-      landmarkSchema
-        ? "Triangulated 3D landmarks and calibrated camera frustums. Use the landmark list to select landmarks with a keyboard."
-        : "Motion skeleton. Use the Scene Explorer to select segments and joints with a keyboard.",
+      definition
+        ? "Motion skeleton. Use the Scene Explorer to select segments and joints with a keyboard."
+        : "Triangulated 3D landmarks and calibrated camera frustums. Use the landmark list to select landmarks with a keyboard.",
     );
     this.renderer.domElement.setAttribute("role", "img");
     host.append(this.renderer.domElement);
@@ -102,8 +106,8 @@ export class MotionViewport {
       this.rig.root.visible = false;
       this.scene.add(this.rig.root);
     }
-    this.landmarks = landmarkSchema && new LandmarkRig(landmarkSchema, palette);
-    if (this.landmarks) this.scene.add(this.landmarks.root);
+    this.biomechanics = definition && new Biomechanics(definition);
+    if (this.biomechanics) this.scene.add(this.biomechanics.root);
     this.frustums = new CameraFrustums(palette);
     this.scene.add(this.frustums.root);
     this.avatar = new Avatar(palette.ink2);
@@ -180,6 +184,17 @@ export class MotionViewport {
     this.skeletonVisible = skeleton;
     this.floorVisible = floor;
   }
+  setLandmarkSchema(schema: LandmarkSchema | null): void {
+    this.landmarks?.dispose();
+    this.landmarks = schema && new LandmarkRig(schema, readPalette());
+    if (this.landmarks) this.scene.add(this.landmarks.root);
+  }
+  setVisualization(mode: VisualizationMode, meshOpacity: number, ranges: JointRanges): void {
+    if ((mode === "reprojection") !== (this.mode === "reprojection")) this.framed = false;
+    this.mode = mode;
+    this.ranges = ranges;
+    this.avatar.setOpacity(MathUtils.clamp(meshOpacity / 100, 0, 1));
+  }
   setOverlays(overlays: OverlaySet): void {
     this.analysis.set(overlays);
   }
@@ -216,6 +231,7 @@ export class MotionViewport {
     this.renderer.domElement.removeEventListener("dblclick", this.refit);
     this.rig?.dispose();
     this.landmarks?.dispose();
+    this.biomechanics?.dispose();
     this.frustums.dispose();
     this.avatar.dispose();
     this.analysis.dispose();
@@ -272,17 +288,31 @@ export class MotionViewport {
     const fresh =
       this.poseSource !== null ||
       (frame !== null && now - frameStore.receivedAt <= STALE_FRAME_MS);
+    const heatmap = this.mode === "reprojection";
     if (this.rig) {
-      if (pose && pose.skeleton_rev === this.definition?.rev) {
-        this.rig.update(pose);
+      if (!heatmap && pose && pose.skeleton_rev === this.definition?.rev) {
+        this.rig.update(pose, this.mode);
         this.rig.setDimmed(!fresh);
         this.rig.root.visible = this.skeletonVisible;
+        const previous = frameStore.previous;
+        const state = systemStateStore.get();
+        const predict = this.mode === "fusion" && fresh && !this.poseSource && frame &&
+          !state?.playback && state?.engine.mode !== "replay";
+        this.rig.setPrediction(pose, previous?.pose ?? null, predict ? predictionFactor(frame, previous) : 0);
       } else this.rig.root.visible = false;
     }
-    this.landmarks?.update(now);
+    if (!this.rig || (heatmap && this.skeletonVisible)) this.landmarks?.update(now, heatmap);
+    else if (this.landmarks) this.landmarks.root.visible = false;
     const points = this.pointSource();
-    this.avatar.update(points);
-    this.analysis.update(points, now);
+    const rig = this.rig;
+    const landmarks = this.landmarks;
+    this.avatar.update(rig?.root.visible && fresh ? (name) => rig.point(name, false)
+      : landmarks?.root.visible ? (name) => landmarks.avatarPoint(name) : null);
+    this.analysis.update(heatmap ? null : points, now);
+    this.biomechanics?.update(
+      this.mode === "biomechanics" && rig?.root.visible && fresh && !this.poseSource ? pose ?? null : null,
+      frame?.joints ?? [], this.ranges,
+    );
     this.grid.visible = this.floorVisible;
     const delta = this.lastDraw ? (now - this.lastDraw) / 1000 : 0;
     this.lastDraw = now;

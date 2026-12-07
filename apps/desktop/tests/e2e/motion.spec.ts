@@ -50,13 +50,15 @@ test("calibration, live motion, faults, recording, replay and responsive workspa
   ).toBeVisible();
   await tabs.getByRole("link", { name: "Studio" }).click();
   await inspectKnee();
-  await expect(page.getByTestId("selected-angle")).toHaveText("—");
+  const inspector = page.getByRole("region", { name: "Properties inspector" });
+  await expect(inspector.getByText(/SIM-CAM[12]/)).toBeVisible();
+  await expect(inspector.getByTestId("selected-angle")).not.toHaveText("—");
   await tabs.getByRole("link", { name: "Devices" }).click();
   await tracker.getByRole("button", { name: "Reconnect", exact: true }).click();
   await expect(tracker.getByText("Tracking", { exact: true })).toBeVisible();
   await tabs.getByRole("link", { name: "Studio" }).click();
   await inspectKnee();
-  await expect(page.getByTestId("selected-angle")).not.toHaveText("—");
+  await expect(inspector.getByText(/SIM-T04/)).toBeVisible();
   await page.getByRole("button", { name: "Record", exact: true }).click();
   await page.getByLabel("Session name").fill("E2E motion evidence");
   await page

@@ -138,7 +138,7 @@ func _run() -> void:
 	await _choose("Resume replay")
 	var previous: String = room._clinic._session
 	await _choose("Practise again")
-	if not _check(room._clinic._session != previous, "Repeat clinic did not create a new session"):
+	if not _check(room._clinic._session != previous, "Repeat clinic did not create a new session: " + room._clinic._notice):
 		return
 	if room._clinic._phase() == "preparing" and room._clinic._menu().has("Acknowledge safety notes"):
 		await _choose("Acknowledge safety notes")

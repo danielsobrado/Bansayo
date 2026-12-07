@@ -8,6 +8,7 @@ import {
   type PoseSource,
   type ViewPreset,
 } from "./MotionViewport";
+import { DEFAULT_MESH_OPACITY, NO_JOINT_RANGES, type JointRanges, type VisualizationMode } from "./visualization";
 const NO_CAMERAS: readonly CameraPose[] = [];
 
 interface Props {
@@ -29,6 +30,9 @@ interface Props {
   overlays?: OverlaySet;
   /** Bump to store the displayed pose as the reference posture. */
   referenceRevision?: number;
+  mode?: VisualizationMode;
+  meshOpacity?: number;
+  jointRanges?: JointRanges;
 }
 export function ViewportCanvas({
   skeleton,
@@ -45,6 +49,9 @@ export function ViewportCanvas({
   poseSource = null,
   overlays = NO_OVERLAYS,
   referenceRevision = 0,
+  mode = "anatomical",
+  meshOpacity = DEFAULT_MESH_OPACITY,
+  jointRanges = NO_JOINT_RANGES,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<MotionViewport | null>(null);
@@ -52,36 +59,43 @@ export function ViewportCanvas({
   const selectedCamera = selection?.kind === "camera" ? selection.id : null;
   selectRef.current = onSelect;
   const [error, setError] = useState<string | null>(null);
+  const hasData = !!(skeleton || landmarkSchema);
   useEffect(() => {
-    if (!host.current || !(skeleton || landmarkSchema)) return;
+    if (!host.current || !hasData) return;
     try {
       viewport.current = new MotionViewport(
         host.current,
         skeleton,
         (target) => selectRef.current?.(target),
-        landmarkSchema,
         poseSource,
       );
       setError(null);
     } catch {
       setError(
-        landmarkSchema
-          ? "The 3D view could not start. Check that WebGL is available. The landmark list and inspector remain accessible."
-          : "The 3D viewport could not start. Check that WebGL is available. Segment and joint readouts remain accessible.",
+        skeleton
+          ? "The 3D viewport could not start. Check that WebGL is available. Segment and joint readouts remain accessible."
+          : "The 3D view could not start. Check that WebGL is available. The landmark list and inspector remain accessible.",
       );
     }
     return () => {
       viewport.current?.dispose();
       viewport.current = null;
     };
-  }, [skeleton, landmarkSchema, poseSource]);
+  }, [skeleton, hasData, poseSource]);
+  useEffect(() => {
+    viewport.current?.setLandmarkSchema(landmarkSchema);
+  }, [skeleton, hasData, landmarkSchema, poseSource]);
+  useEffect(
+    () => viewport.current?.setVisualization(mode, meshOpacity, jointRanges),
+    [mode, meshOpacity, jointRanges, skeleton, landmarkSchema, poseSource],
+  );
   useEffect(
     () => viewport.current?.setSelection(selection),
     [selection, skeleton, landmarkSchema, poseSource],
   );
   useEffect(
     () => viewport.current?.setView(view),
-    [view, viewRevision, skeleton, landmarkSchema, poseSource],
+    [view, viewRevision, skeleton, hasData, poseSource],
   );
   useEffect(
     () => viewport.current?.setOverlays(overlays),

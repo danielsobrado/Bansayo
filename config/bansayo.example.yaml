@@ -50,7 +50,7 @@ sources:
         fov_y_deg: 50
         position_m: [0.0, 1.2, 3.2]
         look_at_m: [0.0, 1.0, 0.0]
-        noise_px: 1.5
+        noise_px: 0.3
     # Optional repeating fault demonstration, driven by simulation time.
     # Manual fault actions override scripted state for that device until engine restart.
     scenario_period_s: 60

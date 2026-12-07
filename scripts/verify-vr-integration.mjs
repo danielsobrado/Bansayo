@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { command, root, scratch, start, stop, cleanup } from './engine-test-harness.mjs';
 
 async function godot(test, url, timeoutMs) {
-  const child = spawn(process.env.GODOT_BIN || 'godot', ['--headless','--path',join(root,'apps/vr'),'--xr-mode','off','--script','tests/'+test,'--','--desktop'], {
+  const child = spawn(process.env.GODOT_BIN || 'godot', ['--headless','--path',join(root,'apps/vr'),'--xr-mode','off','--log-file',join(scratch,`${test}.log`),'--script','tests/'+test,'--','--desktop'], {
     cwd: root, env: {...process.env, BANSAYO_ENGINE_URL:url, XDG_DATA_HOME:join(scratch,'vr-data'), XDG_CONFIG_HOME:join(scratch,'vr-config')}, stdio:['ignore','pipe','pipe'],
   });
   let errors = false;

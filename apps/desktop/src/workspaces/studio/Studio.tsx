@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import type { DeviceStatus, SkeletonDefinition, SystemState } from "@contracts";
 import { calibratedCameras } from "../../engine/cameraCalibration";
-import { readouts } from "../../engine/readouts";
+import { readouts, reconstructionReadout } from "../../engine/readouts";
+import { useSampled } from "../../engine/hooks";
+import { freshLandmarks, landmarks3dStore, STALE_FRAME_MS } from "../../engine/stores";
 import { jointHistory, TRACE_WINDOW_US } from "../../engine/jointHistory";
 import { featureReasons, segmentRows } from "../../engine/selectors";
 import { formatAngle, formatConfidence, formatMs, humanizeId } from "../../lib/format";
@@ -17,8 +19,10 @@ import { Sparkline } from "../../ui/Sparkline";
 import { StatePill } from "../../ui/StatePill";
 import { ViewportCanvas } from "../../viewport/ViewportCanvas";
 import { AnalysisControls, useAnalysisOverlays } from "../../viewport/AnalysisControls";
+import { VisualizationLegend } from "../../viewport/VisualizationLegend";
+import { DEFAULT_MESH_OPACITY, NO_JOINT_RANGES, VISUALIZATION_MODES, type JointRange, type JointRanges, type VisualizationMode } from "../../viewport/visualization";
 import type { ViewPreset } from "../../viewport/MotionViewport";
-import { CameraInset } from "../cameras/Cameras";
+import { CameraInset, LandmarkInspector } from "../cameras/Cameras";
 import { CameraProperties } from "../cameras/CameraProperties";
 
 type Sampled = ReturnType<typeof readouts>;
@@ -42,6 +46,9 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const [overlays, setOverlays] = useAnalysisOverlays();
   const [referenceRevision, setReferenceRevision] = useState(0);
   const [camerasVisible, setCamerasVisible] = useState(false);
+  const [mode, setMode] = useState<VisualizationMode>("anatomical");
+  const [meshOpacity, setMeshOpacity] = useState(DEFAULT_MESH_OPACITY);
+  const [ranges, setRanges] = useState<JointRanges>(NO_JOINT_RANGES);
   const calibration = state?.calibration;
   const room = state?.active_room ?? null;
   const poses = useMemo(() => calibratedCameras(calibration ?? [], room), [calibration, room]);
@@ -49,12 +56,33 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const cameras = devices.filter((d) => d.descriptor.kind === "camera");
   const sensors = devices.filter((d) => d.descriptor.kind !== "camera");
   const rows = useMemo(() => segmentRows(skeleton), [skeleton]);
-  const cameraOnly = cameras.length > 0 &&
+  const heatmap = mode === "reprojection";
+  const triangulated = useSampled(8, () =>
+    heatmap && performance.now() - landmarks3dStore.receivedAt <= STALE_FRAME_MS ? landmarks3dStore.landmarks : null,
+    heatmap,
+  );
+  const schemas = cameras.flatMap(({ descriptor }) =>
+    descriptor.camera?.landmark_schema ? [descriptor.camera.landmark_schema] : [],
+  );
+  const rawSchema = schemas.find(({ id }) => id === triangulated?.schema_id) ?? schemas[0] ?? null;
+  const schemaKey = JSON.stringify(rawSchema);
+  const schema = useMemo(() => rawSchema, [schemaKey]);
+  const landmark = heatmap && selection?.kind === "landmark" ? selection.index : null;
+  const reconstruction = heatmap ? reconstructionReadout(triangulated,
+    landmark === null ? new Map() : freshLandmarks(performance.now()), schema,
+    cameras.map(({ descriptor }) => descriptor.id), landmark,
+  ) : null;
+  const cameraOnly = !heatmap && cameras.length > 0 &&
     state?.features.some((feature) => feature.id === "skeleton_pose" && feature.state === "unavailable");
   const selectedDevice = selection && "id" in selection
     ? devices.find((device) => device.descriptor.id === selection.id)
     : undefined;
-  const selected = selection ?? (rows[0] && { kind: "segment", index: rows[0].index }) ?? null;
+  const selected = heatmap && selection?.kind !== "camera" && selection?.kind !== "landmark" ? null
+    : selection ?? (rows[0] && { kind: "segment", index: rows[0].index }) ?? null;
+  const setVisualization = (next: VisualizationMode) => {
+    if (selection?.kind === "landmark" && next !== "reprojection") setSelection(null);
+    setMode(next);
+  };
   const select = (target: SceneSelection) => {
     setSelection(target);
     if (target.kind === "camera") {
@@ -67,13 +95,20 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
     p: () => setPreset("3D"), Home: () => setPreset("3D") });
 
   const groups: SceneGroup[] = [
+    ...(heatmap ? [{
+      label: "Triangulated landmarks", icon: "focus", expanded: true, nodes: (schema?.names ?? []).map((name, index) => {
+        const point = reconstruction?.live ? triangulated?.points[index] : null;
+        return { selection: { kind: "landmark", index }, label: humanizeId(name),
+          detail: point ? `${point.reprojection_error_px.toFixed(1)} px` : undefined };
+      }),
+    }] satisfies SceneGroup[] : [
     { label: state?.athlete?.display_name ?? "Athlete", icon: "layers", expanded: true, nodes: rows.map((row) => ({
       selection: { kind: "segment", index: row.index }, label: humanizeId(row.id), depth: row.depth,
       detail: sampled.segments[row.index]?.provenance,
     })) },
     { label: "Joint angles", icon: "ruler", nodes: (skeleton?.joints ?? []).map((joint, index) => ({
       selection: { kind: "joint", index }, label: joint.label, detail: formatAngle(sampled.joints[index]?.value),
-    })) },
+    })) }] satisfies SceneGroup[]),
     { label: "Cameras", icon: "camera", expanded: true, nodes: cameras.map(({ descriptor, state }) => ({
       selection: { kind: "camera", id: descriptor.id }, label: descriptor.id, detail: humanizeId(state),
     })) },
@@ -96,10 +131,15 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
               </button>
             ))}
           </div>
+          <select className="visualization-select" aria-label="Visualization mode" value={mode}
+            onChange={(e) => setVisualization(e.target.value as VisualizationMode)}>
+            {Object.entries(VISUALIZATION_MODES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
           <div className="tool-group" role="group" aria-label="Inspection and calibration">
             <button type="button" className="icon-control" aria-label="Inspect joint angles"
               title={skeleton?.joints.length ? "Inspect joint angles" : "No joint measurements"}
               disabled={!skeleton?.joints.length} onClick={() => {
+                if (heatmap) setMode("biomechanics");
                 if (selection?.kind !== "joint") select({ kind: "joint", index: 0 });
                 showInspector();
               }}><Icon name="ruler" /></button>
@@ -125,6 +165,10 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
               <input type="checkbox" checked={camerasVisible && poses.length > 0} disabled={!poses.length}
                 onChange={(e) => setCamerasVisible(e.target.checked)} /> Cameras <span className="subtle mono">{poses.length}</span>
             </label>
+            <label className="mesh-opacity">Mesh opacity <output className="mono">{meshOpacity}%</output>
+              <input type="range" aria-label="Mesh opacity" min={0} max={100} step={1}
+                value={meshOpacity} onChange={(e) => setMeshOpacity(e.target.valueAsNumber)} />
+            </label>
           </div>
           <AnalysisControls value={overlays} onChange={setOverlays}
             onSetReference={() => setReferenceRevision((n) => n + 1)} />
@@ -138,9 +182,10 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
           </div>
         </>}
         viewport={<section className={`viewport-panel ${cameraOnly ? "camera-only-viewport" : ""}`} aria-label="Motion viewport">
-          <ViewportCanvas skeleton={skeleton} selection={selected} onSelect={select} view={view.preset}
+          <ViewportCanvas skeleton={skeleton} landmarkSchema={schema} selection={selected} onSelect={select} view={view.preset}
             viewRevision={view.revision} skeletonVisible={skeletonVisible} floorVisible={floorVisible}
-            cameras={camerasVisible ? poses : undefined} overlays={overlays} referenceRevision={referenceRevision} />
+            cameras={camerasVisible ? poses : undefined} overlays={overlays} referenceRevision={referenceRevision}
+            mode={mode} meshOpacity={meshOpacity} jointRanges={ranges} />
           {cameras.length > 0 && <CameraInset cameras={cameras} main={cameraOnly} selected={activeCamera}
             onSelect={(id) => select({ kind: "camera", id })} />}
           <div className="viewport-top viewport-hud">
@@ -151,14 +196,15 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
                 .map((origin) => <OriginBadge key={origin} label={origin} />)}
             </div>
           </div>
-          {!sampled.hasPose && (
+          {(heatmap ? !reconstruction?.reconstructed : !sampled.hasPose) && (
             <div className="no-pose">
               <Icon name="focus" />
-              <h2>No pose data</h2>
-              {connected ? <Reasons reasons={featureReasons(state, "skeleton_pose")} />
+              <h2>{heatmap ? "Waiting for triangulated landmarks" : "No pose data"}</h2>
+              {connected ? <Reasons reasons={featureReasons(state, heatmap ? "landmarks_3d_triangulated" : "skeleton_pose")} />
                 : <p>Waiting for a live engine connection.</p>}
             </div>
           )}
+          {skeletonVisible && !cameraOnly && <VisualizationLegend mode={mode} meshOpacity={meshOpacity} />}
           <div className="viewport-bottom">
             <div className="viewport-readouts">
               <span>Coverage <strong className="mono">{sampled.coverage}</strong></span>
@@ -171,18 +217,26 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
         explorer={<SceneExplorer groups={groups} selection={selected} onSelect={select} />}
         properties={selectedDevice?.descriptor.kind === "camera" ? <CameraProperties camera={selectedDevice} />
           : selectedDevice ? <SensorProperties sensor={selectedDevice} />
+          : heatmap ? <LandmarkInspector inspection={reconstruction?.inspection ?? null} />
           : <MotionProperties key={selected?.kind + (selected && "index" in selected ? `:${selected.index}` : "")}
-            selection={selected} skeleton={skeleton} sampled={sampled} devices={devices} />}
+            selection={selected} skeleton={skeleton} sampled={sampled} devices={devices}
+            ranges={mode === "biomechanics" ? ranges : null}
+            onRange={(id, range) => setRanges((previous) => {
+              const { [id]: _, ...rest } = previous;
+              return range ? { ...rest, [id]: range } : rest;
+            })} />}
       />
     </div>
   );
 }
 
-function MotionProperties({ selection, skeleton, sampled, devices }: {
+function MotionProperties({ selection, skeleton, sampled, devices, ranges, onRange }: {
   selection: SceneSelection | null;
   skeleton: SkeletonDefinition | null;
   sampled: Sampled;
   devices: DeviceStatus[];
+  ranges: JointRanges | null;
+  onRange: (id: string, range: JointRange | null) => void;
 }) {
   const jointIndex = selection?.kind === "joint" ? selection.index : -1;
   const joint = skeleton?.joints[jointIndex];
@@ -209,6 +263,8 @@ function MotionProperties({ selection, skeleton, sampled, devices }: {
           times: jointHistory.times, values: history, head: jointHistory.head, count: jointHistory.count,
         } : null} windowUs={TRACE_WINDOW_US} version={sampled.seq} label={`${joint.label}, last ten seconds`} />
         <div className="trace-caption"><span>Rolling trace</span><span className="mono">10 s</span></div>
+        {ranges && <JointRangeEditor key={joint.id} range={ranges[joint.id]}
+          signed={joint.method === "planar_angle"} onChange={(range) => onRange(joint.id, range)} />}
         <Reasons reasons={jointValue?.reasons ?? []} />
       </div>
     );
@@ -231,6 +287,37 @@ function MotionProperties({ selection, skeleton, sampled, devices }: {
         Inferred at the parent-relative rest pose. Capture mounting calibration to use tracker orientation.
       </p>}
     </div>
+  );
+}
+
+function JointRangeEditor({ range, signed, onChange }: {
+  range?: JointRange;
+  signed: boolean;
+  onChange: (range: JointRange | null) => void;
+}) {
+  const [min, setMin] = useState(range?.min.toString() ?? "");
+  const [max, setMax] = useState(range?.max.toString() ?? "");
+  return (
+    <form className="joint-range" onSubmit={(e) => {
+      e.preventDefault();
+      onChange({ min: Number(min), max: Number(max) });
+    }}>
+      <fieldset>
+        <legend>Display range</legend>
+        <label>Min ° <input type="number" required step="any" min={signed ? -180 : 0} max={max || 180}
+          value={min} onChange={(e) => setMin(e.target.value)} /></label>
+        <label>Max ° <input type="number" required step="any" min={min || (signed ? -180 : 0)} max={180}
+          value={max} onChange={(e) => setMax(e.target.value)} /></label>
+        <div>
+          <button type="submit">Apply range</button>
+          {range && <button type="button" onClick={() => {
+            setMin("");
+            setMax("");
+            onChange(null);
+          }}>Clear</button>}
+        </div>
+      </fieldset>
+    </form>
   );
 }
 

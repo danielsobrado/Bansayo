@@ -27,7 +27,9 @@ These values are only recorded, for labelling in the desktop Recognition Lab and
 classifier training. They do not decide counts, and nothing classifies kick type yet.
 Muay Thai knees are counted per leg, separately from teeps: a chamber that returns to stance without
 extending, with the knee at about hip height (`knee_strike_drop`) and the leg kept folded
-(`knee_strike_max_angle_deg`). Voice call-outs are short and fast ("left teep", "right knee", "jab").
+(`knee_strike_max_angle_deg`, 145°: real knees flick the shin out to 120–145° in 2D while the knee is high). A knee
+counts once the knee is back down, even if the foot lands staggered; teeps and knees that land feet-together
+(ML Kit merges the legs for a few frames) still count. Voice call-outs are short and fast ("left teep", "right knee", "jab").
 Straight punches are counted per hand (guard → near-full extension at chest height or above → guard) and shown
 as jab and cross according to the stance chosen in Settings (orthodox: left jab). Hooks and uppercuts are
 not counted. Elbow angle and reach use ML Kit's experimental depth (`z`, written as a fourth landmark value
@@ -81,26 +83,23 @@ The standalone model is ML Kit, not the engine's YOLO model.
 
 ## Sensor Lab (experimental)
 
-Open **Sensor Lab** without PC pairing. Connect the phone and ESP Mosaico to a
-trusted local Wi-Fi network; note the displayed IPv4 and UDP port (default 7710).
-Use the existing [Mosaico firmware](../../firmware/esp-mosaico/README.md) and set its
-destination to the phone instead of the PC. The firmware still requires a rebuild
-and flash to change network settings. Phone hotspot operation is not yet verified.
-On Android 17, local-network restrictions may depend on OS and target SDK.
+Sensor Lab connects directly to an ESP Mosaico running the
+[Bansayo firmware](../../firmware/esp-mosaico/README.md). Use a private training Wi-Fi
+network with 2.4 GHz enabled and connect the phone to it before starting.
 
-The screen shows a live checklist for listener, incoming BIMU packets, saved
-body location and stationary orientation reference. Multiple devices are
-identified by MAC/sensor number. Choose a device, save its placement, then
-hold still and capture its reference. The reference is session-only, invalidated
-on sensor reference changes, stale connections, changed assignments and on leaving Sensor Lab. This is not yet anatomical
-mounting calibration. The listener closes when the screen is backgrounded.
+1. On the Mosaico, tap **Wi-Fi setup**. On the phone, open **Sensor Lab → Add new sensor → Scan sensor QR** and scan the board's display.
+2. Enter the training Wi-Fi credentials in Bansayo or scan the network's sharing QR from another device. Bansayo fills in the phone's IPv4 address and UDP port (7710 by default).
+3. Tap **Connect** and approve Android's temporary Wi-Fi connection to the sensor. On phones that need manual setup, join the temporary network shown on the Mosaico in Android Wi-Fi settings, then return to Bansayo and tap **Connect**.
+4. Rejoin the training Wi-Fi if Android hasn't already. In Sensor Lab, select the sensor and check that diagnostics show **LIVE** and **Secure**, then save its mounting location and hold still to capture a stationary reference.
 
-Live diagnostics distinguish the estimated sender sample rate from the accepted receive rate, and show sequence
-gaps (including gaps caused by the sender), rejected sequence packets, quaternion,
-gyro, accelerometer, battery and RSSI when supplied. BMAG packets are not decoded.
-UDP discovery is not authenticated; only use a trusted network. No sensor data
-is sent to the PC or cloud. TODO: automatic provisioning, authenticated pairing,
-clock alignment, synchronized recording, camera comparison and physical testing.
+Setup and paired telemetry are encrypted. The one-time setup QR expires after five minutes.
+The listener runs while Sensor Lab is in the foreground. For an authenticated BIMU v2 sensor,
+Bansayo can offer its saved reference after reconnecting when the sensor reference ID matches
+and the stationary pose passes the reuse check. Recapture after rebooting, re-pairing or changing
+the mounting.
+
+Live diagnostics show estimated sender rate, accepted receive rate, sequence gaps, rejected
+packets, quaternion, gyro, accelerometer, battery and RSSI when supplied.
 
 ## Build
 
@@ -176,8 +175,6 @@ from the desktop screen.
 ### Combined capture
 
 Solo training includes an optional Wi-Fi IMU input and manual left/right reference counters. Assign sensor placement in Sensor Lab first. Enable recording and IMU input before Start. The journal includes accepted BIMU packets, pose observations and reference-count changes. Sensor sample time is extended across wrap and mapped to phone elapsed time by a rolling minimum arrival offset. This is an estimate, not hardware synchronization. Camera analyzer arrival is in the same phone clock; the camera capture timestamp remains in its own clock domain. Queue drops and size limits remain visible. The camera alone produces automatic counts; IMU-only counting, fusion, replay UI and true clock alignment remain TODO. Manual marks can be entered during the session before Stop; count difference is not classification accuracy.
-
-For updated Mosaico firmware, Sensor Lab links to the temporary board-hosted Wi-Fi setup page. The phone joins the setup network manually in Android settings; note the original training-network IP before switching. See firmware/esp-mosaico/README.md for details. No Bluetooth or automatic discovery of the setup AP is required.
 
 After stopping a recorded session, use **Export last recording** to save its JSONL through Android's file picker. The export button is for the current activity's last finalized recording. Enter actual left/right repetitions before stopping; a manual count difference is not per-event precision/recall. Live IMU arrival spread is a transport diagnostic, not absolute synchronization error.
 

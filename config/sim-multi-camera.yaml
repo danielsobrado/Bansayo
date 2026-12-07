@@ -52,25 +52,25 @@ sources:
         fov_y_deg: 50
         position_m: [0.0, 1.2, 3.2]
         look_at_m: [0.0, 1.0, 0.0]
-        noise_px: 1.5
+        noise_px: 0.3
       - id: SIM-CAM2                  # right side, raised
         rate_hz: 30
         resolution_px: [1280, 720]
         fov_y_deg: 50
         position_m: [3.0, 1.6, 0.4]
         look_at_m: [0.0, 1.0, 0.0]
-        noise_px: 1.5
+        noise_px: 0.3
       - id: SIM-CAM3                  # behind, low
         rate_hz: 30
         resolution_px: [1280, 720]
         fov_y_deg: 50
         position_m: [-0.6, 0.9, -3.1]
         look_at_m: [0.0, 1.0, 0.0]
-        noise_px: 1.5
+        noise_px: 0.3
       - id: SIM-CAM4                  # left side, high
         rate_hz: 30
         resolution_px: [1280, 720]
         fov_y_deg: 50
         position_m: [-3.1, 2.0, 0.8]
         look_at_m: [0.0, 1.0, 0.0]
-        noise_px: 1.5
+        noise_px: 0.3

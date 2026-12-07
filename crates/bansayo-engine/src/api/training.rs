@@ -296,27 +296,21 @@ pub async fn session_delete(State(api): State<Api>, Path(id): Path<String>) -> R
     let Some(w) = api.store.clone() else {
         return no_store();
     };
-    let dir = api.data_dir.join("sessions").join(id.as_str());
+    let data_dir = api.data_dir.clone();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let sent = tokio::task::spawn_blocking(move || w.send(Write::Delete(id, tx)))
+    let sent = tokio::task::spawn_blocking(move || w.send(Write::Delete(id, data_dir, tx)))
         .await
         .unwrap_or(false);
     match (sent, rx.await) {
-        (true, Ok(Ok(true))) => {
-            let removed = tokio::task::spawn_blocking(move || {
-                if dir.exists() {
-                    std::fs::remove_dir_all(&dir)
-                } else {
-                    Ok(())
-                }
-            })
-            .await;
-            if !matches!(removed, Ok(Ok(()))) {
-                tracing::warn!("session files could not be removed");
-            }
-            ok(DeletedResponse::default())
-        }
+        (true, Ok(Ok(true))) => ok(DeletedResponse::default()),
         (true, Ok(Ok(false))) => not_found("No stored session with this id."),
+        (true, Ok(Err(error))) => {
+            tracing::warn!(%error, "training session could not be deleted");
+            failure(
+                ApiErrorCode::Internal,
+                "Session deletion failed. Try again.",
+            )
+        }
         _ => no_store(),
     }
 }

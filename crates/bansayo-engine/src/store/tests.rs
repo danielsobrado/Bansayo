@@ -334,10 +334,21 @@ fn invariants_and_deletion() {
     assert_eq!(events(&c, &sid(1), 2, 100).unwrap()[0].event_seq, 3);
     // Personal records from grade-A live values only.
     assert_eq!(count(&c, "personal_records"), 2);
-    // A deleted session leaves no row.
+    let files = dir.path().join("sessions").join(sid(1).as_str());
+    std::fs::create_dir_all(files.parent().unwrap()).unwrap();
+    std::fs::write(&files, "not a directory").unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    assert!(w.send(Write::Delete(sid(1), tx)));
+    assert!(w.send(Write::Delete(sid(1), dir.path().to_owned(), tx)));
+    assert!(rx.blocking_recv().unwrap().is_err());
+    assert!(session(&c, &sid(1)).unwrap().is_some());
+
+    std::fs::remove_file(&files).unwrap();
+    std::fs::create_dir(&files).unwrap();
+    std::fs::write(files.join("motion.mcap"), "recorded data").unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    assert!(w.send(Write::Delete(sid(1), dir.path().to_owned(), tx)));
     assert!(rx.blocking_recv().unwrap().unwrap());
+    assert!(!files.exists());
     for t in [
         "reps",
         "measurements",
@@ -397,7 +408,7 @@ fn deleting_best_session_restores_previous_personal_record() {
         );
     }
     let mut c = w.read().unwrap();
-    assert!(delete(&mut c, &sid(2)).unwrap());
+    assert!(delete(&mut c, &sid(2), dir.path()).unwrap());
     let restored: (String, f64) = c
         .query_row("SELECT session_id, value FROM personal_records", [], |r| {
             Ok((r.get(0)?, r.get(1)?))

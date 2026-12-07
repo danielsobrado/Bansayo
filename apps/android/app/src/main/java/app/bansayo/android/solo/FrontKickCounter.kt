@@ -19,6 +19,7 @@ class FrontKickCounter(private val config: KickConfig) {
     private val right = LegState(Leg.RIGHT)
     private var counts = KickCounts()
     private var lastTimestamp: Long? = null
+    private var lastTrackedTimestamp: Long? = null
     /** Previous frame's identity-corrected knees and ankles: left knee, right knee, left ankle, right ankle. */
     private var lastLegs: List<Landmark>? = null
 
@@ -26,6 +27,7 @@ class FrontKickCounter(private val config: KickConfig) {
         left.reset()
         right.reset()
         lastTimestamp = null
+        lastTrackedTimestamp = null
         lastLegs = null
     }
 
@@ -38,7 +40,7 @@ class FrontKickCounter(private val config: KickConfig) {
         val time = frame.timestampMs
         val previous = lastTimestamp
         if (previous != null && time <= previous) return update(false, trace = KickTrace("NON_MONOTONIC", time - previous))
-        val gap = previous != null && time - previous > config.maxGapMs
+        val gap = lastTrackedTimestamp?.let { time - it > config.maxGapMs } == true
         if (gap) interrupt()
         lastTimestamp = time
         val p = frame.landmarks
@@ -83,15 +85,25 @@ class FrontKickCounter(private val config: KickConfig) {
                 else -> null
             }
         }
+        val plantedFootVisible = planted?.any { minOf(dist(la, it), dist(ra, it)) <= SUPPORT_SLIP * torso } == true
         val skip = when {
             planted == null -> null
             dist(lk, rk) < MERGED_LEGS * torso && dist(la, ra) < MERGED_LEGS * torso -> "LEGS_MERGED"
-            planted.none { p -> minOf(dist(la, p), dist(ra, p)) <= SUPPORT_SLIP * torso } -> "SUPPORT_FOOT_LOST"
+            !plantedFootVisible -> "SUPPORT_FOOT_LOST"
             else -> null
         }
         if (skip != null) {
-            lastTimestamp = previous
-            return update(true, trace = KickTrace(skip, previous?.let { time - it }, torso, gapReset = gap))
+            val trace = KickTrace(skip, previous?.let { time - it }, torso, gapReset = gap)
+            if (skip == "LEGS_MERGED" && plantedFootVisible &&
+                minOf(lk.y, rk.y) - maxOf(lh.y, rh.y) > config.chamberKneeDrop * torso) {
+                val l = left.land(time)
+                val r = right.land(time)
+                if (l != null || r != null || left.kneeDone || right.kneeDone) {
+                    lastTrackedTimestamp = time
+                    return finish(l, r, trace)
+                }
+            }
+            return update(true, trace = trace)
         }
         // ML Kit can swap the leg labels between frames mid-kick (seen on left kicks from a diagonal
         // front camera), resetting both legs. During a kick one foot stays planted, so keep the
@@ -102,14 +114,17 @@ class FrontKickCounter(private val config: KickConfig) {
         } == true
         val legs = if (legSwap) listOf(rk, lk, ra, la) else listOf(lk, rk, la, ra)
         lastLegs = legs
+        lastTrackedTimestamp = time
         val (leftKnee, rightKnee, leftAnkle, rightAnkle) = legs
         val l = left.step(time, lh, leftKnee, leftAnkle, rh, rightKnee, rightAnkle, torso)
         val r = right.step(time, rh, rightKnee, rightAnkle, lh, leftKnee, leftAnkle, torso)
-        val attempt = when {
-            l != null && r == null -> l
-            r != null && l == null -> r
-            else -> null
-        }
+        return finish(l, r, KickTrace("OK",
+            previous?.let { time - it }, torso, gapReset = gap, legSwap = legSwap, left = left.trace, right = right.trace))
+    }
+
+    private fun finish(leftAttempt: KickAttempt?, rightAttempt: KickAttempt?, trace: KickTrace): KickUpdate {
+        val ambiguous = leftAttempt != null && rightAttempt != null
+        val attempt = if (ambiguous) null else leftAttempt ?: rightAttempt
         val completed = attempt?.leg
         val knee = when {
             left.kneeDone && !right.kneeDone -> Leg.LEFT
@@ -126,8 +141,7 @@ class FrontKickCounter(private val config: KickConfig) {
             Leg.RIGHT -> counts.copy(kneeRight = counts.kneeRight + 1)
             null -> counts
         }
-        return update(true, completed, KickTrace(if (l != null && r != null) "AMBIGUOUS_COMPLETION" else "OK",
-            previous?.let { time - it }, torso, gapReset = gap, legSwap = legSwap, left = left.trace, right = right.trace), attempt, knee)
+        return update(true, completed, if (ambiguous) trace.copy(reason = "AMBIGUOUS_COMPLETION") else trace, attempt, knee)
     }
 
     private fun update(tracking: Boolean, completed: Leg? = null, trace: KickTrace? = null, attempt: KickAttempt? = null,
@@ -152,6 +166,24 @@ class FrontKickCounter(private val config: KickConfig) {
 
         fun reset() { phase = KickPhase.SEEK_STANCE; started = 0; lastStance = 0; attempt = null; peakKnee = Double.MAX_VALUE; peakAngle = 0.0 }
 
+        private fun kneeStrike(t: Long) = peakKnee <= config.kneeStrikeDrop && peakAngle <= config.kneeStrikeMaxAngle &&
+            t - started >= config.minKickMs
+
+        /** Both feet came down together: finish a knee or a retracted teep as if back in stance. */
+        fun land(t: Long): KickAttempt? {
+            kneeDone = false
+            if (t - started !in config.minKickMs..config.maxKickMs) return null
+            val result = when {
+                phase == KickPhase.CHAMBER && kneeStrike(t) -> { kneeDone = true; null }
+                phase == KickPhase.RETRACTED -> attempt?.finish(t)
+                else -> return null
+            }
+            phase = KickPhase.READY
+            lastStance = t
+            attempt = null
+            return result
+        }
+
         fun step(t: Long, hip: Landmark, knee: Landmark, ankle: Landmark,
                  supportHip: Landmark, supportKnee: Landmark, supportAnkle: Landmark, scale: Double): KickAttempt? {
             val before = phase
@@ -164,7 +196,8 @@ class FrontKickCounter(private val config: KickConfig) {
             val stance = drop >= config.stanceKneeDrop && abs(lift) <= config.stanceAnkleDelta &&
                 ankle.y > knee.y && angle >= config.extensionAngle
             val chamber = drop <= config.chamberKneeDrop && lift >= config.minAnkleLift && angle <= config.chamberAngle
-            val extended = lift >= config.minAnkleLift && angle >= config.extensionAngle
+            // The knee stays raised at full extension; a straight leg with the knee down is a step.
+            val extended = lift >= config.minAnkleLift && angle >= config.extensionAngle && drop < config.stanceKneeDrop
             val retracted = lift >= config.minAnkleLift && angle <= config.retractionAngle
             val elapsed = if (before in active) t - started else null
             if (stance && support && angle.isFinite()) lastStance = t
@@ -177,18 +210,16 @@ class FrontKickCounter(private val config: KickConfig) {
             } else {
                 val timedOut = elapsed != null && elapsed > config.maxKickMs
                 if (timedOut) reset()
-                // Peaks cover the strike itself, not the landing frame where the leg is straight again.
-                if (phase in active && !stance) { peakKnee = minOf(peakKnee, drop); peakAngle = maxOf(peakAngle, angle) }
+                // Peaks cover the strike while the knee is raised, not the landing where the leg straightens.
+                if (phase in active && drop <= config.chamberKneeDrop) { peakKnee = minOf(peakKnee, drop); peakAngle = maxOf(peakAngle, angle) }
                 reason = when (phase) {
                     KickPhase.SEEK_STANCE -> if (stance) { phase = KickPhase.READY; "STANCE_FOUND" } else "WAIT_STANCE"
                     KickPhase.READY -> if (stanceAge > config.maxStanceExitMs) { reset(); "STANCE_EXPIRED" }
                         else if (chamber) { started = t; peakKnee = drop; peakAngle = angle; phase = KickPhase.CHAMBER; "CHAMBER_FOUND" } else "WAIT_CHAMBER"
                     // A Muay Thai knee: the knee drives up to about hip height and returns without extending.
                     KickPhase.CHAMBER -> if (extended) { phase = KickPhase.EXTENDED; "EXTENSION_FOUND" }
-                        else if (stance && peakKnee <= config.kneeStrikeDrop && peakAngle <= config.kneeStrikeMaxAngle &&
-                            t - started >= config.minKickMs) {
-                            kneeDone = true; phase = KickPhase.READY; "KNEE_COUNTED"
-                        } else if (stance) { reset(); "RETURN_WITHOUT_EXTENSION" } else "WAIT_EXTENSION"
+                        // The knee is down again; the foot may land staggered, so ankles need not be level.
+                        else if (drop >= config.stanceKneeDrop && kneeStrike(t)) { kneeDone = true; phase = KickPhase.READY; "KNEE_COUNTED" } else if (stance) { reset(); "RETURN_WITHOUT_EXTENSION" } else "WAIT_EXTENSION"
                     KickPhase.EXTENDED -> if (stance) { reset(); "RETURN_WITHOUT_RETRACTION" }
                         else if (retracted) { phase = KickPhase.RETRACTED; "RETRACTION_FOUND" } else "WAIT_RETRACTION"
                     KickPhase.RETRACTED -> if (stance) {

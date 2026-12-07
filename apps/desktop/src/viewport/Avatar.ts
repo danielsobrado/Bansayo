@@ -1,8 +1,7 @@
 /**
  * Translucent "ghost" avatar (Quaternius UBC, CC0) posed from named body points, so the bones and
- * landmarks read as lines inside a figure. Purely visual: each rig bone is aimed along the matching
- * segment, the torso keeps its twist from the hip and shoulder lines, and the mesh is scaled to the
- * subject's pelvis-to-head distance. It carries no measurement meaning.
+ * landmarks read as lines inside a figure. The mapped bone heads follow the displayed points,
+ * while the skin profile and untracked twist are illustrative.
  */
 import {
   Bone,
@@ -24,11 +23,14 @@ export type PointSource = (name: string) => Vector3 | null;
 type Lateral = "hips" | "shoulders";
 interface Row {
   bone: string;
+  anchor: string;
   /** Our point names: the bone is aimed from the first to the second. */
   target: readonly [string, string];
   /** The rig's bone heads spanning the same direction at rest. */
   rest: readonly [string, string];
   lateral?: Lateral;
+  /** Location of an intermediate rig bone along the same reconstructed segment. */
+  fraction?: number;
 }
 const LATERAL: Record<Lateral, { target: readonly [string, string]; rest: readonly [string, string] }> = {
   hips: { target: ["right_thigh", "left_thigh"], rest: ["thigh_r", "thigh_l"] },
@@ -36,20 +38,20 @@ const LATERAL: Record<Lateral, { target: readonly [string, string]; rest: readon
 };
 /** Parents before children, so each bone is set against its already-posed parent. */
 const ROWS: Row[] = [
-  { bone: "pelvis", target: ["pelvis", "spine"], rest: ["pelvis", "spine_02"], lateral: "hips" },
-  { bone: "spine_01", target: ["spine", "chest"], rest: ["spine_01", "spine_03"], lateral: "hips" },
-  { bone: "spine_02", target: ["spine", "chest"], rest: ["spine_02", "spine_03"], lateral: "shoulders" },
-  { bone: "spine_03", target: ["chest", "neck"], rest: ["spine_03", "neck_01"], lateral: "shoulders" },
-  { bone: "neck_01", target: ["neck", "head"], rest: ["neck_01", "Head"], lateral: "shoulders" },
-  { bone: "Head", target: ["neck", "head"], rest: ["neck_01", "Head"], lateral: "shoulders" },
+  { bone: "pelvis", anchor: "pelvis", target: ["pelvis", "spine"], rest: ["pelvis", "spine_01"], lateral: "hips" },
+  { bone: "spine_01", anchor: "spine", target: ["spine", "chest"], rest: ["spine_01", "spine_03"], lateral: "hips" },
+  { bone: "spine_02", anchor: "spine", target: ["spine", "chest"], rest: ["spine_01", "spine_03"], lateral: "shoulders", fraction: 0.45 },
+  { bone: "spine_03", anchor: "chest", target: ["chest", "neck"], rest: ["spine_03", "neck_01"], lateral: "shoulders" },
+  { bone: "neck_01", anchor: "neck", target: ["neck", "head"], rest: ["neck_01", "Head"], lateral: "shoulders" },
+  { bone: "Head", anchor: "head", target: ["neck", "head"], rest: ["neck_01", "Head"], lateral: "shoulders" },
   ...(["l", "r"] as const).flatMap((s) => {
     const side = s === "l" ? "left" : "right";
     return [
-      { bone: `clavicle_${s}`, target: [`${side}_clavicle`, `${side}_upper_arm`], rest: [`clavicle_${s}`, `upperarm_${s}`] },
-      { bone: `upperarm_${s}`, target: [`${side}_upper_arm`, `${side}_forearm`], rest: [`upperarm_${s}`, `lowerarm_${s}`] },
-      { bone: `lowerarm_${s}`, target: [`${side}_forearm`, `${side}_hand`], rest: [`lowerarm_${s}`, `hand_${s}`] },
-      { bone: `thigh_${s}`, target: [`${side}_thigh`, `${side}_shin`], rest: [`thigh_${s}`, `calf_${s}`] },
-      { bone: `calf_${s}`, target: [`${side}_shin`, `${side}_foot`], rest: [`calf_${s}`, `foot_${s}`] },
+      { bone: `clavicle_${s}`, anchor: `${side}_clavicle`, target: [`${side}_clavicle`, `${side}_upper_arm`], rest: [`clavicle_${s}`, `upperarm_${s}`] },
+      { bone: `upperarm_${s}`, anchor: `${side}_upper_arm`, target: [`${side}_upper_arm`, `${side}_forearm`], rest: [`upperarm_${s}`, `lowerarm_${s}`] },
+      { bone: `lowerarm_${s}`, anchor: `${side}_forearm`, target: [`${side}_forearm`, `${side}_hand`], rest: [`lowerarm_${s}`, `hand_${s}`] },
+      { bone: `thigh_${s}`, anchor: `${side}_thigh`, target: [`${side}_thigh`, `${side}_shin`], rest: [`thigh_${s}`, `calf_${s}`] },
+      { bone: `calf_${s}`, anchor: `${side}_shin`, target: [`${side}_shin`, `${side}_foot`], rest: [`calf_${s}`, `foot_${s}`] },
     ] satisfies Row[];
   }),
 ];
@@ -72,19 +74,22 @@ const VERTEX = /* glsl */ `
   }`;
 const FRAGMENT = /* glsl */ `
   uniform vec3 color;
+  uniform float opacity;
   varying vec3 vNormal;
   varying vec3 vView;
   void main() {
     // Fresnel rim: nearly clear in the middle, brighter at the silhouette.
     float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.2);
-    gl_FragColor = vec4(color, 0.04 + 0.5 * rim);
+    gl_FragColor = vec4(color, opacity * (0.08 + 0.92 * rim));
   }`;
 
 /** Rotation taking the frame (primary, lateral) to the world axes' frame; lateral may be skewed. */
 function frame(primary: Vector3, lateral: Vector3 | null, out: Quaternion, m = new Matrix4()): Quaternion {
   if (!lateral) return out.setFromUnitVectors(new Vector3(0, 1, 0), primary);
   const y = primary.clone().normalize();
-  const x = lateral.clone().addScaledVector(y, -lateral.dot(y)).normalize();
+  const x = lateral.clone().addScaledVector(y, -lateral.dot(y));
+  if (x.lengthSq() < 1e-8) return out.setFromUnitVectors(new Vector3(0, 1, 0), y);
+  x.normalize();
   const z = new Vector3().crossVectors(x, y);
   return out.setFromRotationMatrix(m.makeBasis(x, y, z));
 }
@@ -96,17 +101,17 @@ interface Rest {
   world: Quaternion;
   /** Inverse of the rest direction frame. */
   frameInv: Quaternion;
-  dir: Vector3;
+  /** Rest direction and bone orientation in the parent's frame. */
+  localDir: Vector3;
+  localRotation: Quaternion;
 }
 
 export class Avatar {
   readonly root = new Group();
   private readonly material: ShaderMaterial;
   private rest: Rest[] = [];
-  private restLocal = new Map<Object3D, Quaternion>();
-  private pelvis: Object3D | null = null;
+  private readonly ends: { bone: Object3D; name: string }[] = [];
   private restHeight = 1;
-  private scale = 0;
   private disposed = false;
   private readonly a = new Vector3();
   private readonly b = new Vector3();
@@ -116,7 +121,7 @@ export class Avatar {
 
   constructor(color: Color) {
     this.material = new ShaderMaterial({
-      uniforms: { color: { value: color.clone() } },
+      uniforms: { color: { value: color.clone() }, opacity: { value: 0.3 } },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,
@@ -135,44 +140,51 @@ export class Avatar {
     (this.material.uniforms.color!.value as Color).copy(color);
   }
 
-  /** Poses the avatar from `points`; hides it when there is no source or no pelvis. */
+  setOpacity(opacity: number): void {
+    this.material.uniforms.opacity!.value = opacity;
+  }
+
+  /** The mesh needs both ends of every mapped body segment. */
   update(points: PointSource | null): void {
     const pelvisAt = points?.("pelvis");
     const head = points?.("head");
-    if (!points || !pelvisAt || !this.pelvis) {
-      this.root.visible = false;
-      return;
-    }
-    this.root.visible = true;
-    if (head) {
-      const s = head.distanceTo(pelvisAt) / this.restHeight;
-      this.scale = this.scale ? this.scale + (s - this.scale) * 0.2 : s;
-      this.root.scale.setScalar(this.scale);
-    }
+    this.root.visible = false;
+    if (!points || !pelvisAt || !head || !this.rest.length || this.material.uniforms.opacity!.value === 0) return;
+    const scale = head.distanceTo(pelvisAt) / this.restHeight;
+    if (scale < 1e-4 || !Number.isFinite(scale)) return;
+    this.root.scale.setScalar(scale);
+    this.root.position.copy(pelvisAt);
     for (const r of this.rest) {
       const from = points(r.row.target[0]);
       const to = points(r.row.target[1]);
-      if (!from || !to) {
-        r.bone.quaternion.copy(this.restLocal.get(r.bone)!);
-        continue;
-      }
+      const anchor = points(r.row.anchor);
+      if (!from || !to || !anchor) return;
       this.a.subVectors(to, from);
-      if (this.a.lengthSq() < 1e-8) continue;
+      if (this.a.lengthSq() < 1e-8) return;
+      this.b.copy(anchor);
+      if (r.row.fraction !== undefined) this.b.lerp(to, r.row.fraction);
+      const parent = r.bone.parent!;
+      r.bone.position.copy(parent.worldToLocal(this.b));
       const lateral = r.row.lateral && LATERAL[r.row.lateral];
       const lFrom = lateral && points(lateral.target[0]);
       const lTo = lateral && points(lateral.target[1]);
-      if (lFrom && lTo) {
-        frame(this.a, this.lat.subVectors(lTo, lFrom), this.q).multiply(r.frameInv);
+      const hasFrame = lFrom && lTo && this.lat.subVectors(lTo, lFrom).cross(this.a).lengthSq() > 1e-8;
+      parent.getWorldQuaternion(this.parent);
+      if (hasFrame) {
+        frame(this.a, this.lat.subVectors(lTo, lFrom), this.q).multiply(r.frameInv).multiply(r.world);
+        r.bone.quaternion.copy(this.parent.invert().multiply(this.q));
       } else {
-        this.q.setFromUnitVectors(r.dir, this.a.normalize());
+        // Two points give swing. Inherit the parent's twist where no lateral direction is available.
+        this.a.applyQuaternion(this.parent.invert()).normalize();
+        r.bone.quaternion.copy(this.q.setFromUnitVectors(r.localDir, this.a).multiply(r.localRotation));
       }
-      this.q.multiply(r.world); // desired world rotation
-      r.bone.parent!.getWorldQuaternion(this.parent);
-      r.bone.quaternion.copy(this.parent.invert().multiply(this.q));
     }
-    this.root.updateMatrixWorld(true);
-    this.pelvis.getWorldPosition(this.b);
-    this.root.position.add(this.a.subVectors(pelvisAt, this.b));
+    for (const { bone, name } of this.ends) {
+      const point = points(name);
+      if (!point) return;
+      bone.position.copy(bone.parent!.worldToLocal(this.b.copy(point)));
+    }
+    this.root.visible = true;
   }
 
   dispose(): void {
@@ -194,7 +206,6 @@ export class Avatar {
     this.root.add(scene);
     this.root.updateMatrixWorld(true);
     const at = (name: string) => scene.getObjectByName(name)?.getWorldPosition(new Vector3()) ?? null;
-    this.pelvis = scene.getObjectByName("pelvis") ?? null;
     const pelvis = at("pelvis");
     const head = at("Head");
     if (pelvis && head) this.restHeight = pelvis.distanceTo(head);
@@ -208,8 +219,17 @@ export class Avatar {
       const lFrom = lateral && at(lateral.rest[0]);
       const lTo = lateral && at(lateral.rest[1]);
       const frameInv = frame(dir, lFrom && lTo ? lTo.sub(lFrom) : null, new Quaternion()).invert();
-      this.rest.push({ bone, row, world: bone.getWorldQuaternion(new Quaternion()), frameInv, dir });
-      this.restLocal.set(bone, bone.quaternion.clone());
+      const localDir = dir.applyQuaternion(bone.parent!.getWorldQuaternion(new Quaternion()).invert());
+      this.rest.push({
+        bone, row, world: bone.getWorldQuaternion(new Quaternion()), frameInv,
+        localDir, localRotation: bone.quaternion.clone(),
+      });
+    }
+    for (const [suffix, side] of [["l", "left"], ["r", "right"]] as const) {
+      for (const part of ["hand", "foot"]) {
+        const bone = scene.getObjectByName(`${part}_${suffix}`);
+        if (bone) this.ends.push({ bone, name: `${side}_${part}` });
+      }
     }
   }
 }

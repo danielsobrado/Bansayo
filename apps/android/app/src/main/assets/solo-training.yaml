@@ -8,14 +8,14 @@ chamber_angle_deg: 125
 extension_angle_deg: 150
 retraction_angle_deg: 130
 max_kick_ms: 2500
-max_gap_ms: 250
+max_gap_ms: 400
 min_kick_ms: 120
 max_stance_exit_ms: 700
 # Muay Thai knee: chamber that returns to stance without extending, knee at least this high
 # (knee no more than this many torso lengths below the hip; standing is about 0.7).
 knee_strike_drop: 0.15
 # ...and the leg stays folded: knee angle never opens past this (a half-extended teep reached 149).
-knee_strike_max_angle_deg: 110
+knee_strike_max_angle_deg: 145
 # Straight punches (jab/cross): initial heuristic, tune against labelled recordings.
 punch_guard_angle_deg: 110
 # Near-full extension: a fully extended arm reaches about 1.2 torso lengths.

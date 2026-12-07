@@ -82,7 +82,7 @@ export function useQuery<T>(
   useEffect(() => {
     if (path === null) return;
     let live = true;
-    setResult((r) => ({ ...r, loading: true, path }));
+    setResult((r) => ({ data: r.path === path ? r.data : null, error: null, loading: true, path }));
     void cache.get<T>(path).then((r) => {
       if (!live) return;
       setResult(

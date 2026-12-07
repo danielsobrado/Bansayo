@@ -20,6 +20,9 @@ idf.py build
 idf.py -p PORT flash monitor
 ```
 
+If reusing a saved `sdkconfig`, select the custom `partitions.csv` in menuconfig.
+Its 2 MiB app partition fits the display and pairing firmware.
+
 For legacy PC diagnostics only, explicitly enable **Allow unencrypted legacy PC telemetry**
 under **Bansayo tracker**, then enter the 2.4 GHz Wi-Fi SSID/password and PC LAN
 IPv4 address. For secure Android operation keep this option disabled and use QR provisioning. Select 100 or 200 Hz (default 200), port 7710, optionally enable

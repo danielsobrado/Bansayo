@@ -27,11 +27,11 @@ const path = join(directory, "config.yaml");
 await writeFile(path, withOrigins);
 const engine = spawn(
   "cargo",
-  ["run", "-p", "bansayo-engine", "--", "--config", path],
-  { cwd: root, stdio: "inherit" },
+  ["run", "-p", "bansayo-engine", "--", "--config", path, "--shutdown-on-stdin-close"],
+  { cwd: root, stdio: ["pipe", "inherit", "inherit"] },
 );
 for (const signal of ["SIGTERM", "SIGINT"])
-  process.on(signal, () => engine.kill("SIGINT"));
+  process.on(signal, () => engine.stdin.end());
 engine.once("exit", async (code) => {
   await rm(directory, { recursive: true, force: true });
   process.exit(code ?? 0);

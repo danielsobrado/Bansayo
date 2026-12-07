@@ -5,7 +5,7 @@ export type IconName =
   | "camera" | "folder" | "panel-left" | "panel-right" | "grid"
   | "layers" | "settings" | "ruler" | "rotate" | "record"
   | "chevron-down" | "focus" | "video" | "sliders" | "close" | "check" | "warning" | "expand"
-  | "pause" | "stop" | "back";
+  | "pause" | "stop" | "back" | "minimize" | "split";
 
 const glyphs: Record<IconName, ReactNode> = {
   play: <path d="m8 5 11 7-11 7z" />,
@@ -34,6 +34,8 @@ const glyphs: Record<IconName, ReactNode> = {
   expand: <path d="M7 17 17 7M10 7h7v7" />,
   pause: <path d="M9 5v14m6-14v14" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="1" />,
+  minimize: <path d="M17 7 7 17M7 10v7h7" />,
+  split: <><rect x="3" y="5" width="18" height="14" rx="1.5" /><path d="M12 5v14" /></>,
   back: <path d="M19 12H5m7-7-7 7 7 7" />,
 };
 

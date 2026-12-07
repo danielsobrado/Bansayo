@@ -60,14 +60,20 @@ try {
   assert.equal((await engine.api('/recording/start', 'POST', {})).status, 409);
   assert.equal((await engine.api('/playback/start', 'POST', { session_id: active.session_id })).status, 409);
   await live.until(list => list.find(m => m.type === 'frame' && m.t_us > active.started_t_us + 10_000_000), 13_000);
-  const session = ok(await engine.api('/recording/stop', 'POST', {}));
+  const recordingState = await live.until(list => list.find(m => m.type === 'state' && m.state.recording?.session_id === active.session_id));
+  const [stopped, listed] = await Promise.all([
+    engine.api('/recording/stop', 'POST', {}),
+    live.until(list => list.find(m => m.type === 'state' && m.state.rev > recordingState.state.rev && !m.state.recording))
+      .then(() => engine.api('/sessions')),
+  ]);
+  const session = ok(stopped);
   assert(session.duration_us >= 10_000_000);
   assert(session.size_bytes > 1000);
   const file = await readFile(join(scratch, 'sim-full-body/sessions', session.id, 'recording.mcap'));
   const magic = Buffer.from([137, 77, 67, 65, 80, 48, 13, 10]);
   assert.deepEqual(file.subarray(0, 8), magic);
   assert.deepEqual(file.subarray(-8), magic);
-  assert(ok(await engine.api('/sessions')).some(s => s.id === session.id && s.name === 'Gate 2 front kick'));
+  assert(ok(listed).some(s => s.id === session.id && s.name === 'Gate 2 front kick'));
   passed('ten seconds of input recording finalise to indexed MCAP; recording/playback conflicts are refused');
 
   const snapshots = [];
