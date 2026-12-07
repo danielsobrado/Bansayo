@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { AnalysisControls, useAnalysisOverlays } from "../../viewport/AnalysisControls";
+import type { OverlaySet } from "../../lib/motionAnalysis";
 import type {
   DeviceStatus,
   FeatureStatus,
@@ -56,10 +58,12 @@ export function Cameras({ state }: { state: SystemState | null }) {
     state?.devices.filter((d) => d.descriptor.kind === "camera") ?? [];
   const [selected, setSelected] = useState<string | null>(null);
   const [selection, setSelection] = useState<SceneSelection | null>(null);
-  const [viewMode, setViewMode] = useState<"split" | "camera" | "grid" | "reconstruction">("split");
+  const [viewMode, setViewMode] = useState<"split" | "camera" | "grid" | "reconstruction">("reconstruction");
   const [showAprilTags, setShowAprilTags] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [floorVisible, setFloorVisible] = useState(true);
+  const [overlays, setOverlays] = useAnalysisOverlays();
+  const [referenceRevision, setReferenceRevision] = useState(0);
   const landmark = selection?.kind === "landmark" ? selection.index : null;
   const select = (target: SceneSelection) => {
     if (target.kind === "camera") setSelected(target.id);
@@ -114,30 +118,32 @@ export function Cameras({ state }: { state: SystemState | null }) {
         detail: status ? STATUS[status].join(" ") : "Waiting" };
     }) },
   ];
+  // Rendered inside the dock toolbar when a camera exists, saving a separate heading row.
+  const heading = <>
+    <h1 className="toolbar-title">Cameras</h1>
+    <button type="button" onClick={() => setSetupOpen(true)}>Setup guide</button>
+  </>;
   return (
     <div className="workbench-workspace">
-      <header className="workspace-heading workbench-heading">
-        <h1>Cameras</h1>
-        <span className="mono subtle">{cameras.length} sources · {poses.length} calibrated</span>
-        <button type="button" onClick={() => setSetupOpen(true)}>Setup guide</button>
-      </header>
+      {!camera && <header className="workspace-heading workbench-heading">{heading}</header>}
       {setupOpen && <CameraSetupWizard cameras={cameras} feature={state?.features.find(f => f.id === "landmarks_3d_triangulated")}
         onClose={() => setSetupOpen(false)} />}
       {camera ? (
         <DockLayout workspace="cameras"
           toolbar={() => <>
+            {heading}
             <div className="tool-group" role="group" aria-label="Camera workspace view">
-              <button type="button" aria-pressed={viewMode === "split"} onClick={() => setViewMode("split")}>
-                <Icon name="grid" size={14} /> Split
+              <button type="button" aria-pressed={viewMode === "split"} title="Split view" onClick={() => setViewMode("split")}>
+                <Icon name="grid" size={14} /><span className="tool-label">Split</span>
               </button>
-              <button type="button" aria-pressed={viewMode === "camera"} onClick={() => setViewMode("camera")}>
-                <Icon name="video" size={14} /> Camera
+              <button type="button" aria-pressed={viewMode === "camera"} title="Camera view" onClick={() => setViewMode("camera")}>
+                <Icon name="video" size={14} /><span className="tool-label">Camera</span>
               </button>
-              <button type="button" aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}>
-                <Icon name="layers" size={14} /> Grid
+              <button type="button" aria-pressed={viewMode === "grid"} title="Grid of all cameras" onClick={() => setViewMode("grid")}>
+                <Icon name="layers" size={14} /><span className="tool-label">Grid</span>
               </button>
-              <button type="button" aria-pressed={viewMode === "reconstruction"} onClick={() => setViewMode("reconstruction")}>
-                <Icon name="rotate" size={14} /> 3D
+              <button type="button" aria-pressed={viewMode === "reconstruction"} title="3D reconstruction" onClick={() => setViewMode("reconstruction")}>
+                <Icon name="rotate" size={14} /><span className="tool-label">3D</span>
               </button>
             </div>
             <select aria-label="Active camera" value={camera.descriptor.id}
@@ -150,7 +156,7 @@ export function Cameras({ state }: { state: SystemState | null }) {
               {rooms.map((r) => <option key={r ?? ""} value={r ?? ""}>{r ? `Room: ${r}` : "Room: default"}</option>)}
             </select>
           </>}
-          tools={<div className="dock-tool-section">
+          tools={<><div className="dock-tool-section">
             <h3>Overlays</h3>
             <label title={canShowAprilTags ? undefined : "AprilTag markers require a visible physical camera"}>
               <input type="checkbox" checked={showAprilTags && canShowAprilTags}
@@ -159,7 +165,10 @@ export function Cameras({ state }: { state: SystemState | null }) {
             </label>
             <label><input type="checkbox" checked={floorVisible} onChange={(event) => setFloorVisible(event.target.checked)} /> 3D floor grid</label>
             <a className="tool-action" href="#/studio"><Icon name="crosshair" size={14} /> Motion Studio</a>
-          </div>}
+          </div>
+          <AnalysisControls value={overlays} onChange={setOverlays}
+            onSetReference={() => setReferenceRevision((n) => n + 1)}
+            disabled={viewMode !== "split" && viewMode !== "reconstruction"} /></>}
           viewport={<div className={`capture-views capture-mode-${viewMode}`}>
             {visibleFeeds.map((device) => {
               const id = device.descriptor.id;
@@ -183,13 +192,26 @@ export function Cameras({ state }: { state: SystemState | null }) {
                 feature={state?.features.find((f) => f.id === "landmarks_3d_triangulated")}
                 poses={poses} cameraCount={cameras.length} schema={schema}
                 sampled={sampled} selection={activeSelection} onSelect={select}
-                floorVisible={floorVisible} active={viewMode === "split" || viewMode === "reconstruction"} />
+                floorVisible={floorVisible} active={viewMode === "split" || viewMode === "reconstruction"}
+                overlays={overlays} referenceRevision={referenceRevision} />
             </div>
           </div>}
           explorer={<SceneExplorer groups={groups} selection={activeSelection} onSelect={select} />}
-          properties={activeSelection?.kind === "landmark"
-            ? <LandmarkInspector key={activeSelection.index} inspection={sampled.inspection} />
-            : <CameraProperties key={camera.descriptor.id} camera={camera} />}
+          properties={<>
+            {activeSelection?.kind === "landmark"
+              ? <LandmarkInspector key={activeSelection.index} inspection={sampled.inspection} />
+              : <CameraProperties key={camera.descriptor.id} camera={camera} />}
+            {/* With the 3D view filling the viewport, the active feed stays visible as a thumbnail here. */}
+            {viewMode === "reconstruction" && <section className="feed-mini" aria-label={`Camera feed ${camera.descriptor.id}`}>
+              <header className="reconstruction-heading">
+                <h2>Camera feed <span className="mono subtle">{camera.descriptor.id}</span></h2>
+                <button type="button" className="icon-control" aria-label="Maximize camera feed" title="Maximize camera feed"
+                  onClick={() => setViewMode("camera")}><Icon name="expand" size={14} /></button>
+              </header>
+              <CameraPreview device={camera} highlight={landmark}
+                onSelect={(index) => select({ kind: "landmark", index })} />
+            </section>}
+          </>}
         />
       ) : (
         <EmptyState
@@ -216,6 +238,8 @@ function Reconstruction({
   onSelect,
   floorVisible,
   active,
+  overlays,
+  referenceRevision,
 }: {
   feature: FeatureStatus | undefined;
   poses: CameraPose[];
@@ -226,13 +250,12 @@ function Reconstruction({
   onSelect: (selection: SceneSelection) => void;
   floorVisible: boolean;
   active: boolean;
+  overlays: OverlaySet;
+  referenceRevision: number;
 }) {
+  const [fitRevision, setFitRevision] = useState(0);
   return (
     <section className="reconstruction" aria-label="3D reconstruction">
-      <header className="reconstruction-heading">
-        <h2>3D reconstruction</h2>
-        {feature && <StatePill state={feature.state} />}
-      </header>
       <div className="reconstruction-view">
         {poses.length >= 2 && schema ? (
           <>
@@ -246,11 +269,22 @@ function Reconstruction({
               floorVisible={floorVisible}
               cameras={poses}
               active={active}
+              fitRevision={fitRevision}
+              overlays={overlays}
+              referenceRevision={referenceRevision}
             />
             <div className="viewport-top">
-              <div>
-                {sampled.origin && <OriginBadge label={sampled.origin} />}
+              <h2 className="viewport-title">3D reconstruction</h2>
+              <div className="view-presets">
+                <button type="button" title="Frame the subject (or double-click the view)" onClick={() => setFitRevision((n) => n + 1)}>
+                  <Icon name="focus" /> Fit
+                </button>
               </div>
+            </div>
+            <div className="viewport-status">
+              {feature && <span className="state-dot" title={`3D reconstruction: ${feature.state}`}>
+                <StatePill state={feature.state} /></span>}
+              {sampled.origin && <OriginBadge label={sampled.origin} />}
             </div>
             {!sampled.live && (
               <div className="no-pose">

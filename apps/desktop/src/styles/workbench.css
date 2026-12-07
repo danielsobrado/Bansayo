@@ -1,7 +1,7 @@
 /* Shared workstation chrome. Loaded after workspace styles. */
 .app-shell {
   grid-template-columns: 52px minmax(0, 1fr);
-  grid-template-rows: 32px 34px 30px minmax(0, 1fr) var(--transport-height);
+  grid-template-rows: 32px minmax(0, 1fr) var(--transport-height);
 }
 .app-shell.rail-expanded { grid-template-columns: 168px minmax(0, 1fr); }
 .workbench-menubar {
@@ -64,10 +64,7 @@
 .workbench-setting {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--ink-3);
-  margin-left: 10px;
+  margin-left: 4px;
 }
 .workbench-setting select {
   height: 24px;
@@ -76,26 +73,24 @@
   padding: 0 6px;
 }
 .workbench-tabs {
-  grid-column: 2;
-  grid-row: 2;
+  flex: 1;
+  align-self: stretch;
   display: flex;
   align-items: stretch;
   overflow-x: auto;
   min-width: 0;
-  background: var(--surface-1);
-  border-bottom: 1px solid var(--line);
-  scrollbar-width: thin;
+  margin-left: 12px;
+  scrollbar-width: none;
 }
 .workbench-tabs a {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   gap: 6px;
-  padding: 0 13px;
+  padding: 0 10px;
   text-decoration: none;
   color: var(--ink-2);
   font-size: 12px;
-  border-right: 1px solid var(--line);
   border-bottom: 2px solid transparent;
 }
 .workbench-tabs a[aria-current="page"] {
@@ -106,16 +101,19 @@
 .workbench-tabs a:hover { background: var(--surface-2); }
 .app-shell > .navigation {
   grid-column: 1;
-  grid-row: 2 / 5;
+  grid-row: 2;
   overflow-y: auto;
   min-width: 0;
   align-items: stretch;
 }
-.app-shell > .statusbar { grid-column: 2; grid-row: 3; gap: 12px; overflow: hidden; }
+/* Bottom bar: transport controls left, engine status right (one row, like Blender's status bar). */
+.shell-bottom { grid-column: 1 / -1; grid-row: 3; display: flex; min-width: 0; border-top: 1px solid var(--line); background: var(--surface-1); }
+.shell-bottom > .transport { flex: 0 1 auto; border-top: 0; background: transparent; min-width: 0; }
+.shell-bottom > .statusbar { flex: 1; justify-content: flex-start; gap: 12px; overflow: hidden; border-bottom: 0; background: transparent; min-width: 0; }
+.shell-bottom .transport-end { display: none; }
 .calibration-status { display: inline-flex; align-items: center; gap: var(--space-4); }
 .status-source-counts { color: var(--ink-3); }
-.app-shell > main { grid-column: 2; grid-row: 4; }
-.app-shell > .transport { grid-column: 1 / -1; grid-row: 5; }
+.app-shell > main { grid-column: 2; grid-row: 2; }
 .transport > button, .replay-loop { display: inline-flex; align-items: center; gap: var(--space-4); }
 .navigation .nav-text, .navigation kbd { display: none; }
 .navigation > a {
@@ -147,7 +145,8 @@
 .workbench-workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .workbench-heading { padding: var(--space-8) var(--space-12); }
 .workbench-heading h1 { font-size: var(--text-emphasis); margin: 0; }
-.workbench-heading .subtle { font-size: var(--text-label); }
+.workbench-heading .subtle, .workbench-toolbar > .subtle { font-size: var(--text-label); white-space: nowrap; }
+.workbench-heading h1, .workbench-toolbar .toolbar-title { font-size: var(--text-emphasis); margin: 0; white-space: nowrap; }
 .workbench-toolbar {
   display: flex;
   gap: var(--space-8);
@@ -189,11 +188,12 @@
 .workbench-docks [hidden], .capture-views [hidden] { display: none; }
 .dock-tools { grid-area: tools; }
 .dock-viewport { grid-area: viewport; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.dock-viewport > .viewport-panel { flex: 1; }
+.dock-viewport-body > .viewport-panel { flex: 1; }
 .dock-details {
   grid-area: details;
   display: grid;
-  grid-template-rows: clamp(96px, var(--explorer-height), calc(100% - 100px)) 6px minmax(0, 1fr);
+  /* Explorer shrinks to its content (the split is a cap), so Properties gets the rest without scrolling. */
+  grid-template-rows: fit-content(clamp(96px, var(--explorer-height), calc(100% - 100px))) 6px minmax(0, 1fr);
 }
 .dock-explorer, .dock-properties { display: flex; flex-direction: column; min-height: 0; }
 .dock-heading { padding: var(--space-4) var(--space-12); min-height: var(--row-height); background: var(--surface-2); }
@@ -373,3 +373,55 @@
   .capture-views { grid-template-columns: minmax(0, 1fr); }
   .capture-views .reconstruction-view { min-height: min(44vw, 300px); }
 }
+/* Area header inside the viewport column: small icon buttons and dropdowns, Blender-style. */
+.dock-viewport-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dock-viewport > .workbench-toolbar { padding: 2px 4px; gap: 4px; --control-height: 24px; background: var(--surface-1); }
+.dock-viewport > .workbench-toolbar :is(button, select) { font-size: var(--text-label); }
+.dock-viewport > .workbench-toolbar .tool-group { padding-inline-start: 4px; gap: 2px; }
+.shell-bottom > .statusbar > :first-child { margin-left: auto; } /* right-aligned, but overflow clips the end, not the start */
+/* 3D backdrop behind the transparent WebGL canvas: lighter at the horizon, darker at the edges. */
+.viewport-canvas { background: radial-gradient(ellipse 120% 90% at 50% 40%, var(--surface-3), var(--surface-0) 80%); }
+/* Camera feed thumbnail pinned under the properties inspector. */
+.feed-mini { position: sticky; bottom: 0; margin-top: var(--space-8); border-top: 1px solid var(--line); background: var(--surface-1); }
+.feed-mini .reconstruction-heading { display: flex; align-items: center; justify-content: space-between; }
+.feed-mini .camera-preview-label { display: none; }
+.feed-mini h2 { margin: 0; font-size: var(--text-small); font-weight: 500; }
+
+/* Viewport overlays replace the reconstruction heading row. */
+.viewport-title { margin: 0; font-size: var(--text-label); font-weight: 600; color: var(--ink-2); }
+.viewport-status {
+  position: absolute; left: var(--space-8); bottom: var(--space-8);
+  display: flex; align-items: center; gap: var(--space-8); pointer-events: auto;
+}
+/* Dot only; the word stays for screen readers and the tooltip names the state. */
+.state-dot > span > span:not(:first-child) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+/* One toolbar row: no scrollbar, and buttons drop to icons when the area is narrow. */
+.workbench-toolbar { scrollbar-width: none; }
+.workbench-toolbar::-webkit-scrollbar { display: none; }
+.workbench-toolbar[data-compact="true"] .tool-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+/* The feed thumbnail takes whatever height Properties leaves, so the panel never needs to scroll. */
+.dock-scroll:has(> .feed-mini) { display: flex; flex-direction: column; }
+.dock-scroll:has(> .feed-mini) > * { flex-shrink: 0; }
+.dock-scroll > .feed-mini { flex: 1 1 0; min-height: 96px; display: flex; flex-direction: column; }
+.feed-mini .camera-preview { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
+.feed-mini .camera-preview canvas { width: auto; height: 100%; max-width: 100%; }
+
+/* Movement-analysis overlays (viewport/AnalysisOverlay). */
+.analysis-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.analysis-label {
+  font: 600 11px/1 var(--font-mono); color: #fcd34d; white-space: nowrap;
+  text-shadow: 0 0 3px var(--surface-0), 0 0 6px var(--surface-0);
+}
+.analysis-label-strong { font-size: 12px; }
+.analysis-hud {
+  position: absolute; right: var(--space-8); top: 132px; max-width: 280px;
+  padding: var(--space-8); border: 1px solid var(--line); border-radius: 6px;
+  background: color-mix(in oklab, var(--surface-1) 85%, transparent);
+  font: 11px/1.6 var(--font-mono); color: var(--ink-1); white-space: pre; pointer-events: none;
+}
+.analysis-controls h3 .subtle { font-weight: 400; text-transform: none; margin-left: var(--space-4); }
+.analysis-swatch { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; flex-shrink: 0; }

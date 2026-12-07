@@ -4,6 +4,7 @@ import { freshLandmarks } from "../../engine/stores";
 import { tokenCss } from "../../viewport/palette";
 import { OriginBadge } from "../../ui/OriginBadge";
 import { API_BASE } from "../../engine/config";
+import { bodyColor } from "../../lib/bodyColors";
 
 type AprilTagSnapshot = {
   tags: Array<{
@@ -142,20 +143,21 @@ export function CameraPreview({
         w * 0.02,
         h * 0.06,
       );
-      ctx.strokeStyle = ink;
-      ctx.fillStyle = ink;
       ctx.lineWidth = Math.max(2, w / 450);
-      ctx.beginPath();
+      // Each bone takes its child landmark's region colour: left cool, right warm.
       for (const edge of schema?.edges ?? []) {
         const a = landmarks.points[edge[0]];
         const b = landmarks.points[edge[1]];
         if (!a || !b) continue;
+        ctx.strokeStyle = bodyColor(schema?.names[edge[1]] ?? "");
+        ctx.beginPath();
         ctx.moveTo(a.x_px, a.y_px);
         ctx.lineTo(b.x_px, b.y_px);
+        ctx.stroke();
       }
-      ctx.stroke();
-      for (const point of landmarks.points) {
+      for (const [index, point] of landmarks.points.entries()) {
         if (!point) continue;
+        ctx.fillStyle = schema?.names[index] ? bodyColor(schema.names[index]) : ink;
         ctx.globalAlpha = Math.max(0.25, point.confidence);
         ctx.beginPath();
         ctx.arc(point.x_px, point.y_px, Math.max(3, w / 240), 0, Math.PI * 2);

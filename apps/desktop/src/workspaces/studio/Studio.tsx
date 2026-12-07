@@ -16,6 +16,7 @@ import { Reasons } from "../../ui/Reasons";
 import { Sparkline } from "../../ui/Sparkline";
 import { StatePill } from "../../ui/StatePill";
 import { ViewportCanvas } from "../../viewport/ViewportCanvas";
+import { AnalysisControls, useAnalysisOverlays } from "../../viewport/AnalysisControls";
 import type { ViewPreset } from "../../viewport/MotionViewport";
 import { CameraInset } from "../cameras/Cameras";
 import { CameraProperties } from "../cameras/CameraProperties";
@@ -38,6 +39,8 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const [view, setView] = useState<{ preset: ViewPreset; revision: number }>({ preset: "3D", revision: 0 });
   const [skeletonVisible, setSkeletonVisible] = useState(true);
   const [floorVisible, setFloorVisible] = useState(true);
+  const [overlays, setOverlays] = useAnalysisOverlays();
+  const [referenceRevision, setReferenceRevision] = useState(0);
   const [camerasVisible, setCamerasVisible] = useState(false);
   const calibration = state?.calibration;
   const room = state?.active_room ?? null;
@@ -81,12 +84,10 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
 
   return (
     <div className="workbench-workspace">
-      <header className="workspace-heading workbench-heading">
-        <h1>Motion Studio</h1>
-        <span className="mono subtle">{skeleton?.model_id ?? "Awaiting skeleton"}</span>
-      </header>
       <DockLayout workspace="studio"
         toolbar={(showInspector) => <>
+          <h1 className="toolbar-title">Motion Studio</h1>
+          <span className="mono subtle">{skeleton?.model_id ?? "Awaiting skeleton"}</span>
           <div className="tool-group" role="group" aria-label="View orientation">
             {VIEWS.map(([preset, key]) => (
               <button type="button" key={preset} aria-pressed={view.preset === preset}
@@ -125,6 +126,8 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
                 onChange={(e) => setCamerasVisible(e.target.checked)} /> Cameras <span className="subtle mono">{poses.length}</span>
             </label>
           </div>
+          <AnalysisControls value={overlays} onChange={setOverlays}
+            onSetReference={() => setReferenceRevision((n) => n + 1)} />
           <div className="dock-tool-section">
             <h3>Actions</h3>
             <button type="button" className="tool-action" onClick={onCalibrate} disabled={!connected || !!state?.playback}>
@@ -137,7 +140,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
         viewport={<section className={`viewport-panel ${cameraOnly ? "camera-only-viewport" : ""}`} aria-label="Motion viewport">
           <ViewportCanvas skeleton={skeleton} selection={selected} onSelect={select} view={view.preset}
             viewRevision={view.revision} skeletonVisible={skeletonVisible} floorVisible={floorVisible}
-            cameras={camerasVisible ? poses : undefined} />
+            cameras={camerasVisible ? poses : undefined} overlays={overlays} referenceRevision={referenceRevision} />
           {cameras.length > 0 && <CameraInset cameras={cameras} main={cameraOnly} selected={activeCamera}
             onSelect={(id) => select({ kind: "camera", id })} />}
           <div className="viewport-top viewport-hud">

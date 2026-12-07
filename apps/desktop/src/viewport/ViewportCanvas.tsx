@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LandmarkSchema, SkeletonDefinition } from "@contracts";
 import type { CameraPose } from "../engine/cameraCalibration";
 import type { SceneSelection } from "../lib/sceneSelection";
+import { NO_OVERLAYS, type OverlaySet } from "../lib/motionAnalysis";
 import {
   MotionViewport,
   type PoseSource,
@@ -16,12 +17,18 @@ interface Props {
   onSelect?: (selection: SceneSelection) => void;
   view: ViewPreset;
   viewRevision?: number;
+  /** Bump to re-frame the visible subject. */
+  fitRevision?: number;
   skeletonVisible: boolean;
   floorVisible: boolean;
   cameras?: readonly CameraPose[];
   active?: boolean;
   /** Draws this pose instead of the live frame (stored clips). */
   poseSource?: PoseSource | null;
+  /** Movement-analysis overlays to draw. */
+  overlays?: OverlaySet;
+  /** Bump to store the displayed pose as the reference posture. */
+  referenceRevision?: number;
 }
 export function ViewportCanvas({
   skeleton,
@@ -30,11 +37,14 @@ export function ViewportCanvas({
   onSelect,
   view,
   viewRevision = 0,
+  fitRevision = 0,
   skeletonVisible,
   floorVisible,
   cameras = NO_CAMERAS,
   active = true,
   poseSource = null,
+  overlays = NO_OVERLAYS,
+  referenceRevision = 0,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<MotionViewport | null>(null);
@@ -73,6 +83,16 @@ export function ViewportCanvas({
     () => viewport.current?.setView(view),
     [view, viewRevision, skeleton, landmarkSchema, poseSource],
   );
+  useEffect(
+    () => viewport.current?.setOverlays(overlays),
+    [overlays, skeleton, landmarkSchema, poseSource],
+  );
+  useEffect(() => {
+    if (referenceRevision) viewport.current?.captureReference();
+  }, [referenceRevision]);
+  useEffect(() => {
+    if (fitRevision) viewport.current?.fit();
+  }, [fitRevision]);
   useEffect(
     () => viewport.current?.setLayers(skeletonVisible, floorVisible),
     [skeletonVisible, floorVisible, skeleton, landmarkSchema, poseSource],

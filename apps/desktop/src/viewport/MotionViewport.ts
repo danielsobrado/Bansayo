@@ -1,14 +1,24 @@
 import {
   AmbientLight,
+  Box3,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Group,
+  LineBasicMaterial,
+  LineSegments,
   DirectionalLight,
   GridHelper,
+  MathUtils,
   PerspectiveCamera,
   Raycaster,
   Scene,
+  Sphere,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ViewHelper } from "three/addons/helpers/ViewHelper.js";
 import type {
   LandmarkSchema,
   SkeletonDefinition,
@@ -18,6 +28,9 @@ import type { CameraPose } from "../engine/cameraCalibration";
 import type { SceneSelection } from "../lib/sceneSelection";
 import { frameStore, STALE_FRAME_MS } from "../engine/stores";
 import { CameraFrustums } from "./CameraFrustums";
+import { Avatar } from "./Avatar";
+import { AnalysisOverlay } from "./AnalysisOverlay";
+import type { OverlaySet } from "../lib/motionAnalysis";
 import { LandmarkRig } from "./LandmarkRig";
 import { readPalette, type Palette } from "./palette";
 import { SkeletonRig } from "./SkeletonRig";
@@ -32,14 +45,19 @@ const DEFAULT_HEIGHT_M = 1.8;
  * from `landmarks3dStore`. Picking reports the same scene targets used by the explorer.
  */
 export class MotionViewport {
-  private readonly renderer = new WebGLRenderer({ antialias: true });
+  // Transparent: the backdrop gradient is CSS on the host, so it follows the theme.
+  private readonly renderer = new WebGLRenderer({ antialias: true, alpha: true });
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(38, 1, 0.01, 100);
   private readonly controls: OrbitControls;
   private readonly rig: SkeletonRig | null;
   private readonly landmarks: LandmarkRig | null;
   private readonly frustums: CameraFrustums;
-  private grid: GridHelper;
+  private readonly avatar: Avatar;
+  private readonly analysis: AnalysisOverlay;
+  private grid: Group;
+  private readonly gizmo: ViewHelper;
+  private lastDraw = 0;
   private readonly resize: ResizeObserver;
   private readonly theme: MutationObserver;
   private readonly raycaster = new Raycaster();
@@ -51,6 +69,8 @@ export class MotionViewport {
   private pointerY = 0;
   private active = true;
   private disposed = false;
+  /** False until the subject has been framed since the last view change. */
+  private framed = false;
 
   constructor(
     private readonly host: HTMLElement,
@@ -61,7 +81,8 @@ export class MotionViewport {
     private readonly poseSource: PoseSource | null = null,
   ) {
     const palette = readPalette();
-    this.scene.background = palette.surface0;
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.autoClear = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.domElement.setAttribute(
       "aria-label",
@@ -85,29 +106,38 @@ export class MotionViewport {
     if (this.landmarks) this.scene.add(this.landmarks.root);
     this.frustums = new CameraFrustums(palette);
     this.scene.add(this.frustums.root);
+    this.avatar = new Avatar(palette.ink2);
+    this.scene.add(this.avatar.root);
+    this.analysis = new AnalysisOverlay(host, palette.ink3);
+    this.scene.add(this.analysis.root);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.minDistance = 0.5;
     this.controls.maxDistance = 12;
+    this.gizmo = new ViewHelper(this.camera, this.renderer.domElement);
+    this.gizmo.location.top = 8;
+    this.gizmo.location.right = 8;
+    this.gizmo.location.bottom = null as unknown as number;
     this.setView("3D");
     this.resize = new ResizeObserver(() => this.measure());
     this.resize.observe(host);
     this.theme = new MutationObserver(() => {
       const colors = readPalette();
-      this.scene.background = colors.surface0;
       this.grid.removeFromParent();
-      this.grid.dispose();
+      this.disposeGrid();
       this.grid = this.createGrid(colors);
       this.rig?.setPalette(colors);
       this.landmarks?.setPalette(colors);
       this.frustums.setPalette(colors);
+      this.avatar.setColor(colors.ink2);
+      this.analysis.setReferenceColor(colors.ink3);
     });
     this.theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     this.raycaster.params.Line = { threshold: 0.04 };
     this.measure();
     this.renderer.domElement.addEventListener("pointerdown", this.down);
     this.renderer.domElement.addEventListener("pointerup", this.pick);
-    this.renderer.domElement.addEventListener("dblclick", this.centre);
+    this.renderer.domElement.addEventListener("dblclick", this.refit);
     document.addEventListener("visibilitychange", this.syncAnimation);
     this.syncAnimation();
   }
@@ -122,10 +152,41 @@ export class MotionViewport {
     if (view === "Top") this.camera.position.set(0, 5.5 * r, 0.001);
     if (view === "3D") this.camera.position.set(2.5 * r, 1.8 * r, 4.1 * r);
     this.controls.update();
+    this.framed = false;
+  }
+  /** Frames the visible subject from the current viewing direction; false while nothing is visible. */
+  fit(): boolean {
+    const box = new Box3();
+    for (const rig of [this.rig, this.landmarks])
+      if (rig?.root.visible)
+        for (const o of rig.pickables) if (o.parent?.visible !== false) box.expandByObject(o);
+    if (box.isEmpty()) return false;
+    const sphere = box.getBoundingSphere(new Sphere());
+    const half = MathUtils.degToRad(this.camera.fov / 2);
+    const angle = Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect));
+    const distance = MathUtils.clamp(
+      (sphere.radius * 1.15) / Math.sin(angle),
+      this.controls.minDistance,
+      this.controls.maxDistance,
+    );
+    const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.controls.target.copy(sphere.center);
+    this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
+    this.controls.update();
+    this.framed = true;
+    return true;
   }
   setLayers(skeleton: boolean, floor: boolean): void {
     this.skeletonVisible = skeleton;
     this.floorVisible = floor;
+  }
+  setOverlays(overlays: OverlaySet): void {
+    this.analysis.set(overlays);
+  }
+  /** Stores the displayed pose as the analysis reference; false when no pose is shown. */
+  captureReference(): boolean {
+    const source = this.pointSource();
+    return this.analysis.captureReference(source);
   }
   setSelection(selection: SceneSelection | null): void {
     this.rig?.setSelected(
@@ -152,26 +213,44 @@ export class MotionViewport {
     this.controls.dispose();
     this.renderer.domElement.removeEventListener("pointerdown", this.down);
     this.renderer.domElement.removeEventListener("pointerup", this.pick);
-    this.renderer.domElement.removeEventListener("dblclick", this.centre);
+    this.renderer.domElement.removeEventListener("dblclick", this.refit);
     this.rig?.dispose();
     this.landmarks?.dispose();
     this.frustums.dispose();
-    this.grid.dispose();
+    this.avatar.dispose();
+    this.analysis.dispose();
+    this.disposeGrid();
+    this.gizmo.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
-  private createGrid(palette: Palette): GridHelper {
-    const grid = new GridHelper(10, 20, palette.ink3, palette.line);
+  /** Blender-like floor: a wide faint grid plus red X and green depth axis lines. */
+  private createGrid(palette: Palette): Group {
+    const group = new Group();
+    const grid = new GridHelper(40, 80, palette.line, palette.line);
     grid.material.transparent = true;
-    grid.material.opacity = 0.45;
-    this.scene.add(grid);
-    return grid;
+    grid.material.opacity = 0.5;
+    const axes = new BufferGeometry();
+    axes.setAttribute("position", new Float32BufferAttribute([-20, 0.001, 0, 20, 0.001, 0, 0, 0.001, -20, 0, 0.001, 20], 3));
+    axes.setAttribute("color", new Float32BufferAttribute([0.86, 0.3, 0.33, 0.86, 0.3, 0.33, 0.48, 0.7, 0.27, 0.48, 0.7, 0.27], 3));
+    group.add(grid, new LineSegments(axes, new LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8 })));
+    this.scene.add(group);
+    return group;
+  }
+  private disposeGrid(): void {
+    this.grid.traverse((o) => {
+      if (o instanceof LineSegments) {
+        o.geometry.dispose();
+        (o.material as LineBasicMaterial).dispose();
+      }
+    });
   }
   private measure(): void {
     const { clientWidth: w, clientHeight: h } = this.host;
     if (w === 0 || h === 0) return;
     this.renderer.setSize(w, h);
+    this.analysis.setSize(w, h);
     this.camera.aspect = w / Math.max(h, 1);
     this.camera.updateProjectionMatrix();
   }
@@ -201,10 +280,26 @@ export class MotionViewport {
       } else this.rig.root.visible = false;
     }
     this.landmarks?.update(now);
+    const points = this.pointSource();
+    this.avatar.update(points);
+    this.analysis.update(points, now);
     this.grid.visible = this.floorVisible;
-    this.controls.update();
+    const delta = this.lastDraw ? (now - this.lastDraw) / 1000 : 0;
+    this.lastDraw = now;
+    if (this.gizmo.animating) this.gizmo.update(delta);
+    else this.controls.update();
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    this.gizmo.render(this.renderer);
+    this.analysis.render(this.scene, this.camera);
+    // After render so world matrices reflect this frame's pose.
+    if (!this.framed) this.fit();
   };
+  /** Named body points of whatever is drawn: the skeleton, else the triangulated landmarks. */
+  private pointSource(): ((name: string) => Vector3 | null) | null {
+    const source = this.rig?.root.visible ? this.rig : this.landmarks?.root.visible ? this.landmarks : null;
+    return source ? (name) => source.point(name) : null;
+  }
   private down = (e: PointerEvent): void => {
     this.pointerX = e.clientX;
     this.pointerY = e.clientY;
@@ -213,6 +308,8 @@ export class MotionViewport {
     if (e.button !== 0) return;
     if (Math.hypot(e.clientX - this.pointerX, e.clientY - this.pointerY) > 4)
       return;
+    this.gizmo.center.copy(this.controls.target);
+    if (this.gizmo.handleClick(e)) return;
     const targets = [this.rig, this.landmarks].flatMap((r) =>
       r?.root.visible ? r.pickables : [],
     );
@@ -229,11 +326,8 @@ export class MotionViewport {
     const selection = hit?.object.userData.selection as SceneSelection | undefined;
     if (selection) this.select(selection);
   };
-  private centre = (): void => {
-    const frame = frameStore.frame;
-    if (!frame?.pose) return;
-    // Double-click centres the selected view around the body, without modifying engine data.
-    this.controls.target.set(...frame.pose.root_position_m);
-    this.controls.update();
+  // Double-click re-frames the subject; view only, engine data is untouched.
+  private refit = (): void => {
+    this.fit();
   };
 }

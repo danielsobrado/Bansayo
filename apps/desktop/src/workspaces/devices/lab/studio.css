@@ -179,3 +179,7 @@
 .studio-instrument-window[data-floating=true]>.studio-window-content{overflow:auto;min-height:0;flex:1}
 .studio-window-handle{touch-action:none;cursor:grab}.studio-window-handle:last-child{cursor:nwse-resize}
 @media(max-width:800px){.studio-instrument-window[data-floating=true]{position:static;width:auto!important;height:auto!important;display:block;box-shadow:none}.studio-instrument-window[data-floating=true]>.studio-window-content{overflow:visible}.studio-window-handle,.studio-float-button{display:none}}
+.studio-instruments .camera-preview canvas{width:auto;max-width:100%;max-height:calc(100vh - 490px);margin-inline:auto} /* shortcut: fixed chrome height estimate, switch to flex sizing if the shell chrome changes */
+.studio-explorer{display:flex;flex-direction:column}.studio-explorer>*{flex-shrink:0}.studio-stats{margin-top:auto;position:sticky;bottom:0;background:var(--surface-1);border-top:1px solid var(--line)}
+.studio-optical-tools>summary{cursor:pointer;padding:4px 0;color:var(--ink-2);font-size:var(--text-label)}
+.studio-instrument-grid[data-inspector=true]>.studio-inspector{align-self:start;max-height:calc(100vh - 400px)}

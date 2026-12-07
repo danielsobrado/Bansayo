@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { DeviceStatus, DeviceKind, SensorCapability } from "@contracts";
 import { Icon, type IconName } from "../../../ui/Icon";
 import { StatePill } from "../../../ui/StatePill";
@@ -19,8 +19,8 @@ export function deviceChannels(device: DeviceStatus): ChannelId[] {
   if(device.descriptor.kind==="imu_tracker" && device.descriptor.source_id==="mosaico") ids.push("mag0","mag1");
   return ids;
 }
-export function DeviceExplorer({devices,selected,focus,view,onSelect}:{
-  devices:DeviceStatus[];selected:string;focus:SignalFocus;view:StudioView;onSelect:(id:string,component?:SignalFocus)=>void;
+export function DeviceExplorer({devices,selected,focus,view,onSelect,children}:{
+  devices:DeviceStatus[];selected:string;focus:SignalFocus;view:StudioView;onSelect:(id:string,component?:SignalFocus)=>void;children?:ReactNode;
 }) {
   const [filter,setFilter]=useState("");
   const [collapsed,setCollapsed]=useState<string[]>([]);
@@ -52,5 +52,6 @@ export function DeviceExplorer({devices,selected,focus,view,onSelect}:{
       </section>;
     })}
     {!devices.some(d=>[d.descriptor.id,d.descriptor.model??"",...deviceChannels(d).map(id=>CHANNELS[id].title)].join(" ").toLowerCase().includes(query))&&<p className="subtle studio-no-match">No matching devices.</p>}
+    {children}
   </aside>;
 }

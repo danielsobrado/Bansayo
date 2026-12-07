@@ -116,7 +116,9 @@ export function App() {
           </a>
         ))}
       </nav>
-      <header className={`statusbar ${state?.playback ? "is-replay" : ""}`}>
+      <div className="shell-bottom">
+      <TransportBar state={state} onRecord={() => setRecording(true)} />
+      <div className={`statusbar ${state?.playback ? "is-replay" : ""}`} role="status" aria-label="Engine status">
         <span className={`connection-status ${connected ? "connected" : ""}`}>
           <span aria-hidden="true">{connected ? "●" : "○"}</span>{" "}
           {connected
@@ -174,7 +176,8 @@ export function App() {
         <span className="status-protocol mono">
           v{connection.kind === "open" ? connection.engineVersion : "0.1.0"}
         </span>
-      </header>
+      </div>
+      </div>
       <main>
         {route === "recognition" ? <RecognitionLab /> : connection.kind === "incompatible" ? (
           <section className="blocking-state" role="alert">
@@ -236,7 +239,6 @@ export function App() {
           </>
         )}
       </main>
-      <TransportBar state={state} onRecord={() => setRecording(true)} />
       <div
         className="visually-hidden"
         aria-live="polite"

@@ -3,7 +3,9 @@
  * place from each pose: no allocation per frame.
  */
 import {
+  AxesHelper,
   BackSide,
+  Color,
   Group,
   Line,
   LineDashedMaterial,
@@ -18,12 +20,16 @@ import {
 } from "three";
 import type { SkeletonDefinition, SkeletonPose } from "@contracts";
 import type { Palette } from "./palette";
+import { bodyColor } from "../lib/bodyColors";
+
+/** Length of the per-segment orientation axes, metres. */
+const AXES_M = 0.09;
 
 const INFERRED_OPACITY = 0.35;
 const DIM_FACTOR = 0.35;
-const RADIUS_PER_LENGTH = 0.14;
-const RADIUS_MIN_M = 0.014;
-const RADIUS_MAX_M = 0.045;
+const RADIUS_PER_LENGTH = 0.06; // thin "bones" so the ghost avatar and segment axes read around them
+const RADIUS_MIN_M = 0.008;
+const RADIUS_MAX_M = 0.02;
 const DISTAL_TAPER = 0.7;
 const JOINT_RADIUS_FACTOR = 0.85;
 const OUTLINE_SCALE = 1.45;
@@ -93,9 +99,14 @@ export class SkeletonRig {
   private readonly jointPickers: (Mesh | undefined)[] = [];
   private readonly styles: Style[] = [];
   private readonly materials: Record<Exclude<Style, "hidden">, MaterialPair>;
+  /** Region-coloured fills per segment and style; provenance still shows as opacity and dashes. */
+  private readonly regionMaterials: Record<Exclude<Style, "hidden">, MaterialPair>[] = [];
+  /** Local axes per segment, shown when its rotation is solved (IMU or fused), so rotation is visible. */
+  private readonly axes: AxesHelper[] = [];
   private readonly lineMaterial: LineDashedMaterial;
   private readonly outlineMaterial: MeshStandardMaterial;
   private readonly disposables: { dispose(): void }[] = [];
+  private readonly index = new Map<string, number>();
   private dimmed = false;
   private selected = -1;
   private selectedJoint = -1;
@@ -200,11 +211,34 @@ export class SkeletonRig {
         this.centreLines.push(null);
       }
 
+      const region = new Color(bodyColor(seg.id));
+      const pairs = {
+        "solid-measured": fill(region, 1),
+        "solid-derived": fill(region, 1),
+        inferred: fill(region, INFERRED_OPACITY),
+      };
+      for (const pair of Object.values(pairs)) this.disposables.push(pair.normal, pair.dim);
+      this.regionMaterials.push(pairs);
+      joint.material = pairs["solid-derived"].normal;
+      if (this.capsules[i]) this.capsules[i]!.material = pairs["solid-derived"].normal;
+      const axes = new AxesHelper(AXES_M);
+      axes.visible = true; // matches the initial "solid-derived" style; applyStyle keeps it in sync
+      this.disposables.push(axes);
+      bone.add(axes);
+      this.axes.push(axes);
+
       bone.position.set(...seg.offset_m);
+      this.index.set(seg.id, i);
       this.bones.push(bone);
       this.styles.push("solid-derived");
       this.root.add(bone);
     });
+  }
+
+  /** Origin of a named segment in world metres (the rig root is the world), or null when hidden. */
+  point(name: string): Vector3 | null {
+    const i = this.index.get(name);
+    return this.root.visible && i !== undefined && this.styles[i] !== "hidden" ? this.bones[i]!.position : null;
   }
 
   setPalette(palette: Palette): void {
@@ -274,8 +308,9 @@ export class SkeletonRig {
     if (capsule) capsule.visible = visible;
     const line = this.centreLines[i];
     if (line) line.visible = style === "inferred";
+    this.axes[i]!.visible = style === "solid-measured" || style === "solid-derived";
     if (!visible) return;
-    const pair = this.materials[style];
+    const pair = this.regionMaterials[i]![style];
     const material = this.dimmed ? pair.dim : pair.normal;
     joint.material = material;
     if (capsule) capsule.material = material;

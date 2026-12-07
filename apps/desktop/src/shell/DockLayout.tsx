@@ -108,11 +108,32 @@ export function DockLayout({
     if (desktop) setLayout((current) => current.rightOpen ? current : { ...current, rightOpen: true });
     else setOverlay("right");
   };
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  // Labels collapse to icons only when the full row would overflow; `needed` remembers its width.
+  useEffect(() => {
+    const bar = toolbarRef.current;
+    if (!bar) return;
+    let needed = 0;
+    const check = () => {
+      if (bar.dataset.compact !== "true" && bar.scrollWidth > bar.clientWidth + 1) {
+        needed = bar.scrollWidth;
+        setCompact(true);
+      } else if (bar.dataset.compact === "true" && bar.clientWidth >= needed) {
+        setCompact(false);
+      }
+    };
+    const observer = new ResizeObserver(check);
+    observer.observe(bar);
+    check();
+    return () => observer.disconnect();
+  }, []);
   const leftId = `${workspace}-tools`;
   const rightId = `${workspace}-details`;
-  return (
-    <>
-      <div className="workbench-toolbar" role="group" aria-label="Workspace tools">
+  // Blender-style area header: lives inside the viewport column, not as a full-width row.
+  const header = (
+      <div ref={toolbarRef} className="workbench-toolbar" role="group" aria-label="Workspace tools"
+        data-compact={compact}>
         <button ref={leftToggle} type="button" className="icon-control" aria-label="Tools panel"
           title="Tools panel" aria-expanded={leftOpen} aria-controls={leftId} onClick={() => toggle("left")}>
           <Icon name="panel-left" />
@@ -138,6 +159,9 @@ export function DockLayout({
           </button>
         </div>
       </div>
+  );
+  return (
+    <>
       <div className="workbench-docks" data-desktop={desktop}
         onKeyDown={(event) => {
           if (!activeOverlay || event.key !== "Escape" || event.defaultPrevented) return;
@@ -154,7 +178,7 @@ export function DockLayout({
           <div className="dock-scroll">{tools}</div>
         </DockPanel>
         {desktop && leftOpen && <DockSplit split="left" size={layout.left} controls={leftId} onResize={resize} />}
-        <div className="dock-viewport" inert={activeOverlay !== null}>{viewport}</div>
+        <div className="dock-viewport">{header}<div className="dock-viewport-body" inert={activeOverlay !== null}>{viewport}</div></div>
         {desktop && rightOpen && <DockSplit split="right" size={layout.right} controls={rightId} onResize={resize} />}
         <DockPanel side="right" id={rightId} label="Explorer and inspector" open={rightOpen}>
           <section className="dock-explorer" id={`${workspace}-explorer`} aria-label="Scene explorer">

@@ -41,17 +41,17 @@
   --panel-padding: 16px;
   --transport-height: 46px;
 }
-/* Frosted glass chrome for dark themes (graphite default, onyx): dark crimson glass over silk folds, no warm/brown hues. */
+/* Frosted glass chrome for dark themes (graphite default, onyx): neutral blue-graphite glass, no warm/brown hues. */
 :root:not([data-theme="silver"]) {
-  --glass-fill: linear-gradient(165deg, oklch(30% 0.026 15 / 0.5), oklch(19% 0.02 15 / 0.6) 45%, oklch(13% 0.015 15 / 0.7));
+  --glass-fill: linear-gradient(165deg, oklch(30% 0.020 240 / 0.5), oklch(19% 0.020 240 / 0.6) 45%, oklch(13% 0.015 240 / 0.7));
   --glass-reflect: radial-gradient(130% 50% at 0% 0%, oklch(100% 0 0 / 0.09), transparent 70%);
-  --glass-pill: linear-gradient(180deg, oklch(42% 0.05 15 / 0.55), oklch(30% 0.04 15 / 0.45));
-  --glass-pill-edge: oklch(85% 0.03 15 / 0.32);
+  --glass-pill: linear-gradient(180deg, oklch(42% 0.020 240 / 0.55), oklch(30% 0.020 240 / 0.45));
+  --glass-pill-edge: oklch(85% 0.020 240 / 0.32);
   --glass-edge: oklch(100% 0 0 / 0.1);
   --glass-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.14), inset 1px 0 0 oklch(100% 0 0 / 0.04);
   --glass-blur: blur(26px) saturate(150%);
-  --glass-glow: drop-shadow(0 0 6px oklch(100% 0 0 / 0.55)) drop-shadow(0 0 12px oklch(58% 0.110 18 / 0.7));
-  --glass-band: oklch(46% 0.020 15 / 0.55);
+  --glass-glow: drop-shadow(0 0 6px oklch(100% 0 0 / 0.55)) drop-shadow(0 0 12px oklch(58% 0.020 240 / 0.7));
+  --glass-band: oklch(46% 0.020 240 / 0.55);
 }
 /* Slow-drifting silk folds behind the chrome so the frost has something to reflect. */
 :root:not([data-theme="silver"]) .app-shell { isolation: isolate; }
@@ -63,17 +63,17 @@
   pointer-events: none;
   background:
     radial-gradient(ellipse 90% 55% at 85% 115%, transparent 52%, var(--glass-band) 60%, transparent 68%),
-    radial-gradient(ellipse 110% 60% at 10% 120%, transparent 50%, oklch(38% 0.020 15 / 0.5) 58%, transparent 66%),
-    radial-gradient(ellipse 80% 45% at 60% -10%, transparent 48%, oklch(40% 0.024 15 / 0.45) 57%, transparent 66%),
-    radial-gradient(ellipse 70% 50% at 0% 30%, transparent 45%, oklch(34% 0.028 18 / 0.5) 55%, transparent 65%),
-    radial-gradient(ellipse 60% 70% at 100% 40%, oklch(24% 0.032 15 / 0.6), transparent 70%),
-    linear-gradient(160deg, oklch(15% 0.008 15), oklch(9% 0.004 15));
+    radial-gradient(ellipse 110% 60% at 10% 120%, transparent 50%, oklch(38% 0.020 240 / 0.5) 58%, transparent 66%),
+    radial-gradient(ellipse 80% 45% at 60% -10%, transparent 48%, oklch(40% 0.020 240 / 0.45) 57%, transparent 66%),
+    radial-gradient(ellipse 70% 50% at 0% 30%, transparent 45%, oklch(34% 0.020 240 / 0.5) 55%, transparent 65%),
+    radial-gradient(ellipse 60% 70% at 100% 40%, oklch(24% 0.020 240 / 0.6), transparent 70%),
+    linear-gradient(160deg, oklch(15% 0.008 240), oklch(9% 0.004 240));
   animation: glass-drift 45s ease-in-out infinite alternate;
 }
 @keyframes glass-drift {
   to { transform: translate(4%, 5%) rotate(4deg) scale(1.05); }
 }
-:root:not([data-theme="silver"]) :is(.workbench-menubar, .app-shell > .navigation, .workbench-tabs, .app-shell > .statusbar, .app-shell > .transport) {
+:root:not([data-theme="silver"]) :is(.workbench-menubar, .app-shell > .navigation, .shell-bottom) {
   background: var(--glass-reflect), var(--glass-fill);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -82,10 +82,10 @@
 }
 :root:not([data-theme="silver"]) .workbench-dropdown {
   /* Nested in the menubar's backdrop-filter, so its own blur can't see the page: keep it near-opaque. */
-  background: var(--glass-reflect), linear-gradient(180deg, oklch(22% 0.024 15 / 0.95), oklch(14% 0.016 15 / 0.97));
+  background: var(--glass-reflect), linear-gradient(180deg, oklch(22% 0.020 240 / 0.95), oklch(14% 0.016 240 / 0.97));
   border-color: var(--glass-edge);
   border-radius: 8px;
-  box-shadow: var(--glass-highlight), 0 14px 36px oklch(5% 0.008 15 / 0.75);
+  box-shadow: var(--glass-highlight), 0 14px 36px oklch(5% 0.008 240 / 0.75);
 }
 /* Thin divider that fades out at both ends, like an etched glass line. */
 :root:not([data-theme="silver"]) .navigation .rail-toggle { position: relative; }
@@ -107,24 +107,24 @@
 :root:not([data-theme="silver"]) :is(.navigation > a[aria-current="page"], .workbench-tabs a[aria-current="page"], .workbench-menu[open] summary) {
   background: var(--glass-pill);
   border-color: var(--glass-pill-edge);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.14), 0 2px 8px oklch(5% 0.02 15 / 0.45);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.14), 0 2px 8px oklch(5% 0.020 240 / 0.45);
 }
 :root:not([data-theme="silver"]) :is(.navigation > a, .workbench-tabs a, .workbench-menu summary, .workbench-dropdown > :is(a, button)):hover:not(:disabled):not([aria-current="page"]) {
   background: oklch(100% 0 0 / 0.06);
   border-color: oklch(100% 0 0 / 0.08);
 }
 :root:not([data-theme="silver"]) .navigation > a[aria-current="page"] .nav-icon { color: #fff; opacity: 1; filter: var(--glass-glow); }
-/* Chrome accents in crimson instead of the blue accent / amber banner text. */
+/* Chrome accents in graphite instead of the blue accent / amber banner text. */
 :root:not([data-theme="silver"]) .connection-banner {
   color: var(--ink-1);
-  background: linear-gradient(90deg, oklch(55% 0.099 18 / 0.18), transparent 60%), var(--surface-2);
-  box-shadow: inset 2px 0 0 oklch(62% 0.11 18);
+  background: linear-gradient(90deg, oklch(55% 0.020 240 / 0.18), transparent 60%), var(--surface-2);
+  box-shadow: inset 2px 0 0 oklch(62% 0.020 240);
 }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-theme="silver"]) .app-shell::before { animation: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root:not([data-theme="silver"]) :is(.workbench-menubar, .app-shell > .navigation, .workbench-tabs, .app-shell > .statusbar, .app-shell > .transport, .workbench-dropdown) {
+  :root:not([data-theme="silver"]) :is(.workbench-menubar, .app-shell > .navigation, .shell-bottom, .workbench-dropdown) {
     background: var(--surface-1);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

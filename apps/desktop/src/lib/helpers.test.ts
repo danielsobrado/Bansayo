@@ -31,7 +31,7 @@ describe("display conventions", () => {
       "utf8",
     );
     const token = (name: string) =>
-      new RegExp(`${name}: (oklch\\([^)]+\\))`).exec(css)![1]!;
+      new RegExp(`${name}: (oklch\\([^)]+\\)|#[\\da-f]{6})`, "i").exec(css)![1]!;
     for (const name of [
       "--ink-1",
       "--ink-2",

@@ -93,9 +93,18 @@ export function WorkbenchMenu({
             <span>Reset Studio view <kbd>Home</kbd></span>
           </div>
         </details>
-        <span className="workbench-menu-spacer" />
-        <label className="workbench-setting">
-          Theme
+        <nav className="workbench-tabs" aria-label="Workspace tabs">
+          {items.map((item) => (
+            <a key={item.id} href={`#/${item.id}`}
+              aria-current={active === item.id ? "page" : undefined}
+              aria-keyshortcuts={item.key}
+              title={`${item.label} (${item.key})`}>
+              <Icon name={item.icon} size={14} />
+              {item.label}
+            </a>
+          ))}
+        </nav>
+        <label className="workbench-setting" title="Interface theme">
           <select aria-label="Interface theme" value={preferences.theme}
             onChange={(event) => onChange({ theme: event.target.value as Theme })}>
             <option value="graphite">Graphite</option>
@@ -103,8 +112,7 @@ export function WorkbenchMenu({
             <option value="onyx">Onyx</option>
           </select>
         </label>
-        <label className="workbench-setting">
-          Density
+        <label className="workbench-setting" title="Interface density">
           <select aria-label="Interface density" value={preferences.density}
             onChange={(event) => onChange({ density: event.target.value as Density })}>
             <option value="compact">Compact</option>
@@ -112,17 +120,6 @@ export function WorkbenchMenu({
           </select>
         </label>
       </div>
-      <nav className="workbench-tabs" aria-label="Workspace tabs">
-        {items.map((item) => (
-          <a key={item.id} href={`#/${item.id}`}
-            aria-current={active === item.id ? "page" : undefined}
-            aria-keyshortcuts={item.key}
-            title={`${item.label} (${item.key})`}>
-            <Icon name={item.icon} size={14} />
-            {item.label}
-          </a>
-        ))}
-      </nav>
     </>
   );
 }

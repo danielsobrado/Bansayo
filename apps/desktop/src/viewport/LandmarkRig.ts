@@ -14,7 +14,10 @@ import {
   MeshStandardMaterial,
   OctahedronGeometry,
   SphereGeometry,
+  Vector3,
 } from "three";
+import { bodyColor } from "../lib/bodyColors";
+import { Color } from "three";
 import type { LandmarkSchema } from "@contracts";
 import { HIGH_REPROJECTION_PX } from "../engine/readouts";
 import { landmarks3dStore, STALE_FRAME_MS } from "../engine/stores";
@@ -44,6 +47,7 @@ export class LandmarkRig {
   private readonly errorMaterial: MeshBasicMaterial;
   private readonly disposables: { dispose(): void }[] = [];
   private selected = -1;
+  private readonly index: Map<string, number>;
 
   constructor(
     private readonly schema: LandmarkSchema,
@@ -74,7 +78,7 @@ export class LandmarkRig {
       node.name = name;
       node.visible = false;
       const material = new MeshStandardMaterial({
-        color: palette.derived,
+        color: bodyColor(name),
         roughness: 0.85,
         metalness: 0,
         transparent: true,
@@ -100,18 +104,31 @@ export class LandmarkRig {
     this.positions = new Float32Array(schema.edges.length * 6);
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(this.positions, 3));
-    const boneMaterial = this.boneMaterial = new LineBasicMaterial({ color: palette.derived });
+    // Region colours per bone (child landmark), fixed for the schema.
+    const colors = new Float32Array(schema.edges.length * 6);
+    const c = new Color();
+    schema.edges.forEach(([, b], e) => {
+      c.set(bodyColor(schema.names[b]!));
+      colors.set([c.r, c.g, c.b, c.r, c.g, c.b], e * 6);
+    });
+    geometry.setAttribute("color", new BufferAttribute(colors, 3));
+    const boneMaterial = this.boneMaterial = new LineBasicMaterial({ vertexColors: true });
     this.bones = new LineSegments(geometry, boneMaterial);
     this.bones.frustumCulled = false; // positions change every frame; the bounds would go stale
     this.root.add(this.bones);
     this.disposables.push(geometry, boneMaterial);
+    this.index = new Map(schema.names.map((name, i) => [name, i]));
+  }
+
+  /** Latest reconstructed position of a named landmark (world metres), or null. */
+  point(name: string): Vector3 | null {
+    const node = this.nodes[this.index.get(name) ?? -1];
+    return this.root.visible && node?.visible ? node.position : null;
   }
 
   setPalette(palette: Palette): void {
     this.outlineMaterial.color.copy(palette.accent);
     this.errorMaterial.color.copy(palette.degraded);
-    this.boneMaterial.color.copy(palette.derived);
-    for (const material of this.materials) material.color.copy(palette.derived);
   }
 
   /** Draws the latest set if it is fresh and matches the schema; otherwise hides everything. */
