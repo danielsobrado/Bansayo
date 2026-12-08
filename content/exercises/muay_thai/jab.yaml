@@ -1,0 +1,6 @@
+schema: bansayo.exercise/v1
+id: muay_thai.jab
+version: 1
+names: { display: "Jab" }
+kind: striking
+instruction: "From your stance, extend the lead hand straight out and bring it straight back to guard."

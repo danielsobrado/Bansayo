@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: muay_thai.teep
+version: 1
+names: { display: "Teep" }
+kind: striking
+sides: [left, right]
+instruction: "Lift the knee, push the ball of the foot straight forward, and return the foot to your stance."

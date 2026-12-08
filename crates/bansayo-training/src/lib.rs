@@ -13,3 +13,4 @@ pub mod segment;
 pub mod session;
 #[cfg(test)]
 pub(crate) mod testkit;
+pub mod workflow;

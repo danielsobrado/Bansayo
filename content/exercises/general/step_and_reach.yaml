@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.step_and_reach
+version: 1
+names: { display: "Step and reach" }
+kind: cardio
+instruction: "Do a step-touch to each side with an overhead reach."
+easier: "March with low reaches."

@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.calf_raises
+version: 1
+names: { display: "Calf movements" }
+kind: mobility
+instruction: "Alternate slow heel lifts within a comfortable range."
+easier: "Keep your hands on a stable wall."

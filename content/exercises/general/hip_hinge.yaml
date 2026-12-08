@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.hip_hinge
+version: 1
+names: { display: "Hip hinge" }
+kind: strength
+instruction: "Soften your knees and send your hips back before standing tall."
+easier: "Make the movement smaller."

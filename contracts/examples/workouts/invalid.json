@@ -1,0 +1,245 @@
+[
+  {
+    "name": "unknown exercise",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "exercise",
+          "id": "a",
+          "exercise": "boxing.hook",
+          "target": {
+            "reps": 1
+          }
+        }
+      ]
+    },
+    "problems": [
+      "unknown_exercise"
+    ]
+  },
+  {
+    "name": "side not allowed",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "exercise",
+          "id": "a",
+          "exercise": "muay_thai.jab",
+          "target": {
+            "reps": 1
+          },
+          "side": "left"
+        }
+      ]
+    },
+    "problems": [
+      "side_not_allowed"
+    ]
+  },
+  {
+    "name": "duplicate step id",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "exercise",
+          "id": "a",
+          "exercise": "muay_thai.jab",
+          "target": {
+            "reps": 1
+          }
+        },
+        {
+          "type": "exercise",
+          "id": "a",
+          "exercise": "muay_thai.cross",
+          "target": {
+            "reps": 1
+          }
+        }
+      ]
+    },
+    "problems": [
+      "duplicate_step_id"
+    ]
+  },
+  {
+    "name": "repeat count",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "repeat",
+          "id": "r",
+          "count": 0,
+          "steps": [
+            {
+              "type": "exercise",
+              "id": "a",
+              "exercise": "muay_thai.jab",
+              "target": {
+                "reps": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "problems": [
+      "out_of_range"
+    ]
+  },
+  {
+    "name": "too deep",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "repeat",
+          "id": "r1",
+          "count": 2,
+          "steps": [
+            {
+              "type": "repeat",
+              "id": "r2",
+              "count": 2,
+              "steps": [
+                {
+                  "type": "group",
+                  "id": "g",
+                  "title": "G",
+                  "steps": [
+                    {
+                      "type": "exercise",
+                      "id": "a",
+                      "exercise": "muay_thai.jab",
+                      "target": {
+                        "reps": 1
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "problems": [
+      "too_deep"
+    ]
+  },
+  {
+    "name": "too many stations",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "repeat",
+          "id": "r1",
+          "count": 100,
+          "steps": [
+            {
+              "type": "repeat",
+              "id": "r2",
+              "count": 11,
+              "steps": [
+                {
+                  "type": "exercise",
+                  "id": "a",
+                  "exercise": "muay_thai.jab",
+                  "target": {
+                    "reps": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "problems": [
+      "too_many_stations"
+    ]
+  },
+  {
+    "name": "time cap on duration",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "exercise",
+          "id": "a",
+          "exercise": "general.march",
+          "target": {
+            "duration_s": 30
+          },
+          "time_cap_s": 60
+        }
+      ]
+    },
+    "problems": [
+      "cap_without_reps"
+    ]
+  },
+  {
+    "name": "empty group",
+    "workout": {
+      "schema": "bansayo.workout/v2",
+      "id": "user.workout.bad",
+      "version": 1,
+      "names": {
+        "display": "Bad"
+      },
+      "steps": [
+        {
+          "type": "group",
+          "id": "g",
+          "title": " ",
+          "steps": []
+        }
+      ]
+    },
+    "problems": [
+      "missing_title",
+      "step_count"
+    ]
+  }
+]

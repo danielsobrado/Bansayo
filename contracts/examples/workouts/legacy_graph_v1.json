@@ -1,0 +1,22 @@
+{
+  "kind": "bansayo.workout",
+  "version": 1,
+  "name": "Jab, Cross, Right Teep",
+  "nodes": [
+    { "id": "start", "type": "start", "position": { "x": 0, "y": 0 }, "data": {} },
+    { "id": "loop", "type": "loop", "position": { "x": 225, "y": 0 }, "data": { "repeats": 10 } },
+    { "id": "finish", "type": "finish", "position": { "x": 685, "y": 0 }, "data": {} },
+    { "id": "jab", "type": "movement", "position": { "x": 110, "y": 220 }, "data": { "move": "jab" } },
+    { "id": "cross", "type": "movement", "position": { "x": 335, "y": 220 }, "data": { "move": "cross" } },
+    { "id": "teep", "type": "movement", "position": { "x": 560, "y": 220 }, "data": { "move": "right_teep" } }
+  ],
+  "edges": [
+    { "id": "start-next", "source": "start", "target": "loop", "sourceHandle": "next", "targetHandle": "in" },
+    { "id": "loop-next", "source": "loop", "target": "finish", "sourceHandle": "next", "targetHandle": "in" },
+    { "id": "loop-body", "source": "loop", "target": "jab", "sourceHandle": "body", "targetHandle": "in" },
+    { "id": "jab-next", "source": "jab", "target": "cross", "sourceHandle": "next", "targetHandle": "in" },
+    { "id": "cross-next", "source": "cross", "target": "teep", "sourceHandle": "next", "targetHandle": "in" },
+    { "id": "teep-next", "source": "teep", "target": "loop", "sourceHandle": "next", "targetHandle": "repeat" }
+  ],
+  "steps": ["jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep", "jab", "cross", "right_teep"]
+}

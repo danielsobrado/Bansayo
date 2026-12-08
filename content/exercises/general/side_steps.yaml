@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.side_steps
+version: 1
+names: { display: "Side steps" }
+kind: cardio
+instruction: "Step to either side and bring your feet together."
+easier: "Tap your toe to the side."

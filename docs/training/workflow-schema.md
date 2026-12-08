@@ -1,0 +1,38 @@
+# Workflow schema
+
+The schema is defined in [14 — Workout model §3–§5](../14-workout-model.md) and implemented in:
+
+| Part | File |
+|---|---|
+| Types (`WorkoutV2`, `Step`, `StepDefaults`, `ExerciseDef`, `ProgramDef`) | `crates/bansayo-contracts/src/workflow.rs` → `contracts/ts/*.ts` |
+| Validation, inheritance, expansion, counting, migration | `crates/bansayo-training/src/workflow/mod.rs` |
+| Content loading | `crates/bansayo-engine/src/content_store.rs` (`exercises/`; `workouts/` dispatches on `schema`) |
+| Shared fixtures (Rust, TS and Kotlin) | `contracts/examples/workouts/` |
+
+## Rules as implemented
+
+- `schema: bansayo.workout/v2`; other `bansayo.workout/*` majors are `unsupported_major`.
+- Step ids: 1–100 of `[A-Za-z0-9_-]`, unique across the whole tree (legacy node ids are UUIDs).
+- 1–100 steps per level; repeats and groups nest at most 3 levels (`too_deep`).
+- `repeat.count` 1–100; `rest.duration_s` 1–600; reps 1–1000; `duration_s` 1–3600; sets 1–20;
+  `rest_s` 0–600; `time_cap_s` only with a reps target.
+- `side` must be allowed by the exercise's `sides`; `alternate` and `both` need both.
+- At most 1000 stations after expansion (`too_many_stations`).
+- Technique safety: reps ≤ `max_reps_per_set` per step; total sets per technique over the
+  whole expanded workout ≤ `max_sets_per_session`.
+
+## Inheritance
+
+`defaults` → step `overrides`, key by key (`counting`, `coaching`, `demo`). The spec's higher
+levels (program → workout → workflow) attach when programs and reusable workflows exist.
+
+## Migration
+
+| Input | Handling |
+|---|---|
+| Builder graph (`kind: bansayo.workout`, `version: 1`) | `read_workout` walks start → finish; loop → `repeat`; movement → exercise step, `reps: 1`; `left_teep`/`right_teep` → `muay_thai.teep` with a side. Graph errors keep the builder's messages. Tested: the builder example yields the same 30 moves as its `steps` |
+| `bansayo.timed-workout/v1` | Still loaded as before; converted in slice C (exercise definitions for its stations already ship) |
+| `bansayo.workout/v1` (`WorkoutDef`) | Code-only, through `wrap()`; slice C |
+
+The TypeScript migration the editor needs (14 slice E) must match the Rust one; the fixture
+`legacy_graph_v1.json` is the shared check.

@@ -1,0 +1,8 @@
+schema: bansayo.exercise/v1
+id: general.hamstring_stretch
+version: 1
+names: { display: "Hamstring stretch" }
+kind: stretch
+sides: [left, right]
+instruction: "Rest one heel forward, keep the leg straight and hinge at the hips until you feel a gentle stretch."
+easier: "Bend the standing knee and hinge less."

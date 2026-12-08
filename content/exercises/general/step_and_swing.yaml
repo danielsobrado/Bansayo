@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.step_and_swing
+version: 1
+names: { display: "Step and swing" }
+kind: mobility
+instruction: "Let your arms swing gently as you step."
+easier: "Keep the arm swings small."

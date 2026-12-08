@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.wall_push_up
+version: 1
+names: { display: "Wall push-up" }
+kind: strength
+instruction: "With hands on a stable wall bend your arms and press away."
+easier: "Stand closer to the wall."

@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.arm_sweeps
+version: 1
+names: { display: "Side step with arm sweeps" }
+kind: mobility
+instruction: "Step side to side and sweep your arms gently across your body."
+easier: "Take a smaller step and lower your arms."

@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.march
+version: 1
+names: { display: "March" }
+kind: cardio
+instruction: "March in place with easy steps."
+easier: "Keep the steps small."

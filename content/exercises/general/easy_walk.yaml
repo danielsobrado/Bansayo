@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.easy_walk
+version: 1
+names: { display: "Easy walk" }
+kind: recovery
+instruction: "Walk in place and let your breathing settle."
+easier: "Use a slow march with small steps."

@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.knee_lifts
+version: 1
+names: { display: "Alternating knee lifts" }
+kind: cardio
+instruction: "Alternate gentle knee lifts as you step."
+easier: "March with small steps."

@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.cross_crawl
+version: 1
+names: { display: "Standing cross-crawl" }
+kind: balance
+instruction: "Lift one knee and reach across with the opposite hand. Switch sides."
+easier: "Tap the opposite toe forward instead."

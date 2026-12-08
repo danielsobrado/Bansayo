@@ -1,0 +1,6 @@
+schema: bansayo.exercise/v1
+id: muay_thai.cross
+version: 1
+names: { display: "Cross" }
+kind: striking
+instruction: "Turn the rear hip and shoulder through and extend the rear hand straight out, then return to guard."

@@ -1,0 +1,75 @@
+{
+  "schema": "bansayo.workout/v2",
+  "id": "muay_thai.workout.jab_cross_teep",
+  "version": 1,
+  "names": {
+    "display": "Jab, Cross, Right Teep"
+  },
+  "defaults": {
+    "counting": "auto",
+    "demo": true
+  },
+  "steps": [
+    {
+      "type": "exercise",
+      "id": "warmup",
+      "exercise": "general.march",
+      "target": {
+        "duration_s": 300
+      }
+    },
+    {
+      "type": "repeat",
+      "id": "rounds",
+      "count": 3,
+      "steps": [
+        {
+          "type": "repeat",
+          "id": "combo",
+          "count": 10,
+          "steps": [
+            {
+              "type": "exercise",
+              "id": "jab",
+              "exercise": "muay_thai.jab",
+              "target": {
+                "reps": 1
+              }
+            },
+            {
+              "type": "exercise",
+              "id": "cross",
+              "exercise": "muay_thai.cross",
+              "target": {
+                "reps": 1
+              }
+            },
+            {
+              "type": "exercise",
+              "id": "teep",
+              "exercise": "muay_thai.teep",
+              "side": "right",
+              "target": {
+                "reps": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "rest",
+          "id": "round_rest",
+          "duration_s": 60
+        }
+      ]
+    },
+    {
+      "type": "exercise",
+      "id": "hamstrings",
+      "exercise": "general.hamstring_stretch",
+      "side": "both",
+      "target": {
+        "duration_s": 30
+      }
+    }
+  ]
+}

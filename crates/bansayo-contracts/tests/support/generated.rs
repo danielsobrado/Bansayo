@@ -94,6 +94,9 @@ pub fn typescript() -> BTreeMap<String, String> {
     c.visit::<RpeRequest>();
     c.visit::<ContentIndex>();
     c.visit::<TimedWorkoutDef>();
+    c.visit::<WorkoutV2>();
+    c.visit::<ExerciseDef>();
+    c.visit::<ProgramDef>();
     c.visit::<SeriesResponse>();
     c.visit::<ProgressSummary>();
     c.visit::<RepTrace>();
@@ -124,7 +127,8 @@ fn diff(dir: &Path, expected: &BTreeMap<String, String>) -> Vec<String> {
     let mut problems = vec![];
     let mut on_disk = BTreeMap::new();
     if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
+        // Subdirectories hold hand-written fixtures (e.g. `examples/workouts/`), not generated files.
+        for entry in entries.flatten().filter(|e| !e.path().is_dir()) {
             let name = entry.file_name().to_string_lossy().into_owned();
             // Line endings are normalised so a CRLF checkout on Windows is not reported as stale.
             let text = fs::read_to_string(entry.path())
@@ -152,14 +156,8 @@ fn write(dir: &Path, expected: &BTreeMap<String, String>) {
     fs::create_dir_all(dir).expect("create output directory");
     for entry in fs::read_dir(dir).expect("read output directory").flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !expected.contains_key(&name) {
-            let path = entry.path();
-            let removed = if path.is_dir() {
-                fs::remove_dir_all(&path)
-            } else {
-                fs::remove_file(&path)
-            };
-            removed.expect("remove unexpected file");
+        if !expected.contains_key(&name) && !entry.path().is_dir() {
+            fs::remove_file(entry.path()).expect("remove unexpected file");
         }
     }
     for (name, text) in expected {

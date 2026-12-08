@@ -1,0 +1,28 @@
+# Testing and acceptance
+
+Every phase passes, from PowerShell on `F:\` with `rtk proxy`:
+
+- `apps/desktop`: `npx tsc --noEmit -p .` and `npx vitest run` (includes `designTokens.test.ts`);
+- `cargo test -p bansayo-contracts -p bansayo-training -p bansayo-engine` (target dir
+  `F:\drusniel-cache\cargo-target`);
+- `apps/android`: `gradlew.bat --offline :app:testDebugUnitTest`.
+
+Only simulation is available; nothing here is validated on hardware.
+
+## Baseline before Phase 1 (2026-12-08)
+
+| Suite | Result | Time |
+|---|---|---|
+| desktop tsc | clean | 2.8 s |
+| desktop vitest | 39 files, 144 tests | 4.4 s |
+| cargo contracts + training | 84 tests | 34.7 s (warm) |
+| cargo contracts + training + engine | all pass, 3 ignored | 183 s (warm) |
+| android unit tests | 43 tests | 2.7 s (up to date) |
+
+## Phase 1 tests
+
+`crates/bansayo-training/src/workflow/tests.rs` (8): shipped exercises valid and cover the
+builder moves and timed stations; sample workout equals its fixture and expands to the shared
+station list; invalid fixtures report their codes; counting decision; safety limits across the
+workout; legacy graph migration; broken graphs refused; program validation.
+`content_store.rs`: shipped content loads with exercises and v2 workouts all valid.

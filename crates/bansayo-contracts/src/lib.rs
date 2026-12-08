@@ -29,6 +29,7 @@ pub mod state;
 pub mod time;
 pub mod training;
 pub mod wire;
+pub mod workflow;
 pub mod xr;
 
 pub use api::*;
@@ -51,4 +52,5 @@ pub use state::*;
 pub use time::*;
 pub use training::*;
 pub use wire::*;
+pub use workflow::*;
 pub use xr::*;

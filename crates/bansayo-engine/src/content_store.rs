@@ -1,8 +1,8 @@
 //! Content store (martial-arts 13 §2, §11–12): scan, parse, resolve, validate, compile-check,
 //! index and snapshot. Rescans happen at start (and after engine writes, a later phase).
 use bansayo_contracts::{
-    ContentIndex, ContentIndexEntry, ContentNames, ContentProblem, ContentSource, Side,
-    TimedWorkoutDef,
+    ContentIndex, ContentIndexEntry, ContentNames, ContentProblem, ContentSource, ExerciseDef,
+    Side, TimedWorkoutDef, WorkoutV2,
 };
 use bansayo_training::content::compile::compile_technique;
 use bansayo_training::content::types::{DisciplineDef, ScoringModel, TechniqueDef};
@@ -11,6 +11,7 @@ use bansayo_training::content::validate::{
     validate_discipline, validate_metric, validate_scoring,
 };
 use bansayo_training::hash::sha256;
+use bansayo_training::workflow::{Catalog, validate_exercise, validate_workout};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ pub const KINDS: &[&str] = &[
     "techniques",
     "metrics",
     "scoring",
+    "exercises",
     "workouts",
 ];
 
@@ -48,6 +50,8 @@ pub struct Snapshot {
 pub struct ContentStore {
     pub rev: u64,
     pub library: Library,
+    /// Movements without a recognition definition (14 §4); one id namespace with techniques.
+    pub exercises: BTreeMap<String, ExerciseDef>,
     pub index: Vec<ContentIndexEntry>,
     pub i18n: BTreeMap<String, BTreeMap<String, String>>,
     bodies: BTreeMap<(String, String), Value>,
@@ -90,6 +94,12 @@ fn parse_yaml(path: &Path) -> Result<Value, ContentProblem> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| problem("", "unreadable", format!("cannot read the file: {e}")))?;
     serde_saphyr::from_str::<Value>(&text).map_err(|e| problem("", "parse_error", e.to_string()))
+}
+
+fn is_v2(body: &Value) -> bool {
+    body.get("schema")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.starts_with("bansayo.workout/"))
 }
 
 fn typed<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, ContentProblem> {
@@ -271,6 +281,8 @@ impl ContentStore {
             }
         }
         let mut lib = Library::default();
+        let mut exercises = BTreeMap::new();
+        let mut workouts_v2 = BTreeMap::new();
         for l in loaded.iter_mut() {
             if !l.problems.is_empty() {
                 continue;
@@ -291,6 +303,13 @@ impl ContentStore {
                 "scoring" => typed::<ScoringModel>(&l.body).map(|s| {
                     lib.scoring.insert(s.id.clone(), s);
                 }),
+                "exercises" => typed::<ExerciseDef>(&l.body).map(|e| {
+                    exercises.insert(e.id.clone(), e);
+                }),
+                // Tree workouts (14 §3) are checked against exercises below.
+                "workouts" if is_v2(&l.body) => typed::<WorkoutV2>(&l.body).map(|w| {
+                    workouts_v2.insert(w.id.clone(), w);
+                }),
                 "workouts" => typed::<TimedWorkoutDef>(&l.body).map(|w| {
                     l.problems
                         .extend(bansayo_training::exercise::timed::validate(&w))
@@ -301,9 +320,26 @@ impl ContentStore {
                 l.problems.push(p);
             }
         }
-        // Cross-file checks against everything that parsed.
+        // Cross-file checks against everything that parsed. Exercises sort before workouts, and an
+        // invalid one leaves the catalog at once, so workouts cannot rely on it.
+        let technique_ids = lib.techniques.keys().cloned().collect();
         for l in loaded.iter_mut().filter(|l| l.problems.is_empty()) {
             match l.kind {
+                "exercises" => {
+                    l.problems
+                        .extend(validate_exercise(&exercises[&l.id], &technique_ids));
+                    if !l.problems.is_empty() {
+                        exercises.remove(&l.id);
+                    }
+                }
+                "workouts" if is_v2(&l.body) => {
+                    let catalog = Catalog {
+                        library: &lib,
+                        exercises: &exercises,
+                    };
+                    l.problems
+                        .extend(validate_workout(&workouts_v2[&l.id], catalog));
+                }
                 "metrics" => {
                     let lead_rear = lib.disciplines.values().any(|d| d.uses_lead_rear);
                     l.problems
@@ -352,6 +388,7 @@ impl ContentStore {
                 "techniques" => lib.techniques.remove(&l.id).is_some(),
                 "metrics" => lib.metrics.remove(&l.id).is_some(),
                 "scoring" => lib.scoring.remove(&l.id).is_some(),
+                "exercises" => exercises.remove(&l.id).is_some(),
                 _ => false,
             };
             let _ = removed;
@@ -413,6 +450,7 @@ impl ContentStore {
         Self {
             rev,
             library: lib,
+            exercises,
             index,
             i18n,
             bodies,
@@ -621,6 +659,30 @@ mod tests {
                 .and_then(|v| v.get("family"))
                 .and_then(Value::as_str),
             Some("kick.roundhouse")
+        );
+    }
+
+    #[test]
+    fn shipped_content_loads_exercises_and_tree_workouts() {
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let empty = std::env::temp_dir().join("bansayo-no-user-content");
+        let store = ContentStore::load(&[shipped], &empty, 1);
+        let bad: Vec<_> = store.index.iter().filter(|e| !e.valid).collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(store.exercises.contains_key("muay_thai.teep"));
+        let kinds = |k: &str| store.index.iter().filter(|e| e.kind == k).count();
+        assert!(kinds("exercises") >= 17);
+        assert!(
+            store
+                .index
+                .iter()
+                .any(|e| e.id == "muay_thai.workout.jab_cross_teep")
+        );
+        assert!(
+            store
+                .index
+                .iter()
+                .any(|e| e.id == "general.workout.full_body_in_20")
         );
     }
 }

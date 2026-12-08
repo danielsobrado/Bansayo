@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.squat
+version: 1
+names: { display: "Squat" }
+kind: strength
+instruction: "Sit your hips back and stand tall at a steady pace."
+easier: "Use a shallower squat."

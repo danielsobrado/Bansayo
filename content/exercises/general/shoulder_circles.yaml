@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.shoulder_circles
+version: 1
+names: { display: "Shoulder circles" }
+kind: mobility
+instruction: "Lower your arms and make relaxed shoulder circles."
+easier: "Make smaller circles."
