@@ -87,10 +87,11 @@ Sensor Lab connects directly to an ESP Mosaico running the
 [Bansayo firmware](../../firmware/esp-mosaico/README.md). Use a private training Wi-Fi
 network with 2.4 GHz enabled and connect the phone to it before starting.
 
-1. On the Mosaico, tap **Wi-Fi setup**. On the phone, open **Sensor Lab → Add new sensor → Scan sensor QR** and scan the board's display.
-2. Enter the training Wi-Fi credentials in Bansayo or scan the network's sharing QR from another device. Bansayo fills in the phone's IPv4 address and UDP port (7710 by default).
-3. Tap **Connect** and approve Android's temporary Wi-Fi connection to the sensor. On phones that need manual setup, join the temporary network shown on the Mosaico in Android Wi-Fi settings, then return to Bansayo and tap **Connect**.
-4. Rejoin the training Wi-Fi if Android hasn't already. In Sensor Lab, select the sensor and check that diagnostics show **LIVE** and **Secure**, then save its mounting location and hold still to capture a stationary reference.
+1. On the Mosaico, tap **Wi-Fi setup**. On the phone, open **Sensor Lab → Add new sensor** and scan the board's QR code.
+2. Enter the training Wi-Fi password or scan the network's sharing QR from another device. **Use current Wi-Fi** can fill the name with Android's permission. Tap **Connect sensor** and approve the temporary Wi-Fi connection.
+3. Sensor Lab opens mounting when the paired sensor starts sending authenticated data. Rejoin the training Wi-Fi if needed, then assign a location and capture a stationary reference.
+
+For manual setup, enter the training Wi-Fi details first and tap **Join sensor Wi-Fi manually**. Join the temporary network shown on the Mosaico, then return and tap **Connect sensor**. Bansayo detects the receiver IPv4 address and uses UDP port 7710 by default.
 
 Setup and paired telemetry are encrypted. The one-time setup QR expires after five minutes.
 The listener runs while Sensor Lab is in the foreground. For an authenticated BIMU v2 sensor,

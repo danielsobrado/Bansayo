@@ -115,17 +115,18 @@ For a memory soak, save the serial monitor output after warm-up and run `node sc
 Tap **Wi-Fi setup** on the display-enabled sensor, then open Sensor Lab → Add new sensor.
 Scan the one-time sensor QR or paste its pairing link. While connected to your training Wi-Fi,
 scan its sharing QR or enter its credentials. The phone derives the receiver IPv4 and configured
-UDP port. Tap Connect and approve Android's local Wi-Fi request (Android 10+ with
+UDP port. Tap **Connect sensor** and approve Android's local Wi-Fi request (Android 10+ with
 the updated sensor QR). The temporary WPA2 password is derived from the optical key and
-is never transmitted as setup payload. Older phones, older QR formats or denied permissions
-can use the displayed temporary network name and password in Wi-Fi settings instead. The setup endpoint rejects plaintext forms; there is no plaintext
+is never transmitted as setup payload. Older phones or denied permissions can use
+**Join sensor Wi-Fi manually** and enter the temporary network name and password
+shown on the sensor. The setup endpoint rejects plaintext forms; there is no plaintext
 fallback. Older firmware must be reflashed or configured locally via USB/menuconfig.
 
 The optical code is a random 256-bit setup key, valid only in the five-minute setup window and
 consumed on successful configuration. Treat it as confidential. AES-256-GCM authenticates the
 request and confirmation (bound to the request nonce); HTTP carries ciphertext only for setup data.
-Do not share the QR or screenshot it. Rejoin the original training network after setup, select the
-live sensor, assign its mounting location, and capture a stationary reference in the guided Sensor
+Do not share the QR or screenshot it. Rejoin the original training network after setup if needed.
+When the paired sensor sends authenticated data, assign its mounting location and capture a stationary reference in the guided Sensor
 Lab wizard. Existing sensors can start that wizard without provisioning again. For authenticated BIMU v2 sensors the Android app saves a reference candidate. Reuse requires explicit confirmation that the mounting is unchanged, matching sensor reference ID, stationarity and a neutral orientation within the configured tolerance. Reboot, re-pair or changed mounting requires capture again. This is not an anatomical calibration and does not yet drive fusion.
 Paired secure sensors can rediscover the phone after a receiver IPv4 change on the same broadcast-capable training network. Re-pair if the Wi-Fi network credentials change or broadcast discovery is blocked.
 

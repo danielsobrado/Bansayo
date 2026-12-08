@@ -81,24 +81,26 @@ link so the app can join the temporary network and bind secure telemetry to
 the right sensor. Both Android builds had the same displayed version, so the
 comparison used the APK contents. The current debug APK was built from the
 repo, installed in place using the matching signing certificate, and verified
-against the installed APK hash.
+against the installed APK hash. That APK accepted a synthetic pairing link
+and opened **2 of 3 · Training network** in an Android emulator.
 
 1. Leave the phone on the training Wi-Fi. Open Android Bansayo and go to
-   **Sensor Lab → Add new sensor → Scan sensor QR**. The sensor QR and the
-   training network's Wi-Fi QR are scanned on different steps.
-2. Scan the QR on the Mosaico. Enter the training Wi-Fi details in the app or
-   scan the network's Wi-Fi sharing QR when prompted. Tap **Connect** and
-   approve Android's temporary connection to the sensor.
-3. Return to **Sensor Lab** after setup. Keep the Mosaico still while its IMU
-   calibrates. Verify that it shows **LIVE** and **Secure**, then move the unit
-   and confirm that acceleration and angular velocity change.
+   **Sensor Lab → Add new sensor**. Scan the QR on the Mosaico.
+2. Enter the training Wi-Fi password in the app or scan the network's Wi-Fi
+   sharing QR. **Use current Wi-Fi** can fill the name with Android's
+   permission. Tap **Connect sensor** and approve the temporary connection.
+3. Sensor Lab opens mounting when the paired sensor sends authenticated
+   data. Keep the Mosaico still while its IMU calibrates. Open the advanced
+   diagnostics to verify **LIVE** and **Secure**, then move the unit and
+   confirm that acceleration and angular velocity change.
 
 The setup QR expires after five minutes. Restart the Bansayo app on the
 Mosaico to start a new session. The pairing QR and Wi-Fi details contain keys
 or passwords and should stay on the device and phone.
 
 The ESP-IDF app and partition build, host `firmware_imu` test, and Android
-`SensorPairingCryptoTest` passed. If the in-app scan returns to Step 1, the
-phone's regular camera can open Bansayo from the detected link on phones that
-support this action. Android pairing and live authenticated telemetry remain
-open until confirmed on the phone.
+`SensorPairingCryptoTest` passed. A fresh power-on of 0.1.4 completed the display
+refresh, read the BMI270 and started the setup network. If the in-app scan
+returns to the pairing form, the phone's regular camera can open Bansayo from the detected
+link on phones that support this action. Android pairing and live authenticated
+telemetry remain open until confirmed on the phone.

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -42,20 +43,25 @@ class SensorLabActivity : ComponentActivity() {
     private val positions = listOf("Unassigned", "Right shin", "Left shin", "Right thigh", "Left thigh",
         "Right wrist", "Left wrist", "Right forearm", "Left forearm", "Right upper arm", "Left upper arm", "Torso")
     private val placement by lazy { spinner(positions) }
-    private val calibrate by lazy { primaryButton("Capture new reference") { capture() } }
+    private val calibrate by lazy { primaryButton("Capture reference") { capture() } }
     private val reuse by lazy { button("Reuse saved reference") { reuseReference() } }
     private val referenceHint by lazy { label() }
     private var step = -1
     private var selectedId: String? = null
     private var expectedId: String? = null
     private var advanced = false
-    private val progress by lazy { title("", 22f) }
-    private val guidance by lazy { label() }
+    private val setupProgress by lazy { SensorSetupProgress(this) }
+    private val stepTitle by lazy { title("", 26f) }
+    private val guidance by lazy { label().apply {
+        setTextIsSelectable(false)
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    } }
     private val next by lazy { primaryButton("Next") { advance() } }
     private val back by lazy { button("Back") { if (step > 0) step--; if (step == 0) selectedId = null; render() } }
-    private val wizard by lazy { column(progress, guidance, padding = 0) }
-    private val navigation by lazy { column(row(back, next),
-        button("Stop wizard") { step = -1; selectedId = null; expectedId = null; render() }, padding = 0) }
+    private val exitSetup by lazy { button("Exit setup") { step = -1; selectedId = null; expectedId = null; render() } }
+    private val wizard by lazy { column(setupProgress,
+        card(stepTitle, guidance, pick, mount, reference, next, padding = 20, gap = 14),
+        row(back, exitSetup), padding = 0, gap = 14) }
     private val securityNotice by lazy { label("Paired sensor telemetry is encrypted. Legacy devices require explicit diagnostic configuration.") }
     private val savedDevices by lazy { label() }
     private val home by lazy { column(
@@ -64,10 +70,9 @@ class SensorLabActivity : ComponentActivity() {
         savedDevices,
         button("Manage mounting locations") { manageAssignments() },
         button("Forget paired sensor") { forgetSensor() }, padding = 0) }
-    private val pick by lazy { column(heading("Choose sensor"), devices, padding = 0) }
-    private val mount by lazy { column(heading("Mounting location"), placement, padding = 0) }
-    private val reference by lazy { column(heading("Stationary reference"),
-        label("Secure the sensor and stand still in a neutral pose."), calibrate, reuse, referenceHint, padding = 0) }
+    private val pick by lazy { labelled("Sensor", devices) }
+    private val mount by lazy { labelled("Mounting location", placement) }
+    private val reference by lazy { column(calibrate, reuse, referenceHint, padding = 0) }
     private val diagnostics by lazy { column(address,
         button("Copy receiver address") { getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText("Bansayo receiver", address.text)) },
@@ -93,7 +98,7 @@ class SensorLabActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen(scroll(column(securityNotice, home, wizard, pick, mount, reference, navigation,
+        screen(scroll(column(securityNotice, home, wizard,
             button("Show / hide advanced diagnostics") { advanced = !advanced; render() },
             diagnostics)), title = "Sensor Lab", settingsAction = false)
         if (!handleGuidedIntent(intent)) render()
@@ -190,21 +195,35 @@ class SensorLabActivity : ComponentActivity() {
     }
 
     private fun render() {
+        val guided = expectedId != null
         home.visibility = if (step < 0) View.VISIBLE else View.GONE
+        securityNotice.visibility = home.visibility
         wizard.visibility = if (step >= 0) View.VISIBLE else View.GONE
-        navigation.visibility = wizard.visibility
-        pick.visibility = if (step == 0) View.VISIBLE else View.GONE
+        pick.visibility = if (step == 0 && !guided) View.VISIBLE else View.GONE
         mount.visibility = if (step == 1) View.VISIBLE else View.GONE
         reference.visibility = if (step == 2) View.VISIBLE else View.GONE
         diagnostics.visibility = if (advanced) View.VISIBLE else View.GONE
-        back.visibility = if (step > 0) View.VISIBLE else View.INVISIBLE
-        progress.text = when (step) {
-            0 -> "1 of 3 · Find your sensor"
-            1 -> "2 of 3 · Mount your sensor"
-            2 -> "3 of 3 · Calibrate"
+        val showBack = step > (if (guided) 1 else 0)
+        back.visibility = if (showBack) View.VISIBLE else View.GONE
+        exitSetup.layoutParams = (exitSetup.layoutParams as ViewGroup.MarginLayoutParams).apply {
+            marginStart = if (showBack) dp(8) else 0
+        }
+        next.visibility = if (step == 2 || (step == 0 && guided)) View.GONE else View.VISIBLE
+        if (step in 0..2) {
+            val stages = if (guided) SENSOR_SETUP_STAGES else SENSOR_CALIBRATION_STAGES
+            setupProgress.show(stages, if (guided) step.coerceAtLeast(1) + 1 else step)
+        }
+        stepTitle.text = when (step) {
+            0 -> if (guided) "Connecting to your sensor" else "Find your sensor"
+            1 -> "Mount your sensor"
+            2 -> "Calibrate"
             else -> ""
         }
-        next.text = if (step == 2) "Finish" else "Next"
+        next.text = when (step) {
+            0 -> "Use sensor"
+            1 -> "Continue to calibration"
+            else -> "Finish setup"
+        }
         updateWizard()
     }
 
@@ -212,6 +231,7 @@ class SensorLabActivity : ComponentActivity() {
         if (step < 0) return
         if (!::config.isInitialized) {
             next.isEnabled = false
+            next.alpha = 0.55f
             guidance.text = "Sensor configuration unavailable."
             return
         }
@@ -219,6 +239,12 @@ class SensorLabActivity : ComponentActivity() {
         val id = if (step == 0) devices.selected() else selectedId
         val sensor = registry?.snapshots(now)?.firstOrNull { it.packet.id == id }
         val live = sensor != null && now - sensor.receivedMs <= config.staleMs && errorMessage == null
+        if (step == 0 && expectedId != null && id == expectedId && live && sensor?.packet?.authenticated == true) {
+            selectedId = id
+            step = 1
+            render()
+            return
+        }
         val assigned = id != null && prefs.getString(id, "Unassigned") != "Unassigned"
         next.isEnabled = when (step) {
             0 -> live && (expectedId == null || (sensor?.packet?.authenticated == true && id == expectedId))
@@ -226,18 +252,21 @@ class SensorLabActivity : ComponentActivity() {
             2 -> live && assigned && id == devices.selected() && sensor?.referencePose != null
             else -> false
         }
-        guidance.text = when (step) {
-            0 -> if (live && next.isEnabled) "Sensor detected. Choose it and tap Next." else errorMessage?.let { "Receiver unavailable. Reopen Sensor Lab to retry." }
-                ?: "Waiting for sensor. Turn it on and reconnect to your training Wi-Fi."
-            1 -> if (live) "Select where you will wear the sensor and attach it securely." else "Sensor disconnected. Go Back to choose another."
+        next.alpha = if (next.isEnabled) 1f else 0.55f
+        if (step == 2) next.visibility = if (next.isEnabled) View.VISIBLE else View.GONE
+        val message = when (step) {
+            0 -> if (live && next.isEnabled) "Select the sensor you want to set up." else errorMessage?.let { "Receiver unavailable. Reopen Sensor Lab to retry." }
+                ?: "Waiting for sensor data. Keep the phone on your training Wi-Fi."
+            1 -> if (live) "Choose where you’ll wear the sensor and attach it securely." else "Reconnect your sensor to continue."
             2 -> when {
-                !live -> "Sensor disconnected. Reconnect before continuing."
-                sensor?.referencePose != null -> "Reference captured. Tap Finish."
-                sensor?.stationary == true -> "Ready. Tap Capture stationary reference."
-                else -> "Stand still until the capture button becomes available."
+                !live -> "Reconnect your sensor to continue."
+                sensor?.referencePose != null -> "Reference captured. You can finish setup."
+                sensor?.stationary == true -> "Hold your neutral pose and capture a reference."
+                else -> "Stand still in a neutral pose until capture is ready."
             }
             else -> ""
         }
+        if (guidance.text != message) guidance.text = message
     }
 
     private fun advance() {
@@ -392,6 +421,7 @@ class SensorLabActivity : ComponentActivity() {
         val assigned = selected?.let { prefs.getString(it.packet.id, "Unassigned") != "Unassigned" } == true
         if (step >= 0 && selectedId != null && selectedId != devices.selected()) next.isEnabled = false
         calibrate.isEnabled = step == 2 && selectedId == devices.selected() && live && assigned && selected?.stationary == true
+        calibrate.alpha = if (calibrate.isEnabled) 1f else 0.55f
         val profile = selectedId?.let(profiles::get)
         val location = selectedId?.let { prefs.getString(it, "Unassigned") }
         val eligible = profile != null && location != null && selected != null &&
@@ -399,8 +429,10 @@ class SensorLabActivity : ComponentActivity() {
         reuse.visibility = if (eligible) View.VISIBLE else View.GONE
         reuse.isEnabled = eligible && calibrate.isEnabled &&
             registry?.canRestoreProfile(requireNotNull(profile), requireNotNull(location), now) == true
+        reuse.alpha = if (reuse.isEnabled) 1f else 0.55f
+        referenceHint.visibility = if (profile == null) View.GONE else View.VISIBLE
         referenceHint.text = when {
-            profile == null -> "No saved reference. Capture a new one."
+            profile == null -> ""
             !eligible -> "Saved reference invalidated by sensor or mounting change. Capture a new one."
             reuse.isEnabled -> "Saved reference matches the live neutral pose; reuse only if mounting is unchanged."
             else -> "Hold the original neutral pose or capture a new reference."
