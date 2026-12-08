@@ -25,6 +25,7 @@ import {
 } from "three";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { bodyColor } from "../lib/bodyColors";
+import { VIZ } from "../styles/tokens";
 import {
   alignReference, BODY_EDGES, captureReference, centerOfMass, EXTREMITIES, jointAngle,
   kickHeight, NO_OVERLAYS, referenceDeviation,
@@ -33,12 +34,12 @@ import {
 
 /** Overlay hues, also shown as legend swatches next to the toggles. */
 export const OVERLAY_COLORS = {
-  angles: "#fcd34d",
-  kickHeight: "#fcd34d",
-  centerOfMass: "#fcd34d",
-  velocity: "#e2e8f0",
-  acceleration: "#f472b6",
-  reference: "#94a3b8",
+  angles: VIZ.annotation,
+  kickHeight: VIZ.annotation,
+  centerOfMass: VIZ.annotation,
+  velocity: VIZ.velocity,
+  acceleration: VIZ.acceleration,
+  reference: VIZ.reference,
 } as const;
 
 const JOINTS: readonly JointName[] = ["hip", "knee", "shoulder", "elbow"];

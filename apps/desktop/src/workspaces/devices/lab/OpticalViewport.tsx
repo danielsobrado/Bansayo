@@ -1,3 +1,4 @@
+import { VIZ } from "../../../styles/tokens";
 import {useEffect,useRef,useState} from "react";
 import {BufferGeometry,GridHelper,Group,Line,LineBasicMaterial,Mesh,MeshBasicMaterial,PerspectiveCamera,Scene,SphereGeometry,Vector3,WebGLRenderer} from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
@@ -29,9 +30,9 @@ class SceneView {
   clear(){for(const child of [...this.geometry.children]){if(child instanceof Line||child instanceof Mesh){child.geometry.dispose();const materials=Array.isArray(child.material)?child.material:[child.material];materials.forEach(m=>m.dispose());}child.removeFromParent();}}
   update(cameras:CameraPose[],point:Vec3|undefined,rays:Ray[]){
     this.frustums.set(cameras,null);this.clear();
-    const line=(a:Vec3,b:Vec3,color:number)=>this.geometry.add(new Line(new BufferGeometry().setFromPoints([new Vector3(...a),new Vector3(...b)]),new LineBasicMaterial({color})));
-    for(const r of rays){line(r.origin,r.end,r.status==="Rejected"?0xe4aa62:0x59b7da);line(r.end,r.point,0xee7878);}
-    if(point){const mesh=new Mesh(new SphereGeometry(.035,12,8),new MeshBasicMaterial({color:0x58bd91}));mesh.position.set(...point);this.geometry.add(mesh);}
+    const line=(a:Vec3,b:Vec3,color:string)=>this.geometry.add(new Line(new BufferGeometry().setFromPoints([new Vector3(...a),new Vector3(...b)]),new LineBasicMaterial({color})));
+    for(const r of rays){line(r.origin,r.end,r.status==="Rejected"?VIZ.invalid:VIZ.optical);line(r.end,r.point,VIZ.error1);}
+    if(point){const mesh=new Mesh(new SphereGeometry(.035,12,8),new MeshBasicMaterial({color:VIZ.fused}));mesh.position.set(...point);this.geometry.add(mesh);}
     this.draw();
   }
   dispose(){this.resize.disconnect();this.controls.removeEventListener("change",this.draw);this.controls.dispose();this.clear();this.frustums.dispose();this.grid.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();}

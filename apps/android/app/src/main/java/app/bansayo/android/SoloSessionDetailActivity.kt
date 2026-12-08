@@ -33,17 +33,17 @@ class SoloSessionDetailActivity : ComponentActivity() {
                 else "Manual reference was not entered; accuracy cannot be assessed."),
         ))
         content.add(card(heading("Teep balance"),
-            balanceRow("Left", s.left, s.left + s.right, Palette.ACCENT_DEEP),
-            balanceRow("Right", s.right, s.left + s.right, Palette.STRIKE)))
+            balanceRow("Left", s.left, s.left + s.right, Palette.LEFT),
+            balanceRow("Right", s.right, s.left + s.right, Palette.RIGHT)))
         if (s.kneeLeft != null && s.kneeRight != null) {
             content.add(card(heading("Knee strikes"),
-                balanceRow("Left", s.kneeLeft, s.kneeLeft + s.kneeRight, Palette.ACCENT_DEEP),
-                balanceRow("Right", s.kneeRight, s.kneeLeft + s.kneeRight, Palette.STRIKE)))
+                balanceRow("Left", s.kneeLeft, s.kneeLeft + s.kneeRight, Palette.LEFT),
+                balanceRow("Right", s.kneeRight, s.kneeLeft + s.kneeRight, Palette.RIGHT)))
         }
         if (s.punchLeft != null && s.punchRight != null) {
             content.add(card(heading("Straight punches"),
-                balanceRow("Left", s.punchLeft, s.punchLeft + s.punchRight, Palette.ACCENT_DEEP),
-                balanceRow("Right", s.punchRight, s.punchLeft + s.punchRight, Palette.STRIKE)))
+                balanceRow("Left", s.punchLeft, s.punchLeft + s.punchRight, Palette.LEFT),
+                balanceRow("Right", s.punchRight, s.punchLeft + s.punchRight, Palette.RIGHT)))
         }
         if (s.kneeLeft == null || s.punchLeft == null) content.add(label("Older sessions may not include knee or punch totals."))
         if (session.truncated) content.add(card(label("Detailed recording is incomplete. Totals are saved independently.")))
@@ -90,7 +90,7 @@ class SoloSessionDetailActivity : ComponentActivity() {
         return column(label("$name · $count"), bar, padding = 0, gap = 4)
     }
 
-    private fun legend() = row(eyebrow("● Left", Palette.ACCENT_DEEP), eyebrow("● Right", Palette.STRIKE))
+    private fun legend() = row(eyebrow("● Left", Palette.LEFT), eyebrow("● Right", Palette.RIGHT))
 
     private fun metric(content: LinearLayout, session: SoloSession, name: String, unit: String,
                        max: Double? = null, value: (KickAttempt) -> Double?) {

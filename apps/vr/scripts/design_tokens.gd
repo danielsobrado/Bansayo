@@ -1,0 +1,64 @@
+# GENERATED from design/tokens.yaml by scripts/design-tokens.mjs. Do not edit.
+## Bansayo graphite palette for VR panels and overlays.
+class_name DesignTokens
+extends RefCounted
+
+const SURFACE_0 := Color(0.0510, 0.0667, 0.0902)  # #0D1117
+const SURFACE_1 := Color(0.0863, 0.1059, 0.1333)  # #161B22
+const SURFACE_2 := Color(0.1294, 0.1569, 0.1961)  # #212832
+const SURFACE_3 := Color(0.1608, 0.1961, 0.2431)  # #29323E
+const SURFACE_SELECTED := Color(0.1255, 0.1843, 0.2549)  # #202F41
+const LINE := Color(0.2118, 0.2549, 0.3137)  # #364150
+const LINE_SUBTLE := Color(0.1569, 0.1922, 0.2353)  # #28313C
+const ACCENT := Color(0.4078, 0.6000, 0.7882)  # #6899C9
+const ACCENT_HOVER := Color(0.5020, 0.6784, 0.8471)  # #80ADD8
+const ACCENT_PRESSED := Color(0.3373, 0.5216, 0.7098)  # #5685B5
+const ON_ACCENT := Color(0.0510, 0.0667, 0.0902)  # #0D1117
+const INK_1 := Color(0.9020, 0.9294, 0.9529)  # #E6EDF3
+const INK_2 := Color(0.7647, 0.8000, 0.8392)  # #C3CCD6
+const INK_3 := Color(0.6078, 0.6549, 0.7098)  # #9BA7B5
+const INK_MUTED := Color(0.5176, 0.5686, 0.6314)  # #8491A1
+const FOCUS := Color(0.5020, 0.6784, 0.8471)  # #80ADD8
+const SUCCESS := Color(0.2980, 0.7098, 0.5137)  # #4CB583
+const WARNING := Color(0.9098, 0.6039, 0.3137)  # #E89A50
+const ERROR := Color(0.8980, 0.4510, 0.4510)  # #E57373
+const STATE_TRACKING := Color(0.2980, 0.7098, 0.5137)  # #4CB583
+const STATE_DEGRADED := Color(0.9098, 0.6039, 0.3137)  # #E89A50
+const STATE_ACQUIRING := Color(0.5020, 0.6784, 0.8471)  # #80ADD8
+const STATE_DISCONNECTED := Color(0.5176, 0.5686, 0.6314)  # #8491A1
+const STATE_UNAVAILABLE := Color(0.8980, 0.4510, 0.4510)  # #E57373
+const PROV_MEASURED := Color(0.9020, 0.9294, 0.9529)  # #E6EDF3
+const PROV_DERIVED := Color(0.4078, 0.6000, 0.7882)  # #6899C9
+const PROV_INFERRED := Color(0.6549, 0.6980, 0.7490)  # #A7B2BF
+const PROV_UNAVAILABLE := Color(0.5176, 0.5686, 0.6314)  # #8491A1
+const SUCCESS_BG := Color(0.0784, 0.1569, 0.1216)  # #14281F
+const WARNING_BG := Color(0.1804, 0.1333, 0.0863)  # #2E2216
+const ERROR_BG := Color(0.1804, 0.1020, 0.1098)  # #2E1A1C
+const INFO_BG := Color(0.0941, 0.1451, 0.2275)  # #18253A
+const VIZ_OPTICAL := Color(0.4078, 0.6000, 0.7882)  # #6899C9
+const VIZ_IMU := Color(0.9098, 0.6039, 0.3137)  # #E89A50
+const VIZ_FUSED := Color(0.2980, 0.7098, 0.5137)  # #4CB583
+const VIZ_REFERENCE := Color(0.6549, 0.6980, 0.7490)  # #A7B2BF
+const VIZ_LEFT := Color(0.5020, 0.6784, 0.8471)  # #80ADD8
+const VIZ_RIGHT := Color(0.8510, 0.5490, 0.4078)  # #D98C68
+const VIZ_CENTER := Color(0.7647, 0.8000, 0.8392)  # #C3CCD6
+const VIZ_INVALID := Color(0.8980, 0.4510, 0.4510)  # #E57373
+const VIZ_UNAVAILABLE := Color(0.3922, 0.4549, 0.5451)  # #64748B
+const VIZ_PREDICTED := Color(0.7137, 0.7608, 0.8118)  # #B6C2CF
+const VIZ_ANNOTATION := Color(0.9020, 0.9294, 0.9529)  # #E6EDF3
+const VIZ_VELOCITY := Color(0.5020, 0.6784, 0.8471)  # #80ADD8
+const VIZ_ACCELERATION := Color(0.9098, 0.6039, 0.3137)  # #E89A50
+const VIZ_AXIS_X := Color(0.8784, 0.4784, 0.4784)  # #E07A7A
+const VIZ_AXIS_Y := Color(0.4196, 0.7490, 0.5569)  # #6BBF8E
+const VIZ_AXIS_Z := Color(0.4078, 0.6000, 0.7882)  # #6899C9
+const VIZ_AXIS_W := Color(0.7647, 0.8000, 0.8392)  # #C3CCD6
+const VIZ_CONFIDENCE_HIGH := Color(0.2980, 0.7098, 0.5137)  # #4CB583
+const VIZ_CONFIDENCE_MEDIUM := Color(0.9098, 0.6039, 0.3137)  # #E89A50
+const VIZ_CONFIDENCE_LOW := Color(0.8980, 0.4510, 0.4510)  # #E57373
+const VIZ_CONFIDENCE_UNKNOWN := Color(0.3922, 0.4549, 0.5451)  # #64748B
+const VIZ_HEAT_0 := Color(0.1686, 0.2980, 0.4353)  # #2B4C6F
+const VIZ_HEAT_1 := Color(0.4078, 0.6000, 0.7882)  # #6899C9
+const VIZ_HEAT_2 := Color(0.8510, 0.8941, 0.9333)  # #D9E4EE
+const VIZ_ERROR_0 := Color(0.2980, 0.7098, 0.5137)  # #4CB583
+const VIZ_ERROR_1 := Color(0.9098, 0.6039, 0.3137)  # #E89A50
+const VIZ_ERROR_2 := Color(0.8980, 0.4510, 0.4510)  # #E57373

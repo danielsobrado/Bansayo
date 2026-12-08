@@ -144,9 +144,9 @@ function Attempt({ id, rep }: { id: string; rep: number }) {
     <div className="workspace-page">
       <Heading title={`Attempt ${rep} · ${nameOf(index, rp.technique)} · ${rp.side}`}>
         {origin && origin !== "live" && <OriginBadge label={origin} />}
-        <a href={`#/train/summary/${id}`}>Session summary</a>
-        {rep > 1 && <a href={`#/technique/${id}/${rep - 1}`}>← Previous</a>}
-        <a href={`#/technique/${id}/${rep + 1}`}>Next →</a>
+        <a className="link-button" href={`#/train/summary/${id}`}>Session summary</a>
+        {rep > 1 && <a className="link-button" href={`#/technique/${id}/${rep - 1}`}>← Previous</a>}
+        <a className="link-button" href={`#/technique/${id}/${rep + 1}`}>Next →</a>
       </Heading>
       <div className={styles.page}>
       <p className={styles.muted}>

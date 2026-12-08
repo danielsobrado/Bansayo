@@ -1,3 +1,4 @@
+import { Icon } from "../../ui/Icon";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type {
   AthleteProfile,
@@ -40,7 +41,7 @@ export function Train({ state, rest }: { state: SystemState | null; rest: string
   const training = useTraining();
   if (rest[0] === "workouts") return (
     <div className="workspace-page">
-      <Heading title="Workout builder"><a href="#/train">Back to Train</a></Heading>
+      <Heading title="Workout builder"><a className="link-button" href="#/train"><Icon name="back" size={14} /> Back to Train</a></Heading>
       <Suspense fallback={<p className={styles.page}>Loading workout builder…</p>}><WorkoutBuilder /></Suspense>
     </div>
   );
@@ -57,7 +58,7 @@ export function Train({ state, rest }: { state: SystemState | null; rest: string
   if (rest[0] === "live" && training) return <LiveSession key={training.session_id} training={training} state={state} />;
   if (rest[0] === "history" && state?.athlete) return (
     <div className="workspace-page">
-      <Heading title="Training history"><a href="#/train">Back to Train</a></Heading>
+      <Heading title="Training history"><a className="link-button" href="#/train"><Icon name="back" size={14} /> Back to Train</a></Heading>
       <div className={styles.page}><RecentSessions athleteId={state.athlete.id} history /></div>
     </div>
   );
@@ -84,7 +85,7 @@ function Dashboard({ state, training }: { state: SystemState | null; training: T
   return (
     <div className="workspace-page">
       <Heading title="Train">
-        <a href="#/train/workouts">Workout builder</a>
+        <a className="link-button" href="#/train/workouts"><Icon name="workflow" size={14} /> Workout builder</a>
         <CapabilityBadge report={state?.capability_report} />
       </Heading>
       <div className={styles.page}>
@@ -95,7 +96,7 @@ function Dashboard({ state, training }: { state: SystemState | null; training: T
             <section className={styles.card} aria-label="Session in progress">
               <h2>Session in progress</h2>
               <p>{training.plan.title}</p>
-              <a href="#/train/live">Open the live session</a>
+              <a className="link-button primary" href="#/train/live">Open the live session</a>
             </section>
           ) : (
             athlete && <PlanPicker athleteId={athlete.id} />
@@ -151,7 +152,7 @@ function AthletePanel({ state }: { state: SystemState | null }) {
         </div>
       ) : (
         <form
-          className={styles.stack}
+          className={`${styles.form} form-narrow`}
           onSubmit={(e) => {
             e.preventDefault();
             void create();
@@ -164,13 +165,14 @@ function AthletePanel({ state }: { state: SystemState | null }) {
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Store my motion data on
             this computer
           </label>
-          <div className={styles.row}>
-            <Button type="submit" variant="primary" disabled={!name.trim()}>
+          <div className="form-actions">
+            <Button type="submit" variant="primary" disabled={!name.trim() || !state}>
               Create athlete
             </Button>
-            {active && <Button onClick={() => setCreating(false)}>Cancel</Button>}
+            {active && <Button variant="tertiary" onClick={() => setCreating(false)}>Cancel</Button>}
+            {!state && <span className="unavailable-note">Needs the engine: athletes are stored by it. Reconnects automatically.</span>}
           </div>
-          {error && <p className="error" role="alert">{error}</p>}
+          {error && <p className="field-error" role="alert">{error}</p>}
         </form>
       )}
     </section>
@@ -560,7 +562,7 @@ function Summary({ id, state, training }: { id: string; state: SystemState | nul
             blocks={typeof blocks === "number" ? blocks : live ? (live.position.block ?? 0) + Number(completed) : null}
             completed={completed}
           />}
-          <a href="#/train">Back to Train</a>
+          <a className="link-button" href="#/train"><Icon name="back" size={14} /> Back to Train</a>
         </div>
       </div>
     );

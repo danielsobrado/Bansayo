@@ -1,0 +1,237 @@
+# Bansayo design tokens: the single source for desktop (CSS + TS), Android and VR.
+# Edit here, then run:  node scripts/design-tokens.mjs
+# A desktop unit test fails when the generated files are stale, when a contrast pair
+# below misses its minimum, or when a component hardcodes a colour.
+#
+# Format: a small YAML subset (2-space nesting, quoted hex, inline [lists]).
+# A value "=name" aliases another token of the same theme (or of `viz`), so nothing is duplicated.
+version: 2
+
+# ---- Semantic colours per theme. `graphite` is the default; other themes override it. ----
+color:
+  graphite:
+    surface-0: "#0D1117"          # application background
+    surface-1: "#161B22"          # panels and cards
+    surface-2: "#212832"          # menus, toolbars, dialogs (elevated)
+    surface-3: "#29323E"          # hovered interactive surfaces
+    surface-selected: "#202F41"   # selected navigation and items
+    line: "#364150"               # standard borders
+    line-subtle: "#28313C"        # dividers
+    accent: "#6899C9"             # primary actions and selection (steel blue)
+    accent-hover: "#80ADD8"
+    accent-pressed: "#5685B5"
+    on-accent: "#0D1117"          # text on primary buttons
+    ink-1: "#E6EDF3"              # main text and values
+    ink-2: "#C3CCD6"              # secondary emphasis
+    ink-3: "#9BA7B5"              # labels and descriptions
+    ink-muted: "#8491A1"          # supporting information
+    focus: "#80ADD8"              # keyboard focus ring
+    success: "#4CB583"
+    warning: "#E89A50"
+    error: "#E57373"
+    state-tracking: "=success"
+    state-degraded: "=warning"
+    state-acquiring: "=accent-hover"
+    state-disconnected: "=ink-muted"
+    state-unavailable: "=error"
+    prov-measured: "=ink-1"
+    prov-derived: "=accent"
+    prov-inferred: "#A7B2BF"      # neutral: inferred is also drawn dashed/dotted, never by hue alone
+    prov-unavailable: "=ink-muted"
+    success-bg: "#14281F"         # muted semantic backgrounds for banners and pills
+    warning-bg: "#2E2216"
+    error-bg: "#2E1A1C"
+    info-bg: "#18253A"
+  onyx:
+    surface-0: "#0B0C0E"
+    surface-1: "#17191C"
+    surface-2: "#24272B"
+    surface-3: "#2D3136"
+    surface-selected: "#232C37"
+    line: "#434951"
+    line-subtle: "#2C3036"
+    ink-1: "#F4F5F6"
+    ink-2: "#D2D6DA"
+    ink-3: "#A3ABB3"
+    ink-muted: "#8E969F"
+  silver:
+    surface-0: "#D9E0E8"
+    surface-1: "#F0F3F7"
+    surface-2: "#E3E9F0"
+    surface-3: "#D3DDE8"
+    surface-selected: "#D6E3F1"
+    line: "#B8C4D1"
+    line-subtle: "#D0D9E3"
+    accent: "#2F5F8F"
+    accent-hover: "#3B6FA3"
+    accent-pressed: "#264F78"
+    on-accent: "#FFFFFF"
+    ink-1: "#1D2A38"
+    ink-2: "#37495C"
+    ink-3: "#4A5C6E"
+    ink-muted: "#566474"
+    focus: "#2F5F8F"
+    success: "#176B4E"
+    warning: "#8A4B0F"
+    error: "#A12630"
+    state-acquiring: "=accent"
+    state-disconnected: "=ink-muted"
+    prov-measured: "=ink-1"
+    prov-inferred: "#566474"
+    success-bg: "#DCEFE6"
+    warning-bg: "#F6E6D5"
+    error-bg: "#F6DCDE"
+    info-bg: "#DCE7F3"
+
+# ---- Data visualization: separate from the interface accent. Contextual palettes, so pair
+# them with line style, markers and labels when several series overlap. ----
+viz:
+  optical: "#6899C9"        # optical tracking / YOLO
+  imu: "#E89A50"
+  fused: "#4CB583"
+  reference: "#A7B2BF"      # reference movement, ghost
+  left: "#80ADD8"           # left body side
+  right: "#D98C68"          # right body side
+  center: "#C3CCD6"         # head, neck and torso
+  invalid: "#E57373"
+  unavailable: "#64748B"
+  predicted: "#B6C2CF"      # always drawn translucent and dashed
+  annotation: "#E6EDF3"     # measurement labels, angle arcs, centre of mass
+  velocity: "#80ADD8"
+  acceleration: "#E89A50"
+  axis-x: "#E07A7A"         # sensor and world axes keep the X/Y/Z = red/green/blue convention
+  axis-y: "#6BBF8E"
+  axis-z: "#6899C9"
+  axis-w: "#C3CCD6"
+  confidence-high: "=fused"
+  confidence-medium: "=imu"
+  confidence-low: "=invalid"
+  confidence-unknown: "=unavailable"
+  heat-0: "#2B4C6F"         # sequential steel ramp for magnitudes (low -> high)
+  heat-1: "#6899C9"
+  heat-2: "#D9E4EE"
+  error-0: "#4CB583"        # error magnitude: within -> marginal -> beyond tolerance
+  error-1: "#E89A50"
+  error-2: "#E57373"
+
+# ---- 3D rendering parameters (desktop three.js; Android/VR use the colours). ----
+render:
+  ambient-intensity: 1.4
+  key-intensity: 2.4
+  fill-intensity: 0.7
+  roughness: 0.55
+  metalness: 0.05
+  emissive-selected: 0.35
+  highlight-intensity: 0.5
+  outline-width: 1.5
+  joint-radius: 0.022
+  grid-minor-opacity: 0.22
+  grid-major-opacity: 0.5
+  grid-fade-start: 6
+  grid-fade-end: 22
+  trail-opacity: 0.85
+  trail-seconds: 1.5
+  ghost-opacity: 0.35
+  confidence-min-opacity: 0.25
+  shadow-opacity: 0.35
+  transition-ms: 160
+
+# Quality profiles; `balanced` is the desktop default.
+quality:
+  performance:
+    pixel-ratio: 1
+    antialias: false
+    shadows: false
+    trail-samples: 60
+  balanced:
+    pixel-ratio: 1.5
+    antialias: true
+    shadows: true
+    trail-samples: 120
+  high:
+    pixel-ratio: 2
+    antialias: true
+    shadows: true
+    trail-samples: 240
+
+# ---- Non-colour interface tokens (desktop CSS). ----
+size:
+  font-sans: "\"IBM Plex Sans\", system-ui, sans-serif"
+  font-mono: "\"IBM Plex Mono\", ui-monospace, monospace"
+  text-label: 12px
+  text-small: 12px
+  text-base: 13px
+  text-emphasis: 15px
+  text-title: 18px
+  text-readout: 24px
+  text-readout-lg: 32px
+  tracking-label: 0.04em
+  space-2: 2px
+  space-4: 4px
+  space-8: 8px
+  space-12: 12px
+  space-16: 16px
+  space-24: 24px
+  space-32: 32px
+  panel-padding: 12px
+  radius-tag: 2px
+  radius-control: 4px
+  radius-panel: 0
+  radius-float: 6px
+  hairline: 1px
+  focus-ring: 2px
+  shadow-float: "0 6px 18px rgb(0 0 0 / 0.45)"
+  scrim: "rgb(8 11 15 / 0.6)"
+  dim-opacity: 0.4
+  statusbar-height: 32px
+  transport-height: 40px
+  rail-width: 168px
+  rail-width-compact: 48px
+  side-panel-width: 240px
+  inspector-width: 300px
+  control-height: 28px
+  row-height: 24px
+  sparkline-height: 48px
+  indent-step: 12px
+  form-max-width: 640px
+  duration-state: 120ms
+  duration-panel: 160ms
+  duration-pulse: 1600ms
+  ease-out: "cubic-bezier(0.2, 0.8, 0.2, 1)"
+density:
+  comfortable:
+    control-height: 32px
+    row-height: 32px
+    panel-padding: 16px
+    transport-height: 46px
+
+# ---- Required contrast, checked for every theme. [foreground, background, minimum] ----
+contrast:
+  - [ink-1, surface-0, 4.5]
+  - [ink-1, surface-1, 4.5]
+  - [ink-1, surface-2, 4.5]
+  - [ink-1, surface-3, 4.5]
+  - [ink-1, surface-selected, 4.5]
+  - [ink-2, surface-1, 4.5]
+  - [ink-3, surface-1, 4.5]
+  - [ink-3, surface-2, 4.5]
+  - [ink-muted, surface-1, 4.5]
+  - [accent, surface-1, 4.5]
+  - [accent, surface-selected, 4.5]
+  - [on-accent, accent, 4.5]
+  - [on-accent, accent-hover, 4.5]
+  - [state-tracking, surface-1, 4.5]
+  - [state-degraded, surface-1, 4.5]
+  - [state-acquiring, surface-1, 4.5]
+  - [state-disconnected, surface-1, 4.5]
+  - [state-unavailable, surface-1, 4.5]
+  - [prov-derived, surface-1, 4.5]
+  - [prov-inferred, surface-1, 4.5]
+  - [prov-unavailable, surface-1, 4.5]
+  - [success, success-bg, 4.5]
+  - [warning, warning-bg, 4.5]
+  - [error, error-bg, 4.5]
+  - [ink-1, info-bg, 4.5]
+  - [focus, surface-0, 3]
+  - [focus, surface-1, 3]
+  - [accent, surface-0, 3]

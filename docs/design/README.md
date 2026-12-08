@@ -1,0 +1,112 @@
+# Bansayo design system: Graphite + Steel Blue
+
+A quiet, technical interface: graphite surfaces, one steel-blue accent for actions and selection,
+semantic colours only for state, and a separate palette for data visualization. No purple, no
+gradients, no glass or blur, no glow.
+
+## Tokens: one source, generated everywhere
+
+`design/tokens.yaml` is the only place colours and interface sizes are defined.
+
+```
+node scripts/design-tokens.mjs          # regenerate after editing the YAML
+node scripts/design-tokens.mjs --check  # exit 1 if a generated file is stale
+```
+
+| Generated file | Used by |
+| --- | --- |
+| `apps/desktop/src/styles/tokens.css` | CSS custom properties (`--surface-1`, `--accent`, `--viz-optical`…), themes, density |
+| `apps/desktop/src/styles/tokens.ts` | `COLORS`, `VIZ`, `RENDER`, `QUALITY` for canvas and three.js code |
+| `apps/android/.../res/values/bansayo_colors.xml` | `@color/bansayo_*` in `themes.xml` |
+| `apps/android/.../DesignTokens.kt` | `DesignTokens.Colors` / `DesignTokens.Viz`, wrapped by `Palette` in `Ui.kt` |
+| `apps/vr/scripts/design_tokens.gd` | `DesignTokens.INK_1`, `DesignTokens.VIZ_LEFT`… in GDScript |
+
+Never edit the generated files. An alias value (`"=success"`) points at another token of the
+same theme, so a theme that overrides the target is followed automatically.
+
+Themes: `graphite` (default), `onyx` (neutral black) and `silver` (light). They are chosen in the
+menu bar; `onyx` and `silver` only override what differs.
+
+## Palette (graphite)
+
+| Role | Token | Value |
+| --- | --- | --- |
+| Application background | `surface-0` | `#0D1117` |
+| Panels, cards | `surface-1` | `#161B22` |
+| Menus, toolbars, dialogs | `surface-2` | `#212832` |
+| Hovered surface | `surface-3` | `#29323E` |
+| Selected item | `surface-selected` | `#202F41` |
+| Border / divider | `line` / `line-subtle` | `#364150` / `#28313C` |
+| Primary (steel blue) | `accent` / `-hover` / `-pressed` | `#6899C9` / `#80ADD8` / `#5685B5` |
+| Text on primary | `on-accent` | `#0D1117` |
+| Text | `ink-1` / `ink-2` / `ink-3` / `ink-muted` | `#E6EDF3` / `#C3CCD6` / `#9BA7B5` / `#8491A1` |
+| Focus ring | `focus` | `#80ADD8` |
+| Success / warning / error | `success` / `warning` / `error` | `#4CB583` / `#E89A50` / `#E57373` |
+
+## Components (`apps/desktop/src/styles/components.css`)
+
+**Buttons.** One primary action per section.
+
+| Variant | Markup | Look |
+| --- | --- | --- |
+| Primary | `<Button variant="primary">`, `button.primary`, `a.link-button.primary` | steel fill, dark text |
+| Secondary (default) | `<button>`, `a.link-button` | elevated surface, border |
+| Tertiary | `variant="tertiary"` | text only, surface on hover |
+| Destructive | `variant="danger"` | error text and border on a muted red background |
+
+A disabled action stays visible and says why next to it (`.unavailable-note`), e.g. *Create
+athlete* while the engine is offline. Navigation that looks like an action uses
+`a.link-button` (e.g. *Workout builder* with the workflow icon), never a bare underlined link.
+
+**Navigation.** Inactive items are `ink-3`; hover is `surface-3`; the current item gets
+`surface-selected`, steel text and icon, and a 2 px indicator (left on the rail, bottom on tabs).
+
+**States.** `.tone[data-tone=info|success|warning|error]` gives a muted background, a coloured
+edge, an icon and words. Colour is never the only signal. The engine banner uses it: warning when
+disconnected (with *Retry now*), info while connecting.
+
+**Forms.** `.form-narrow` caps width at 640 px; `.form-actions` holds the buttons;
+`.field-error` shows validation directly below.
+
+**Focus.** Every focusable element shows a 2 px `focus` outline on keyboard focus.
+
+## Data visualization
+
+Separate from the interface accent, identical on every platform:
+
+| Meaning | Token | Value |
+| --- | --- | --- |
+| Optical | `viz-optical` | `#6899C9` |
+| IMU | `viz-imu` | `#E89A50` |
+| Fused | `viz-fused` | `#4CB583` |
+| Reference / ghost | `viz-reference` | `#A7B2BF` |
+| Left / right / centre line | `viz-left` / `viz-right` / `viz-center` | `#80ADD8` / `#D98C68` / `#C3CCD6` |
+| Invalid / unavailable | `viz-invalid` / `viz-unavailable` | `#E57373` / `#64748B` |
+| Axes X / Y / Z | `viz-axis-x/y/z` | `#E07A7A` / `#6BBF8E` / `#6899C9` |
+| Magnitude ramp | `viz-heat-0..2` | steel, dark to light |
+| Error vs tolerance | `viz-error-0..2` | green, orange, red |
+
+When series overlap, add line style, markers or labels as well: predicted values are dashed and
+translucent, inferred segments dotted. In the workout builder, nodes are neutral and the
+selected node gets a steel border. Inputs are hollow handles, outputs filled.
+
+## Checks
+
+`apps/desktop/src/styles/designTokens.test.ts` (part of `npx vitest run`) fails when:
+
+- a generated file is stale;
+- any theme misses a contrast pair listed under `contrast:` in the YAML (WCAG AA 4.5:1 for text, 3:1 for focus and boundaries);
+- any token's hue is purple (255–330°);
+- a desktop component hardcodes a colour (`#hex`, `rgb()`, `oklch()`, `0xRRGGBB`). For a justified exception, add `design-tokens: allow` and a reason on that line (e.g. the QR code's white quiet zone).
+
+Visual regression: `node apps/desktop/scripts/capture-screens.mjs <base-url> <out-dir>` captures
+every workspace at 1600×900, connected and with the engine blocked. The reference sets are in
+`docs/design/screens/before` (pre-redesign) and `docs/design/screens/after`.
+
+## Not covered
+
+- The Android app and the VR panels use the tokens, but they were checked only by compiling,
+  by unit tests and by headless Godot smoke tests, not on a phone or a headset.
+- The VR training-room environment (walls, lighting) keeps its scene colours; only UI, pose and
+  overlay colours come from the tokens.
+- Desktop CSS modules still carry some literal sizes; only colours are enforced.

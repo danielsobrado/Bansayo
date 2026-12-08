@@ -152,8 +152,7 @@
   .studio-signals,.studio-subbar,.studio-timeline,.studio-scope{min-width:0}
   .studio-tree-heading,.studio-tree-channel,.studio-tree-device button{min-height:36px}
 }
-:root{--studio-axis-x:#ee7878;--studio-axis-y:#58bd91;--studio-axis-z:#68a6f1;--studio-axis-w:#d4a8f1;--studio-force:#d6aa63}
-:root[data-theme=silver]{--studio-axis-x:#a32a35;--studio-axis-y:#176c4b;--studio-axis-z:#205da6;--studio-axis-w:#793b99;--studio-force:#81590d}
+:root{--studio-axis-x:var(--viz-axis-x);--studio-axis-y:var(--viz-axis-y);--studio-axis-z:var(--viz-axis-z);--studio-axis-w:var(--viz-axis-w);--studio-force:var(--viz-acceleration)}
 
 .studio-body[data-explorer=true]{grid-template-columns:minmax(0,var(--studio-explorer-width,222px)) minmax(0,1fr)}
 .studio-instrument-grid[data-inspector=true]{grid-template-columns:minmax(0,1fr) minmax(0,var(--studio-inspector-width,238px))}

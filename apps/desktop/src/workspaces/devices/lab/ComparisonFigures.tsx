@@ -8,7 +8,7 @@ import { Icon } from "../../../ui/Icon";
 interface Result {pose:SkeletonPose|null;quality:TrackingQuality}
 type View = "Front"|"Side"|"Top"|"3D";
 const LABELS=["IMU only","Camera only","Hybrid (cold start)"];
-const COLORS=["var(--accent)","var(--prov-inferred)","var(--state-tracking)"];
+const COLORS=["var(--viz-optical)","var(--viz-imu)","var(--viz-fused)"];
 
 function Bones({skeleton,result,view,selected,onSelect,color,rootRelative=false}:{
   skeleton:SkeletonDefinition;result:Result;view:View;selected:string;onSelect:(id:string)=>void;color?:string;rootRelative?:boolean;
@@ -29,7 +29,7 @@ function Bones({skeleton,result,view,selected,onSelect,color,rootRelative=false}
     return <g key={def.id} role="button" tabIndex={0} aria-label={"Inspect "+def.id} onClick={()=>onSelect(def.id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onSelect(def.id);}}}>
       <title>{def.id} · {s.provenance}</title>
       <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="transparent" strokeWidth="16"/>
-      <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={selected===def.id?"var(--state-degraded)":color??(inferred?"var(--prov-inferred)":"var(--prov-derived)")} strokeWidth={selected===def.id?6:4} strokeLinecap="round" strokeDasharray={inferred?"4 3":undefined}/>
+      <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={selected===def.id?"var(--accent)":color??(inferred?"var(--prov-inferred)":"var(--prov-derived)")} strokeWidth={selected===def.id?6:4} strokeLinecap="round" strokeDasharray={inferred?"4 3":undefined}/>
       <circle cx={a[0]} cy={a[1]} r="2.6" fill="var(--ink-2)"/>
     </g>;
   })}</g>;

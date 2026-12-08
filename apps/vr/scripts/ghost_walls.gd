@@ -5,7 +5,7 @@ const GLASS = preload("res://scripts/ghost_wall.gdshader")
 const ClinicTarget = preload("res://scripts/clinic_target.gd")
 const PATTERN := [["left", "right", "duck", "right", "left"], ["duck", "left", "right", "duck", "left"]]
 const CUES := {"left": "←   LEAN LEFT", "right": "LEAN RIGHT   →", "duck": "↓   DUCK"}
-const TINT := {"left": Color(0.31, 0.92, 1.0), "right": Color(0.70, 0.57, 1.0), "duck": Color(1.0, 0.72, 0.35)}
+const TINT := {"left": DesignTokens.VIZ_LEFT, "right": DesignTokens.VIZ_RIGHT, "duck": DesignTokens.WARNING}
 const TRAVEL_S := 2.35
 const SLOT_S := 3.25
 const REST_S := 12.0
@@ -268,7 +268,7 @@ func refresh_controls() -> void:
 
 func _refresh() -> void:
 	var cue := "GHOST WALLS"
-	var color := Color(0.85, 0.95, 1.0)
+	var color := DesignTokens.INK_1
 	var guide := Vector2.ZERO
 	var lines: Array[String] = []
 	match phase:
@@ -280,7 +280,7 @@ func _refresh() -> void:
 			color = TINT[kind]
 			if not _result.is_empty():
 				cue = _result
-				color = Color(0.39, 1.0, 0.74) if _result == "CLEAR" else Color(1.0, 0.77, 0.44)
+				color = DesignTokens.SUCCESS if _result == "CLEAR" else DesignTokens.WARNING
 			match kind:
 				"left": guide.x = -0.69
 				"right": guide.x = 0.69

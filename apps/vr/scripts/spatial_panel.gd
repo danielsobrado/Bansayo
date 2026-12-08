@@ -9,11 +9,11 @@ const COACHING_PIXELS := Vector2i(1536, 960)
 const COACHING_SIZE := Vector2(1.56, 0.975)
 const MODE_BUTTONS := 4
 const NO_HIT := Vector2(-1, -1)
-const INK := Color("#f0f6fa")
-const MUTED := Color("#a8bdcc")
-const ACCENT := Color("#74e6ed")
-const WARNING := Color("#ffcb8a")
-const STOP := Color("#ff9b9b")
+const INK := DesignTokens.INK_1
+const MUTED := DesignTokens.INK_3
+const ACCENT := DesignTokens.ACCENT
+const WARNING := DesignTokens.WARNING
+const STOP := DesignTokens.ERROR
 
 var coaching_layout := false
 var size_multiplier := 1.0
@@ -57,7 +57,7 @@ func _ready() -> void:
 	add_child(display)
 
 	var frame := PanelContainer.new()
-	var shell := _box(Color("#121923"), Color("#3b4b5f"), 2) if coaching_layout else _box(Color("#101d29"), ACCENT, 2)
+	var shell := _box(DesignTokens.SURFACE_1, DesignTokens.LINE, 2) if coaching_layout else _box(DesignTokens.SURFACE_1, ACCENT, 2)
 	if coaching_layout:
 		shell.set_corner_radius_all(30)
 	frame.add_theme_stylebox_override("panel", shell)
@@ -194,14 +194,14 @@ func _add_button() -> void:
 	button.add_theme_color_override("font_color", INK)
 	button.add_theme_color_override("font_pressed_color", INK)
 	button.add_theme_color_override("font_hover_pressed_color", INK)
-	button.add_theme_stylebox_override("normal", _box(Color("#1c3343"), Color("#33536a"), 2))
-	button.add_theme_stylebox_override("pressed", _box(Color("#214857"), ACCENT, 3))
-	button.add_theme_stylebox_override("disabled", _box(Color("#152431"), Color("#293d4d"), 2))
+	button.add_theme_stylebox_override("normal", _box(DesignTokens.SURFACE_2, DesignTokens.LINE, 2))
+	button.add_theme_stylebox_override("pressed", _box(DesignTokens.SURFACE_SELECTED, ACCENT, 3))
+	button.add_theme_stylebox_override("disabled", _box(DesignTokens.SURFACE_1, DesignTokens.LINE_SUBTLE, 2))
 	if coaching_layout:
 		var mode := index < MODE_BUTTONS
 		button.add_theme_font_size_override("font_size", 28 if mode else 25)
-		button.add_theme_stylebox_override("normal", _box(Color("#1b2632") if mode else Color("#19212c"), Color("#303d4d"), 1))
-		button.add_theme_stylebox_override("pressed", _box(Color("#254152"), Color("#7dbdc7"), 2))
+		button.add_theme_stylebox_override("normal", _box(DesignTokens.SURFACE_SELECTED if mode else DesignTokens.SURFACE_2, DesignTokens.LINE, 1))
+		button.add_theme_stylebox_override("pressed", _box(DesignTokens.SURFACE_SELECTED, DesignTokens.ACCENT_HOVER, 2))
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	button.toggle_mode = true
 	button.focus_mode = Control.FOCUS_NONE

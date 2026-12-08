@@ -49,10 +49,10 @@ func _ready() -> void:
 	_sphere.height = 1.0
 	_sphere.radial_segments = 16
 	_sphere.rings = 8
-	_materials["measured"] = _material(Color(0.84, 0.87, 0.91), false)
-	_materials["derived"] = _material(Color(0.38, 0.67, 0.72), false)
-	_materials["inferred"] = _material(Color(0.69, 0.49, 0.90, 0.35), true)
-	_materials["unavailable"] = _material(Color(0.3, 0.33, 0.36, 0.12), true)
+	_materials["measured"] = _material(DesignTokens.PROV_MEASURED, false)
+	_materials["derived"] = _material(DesignTokens.PROV_DERIVED, false)
+	_materials["inferred"] = _material(Color(DesignTokens.PROV_INFERRED, 0.35), true)
+	_materials["unavailable"] = _material(Color(DesignTokens.PROV_UNAVAILABLE, 0.12), true)
 
 func _material(color: Color, transparent: bool) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

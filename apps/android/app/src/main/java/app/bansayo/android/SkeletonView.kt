@@ -3,7 +3,6 @@ package app.bansayo.android
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
@@ -28,14 +27,14 @@ class SkeletonView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** Bones drawn in the strike color instead of tracking cyan (the home screen's hero pose). */
+    /** Bones drawn in the emphasis orange instead of tracking steel (the home screen's hero pose). */
     var strikeBones: Set<Pair<Int, Int>> = emptySet()
 
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 18f; strokeCap = Paint.Cap.ROUND }
     private val bone = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 5f; strokeCap = Paint.Cap.ROUND }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.alpha(Palette.GOLD, 70) }
-    private val joint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.GOLD }
-    private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.alpha(Palette.TEXT, 50) }
+    private val joint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = DesignTokens.Viz.ANNOTATION }
+    private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.BG }
     private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.alpha(Palette.ACCENT, 34); strokeWidth = 1.5f }
     private val back = Paint().apply { color = Palette.SURFACE }
 
@@ -70,7 +69,7 @@ class SkeletonView(context: Context) : View(context) {
         for (pair in edges) {
             val p = at(pair.first) ?: continue
             val q = at(pair.second) ?: continue
-            val color = if (pair in strikeBones) Palette.STRIKE else Palette.ACCENT
+            val color = if (pair in strikeBones) DesignTokens.Viz.ACCELERATION else DesignTokens.Viz.OPTICAL
             glow.color = Palette.alpha(color, 60)
             bone.color = color
             canvas.drawLine(p[0], p[1], q[0], q[1], glow)

@@ -58,7 +58,7 @@ internal class SoloHistoryChart(
                 r, height - context.dp(5).toFloat(), paint)
         }
         for (leg in Leg.values()) {
-            paint.color = if (leg == Leg.LEFT) Palette.ACCENT_DEEP else Palette.STRIKE
+            paint.color = if (leg == Leg.LEFT) Palette.LEFT else Palette.RIGHT
             paint.strokeWidth = context.dp(2).toFloat()
             val series = values.filter { it.leg == leg }.sortedBy { it.x }
             if (step) {

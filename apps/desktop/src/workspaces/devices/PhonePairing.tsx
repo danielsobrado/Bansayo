@@ -78,7 +78,7 @@ export function PhonePairing() {
                 <div
                   role="img"
                   aria-label="Pairing QR code for the Bansayo Android app"
-                  style={{ width: 220, height: 220, background: "#fff" }}
+                  style={{ width: 220, height: 220, background: "#fff" }} /* design-tokens: allow (QR codes need a white quiet zone) */
                   // The SVG is generated locally from the engine's pairing link: path data only.
                   dangerouslySetInnerHTML={{ __html: qr }}
                 />

@@ -1,22 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Light look: soft blue backdrop, white cards, bright blue accent. Colors mirror Ui.kt. -->
-    <style name="Theme.Bansayo" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:colorBackground">@color/bg</item>
-        <item name="android:colorAccent">@color/accent</item>
-        <item name="android:colorPrimary">@color/surface</item>
-        <item name="android:colorControlActivated">@color/accent</item>
-        <item name="android:textColorPrimary">@color/text</item>
-        <item name="android:textColorSecondary">@color/muted</item>
-        <item name="android:textColorHint">@color/hint</item>
-        <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
+    <!-- Graphite + Steel Blue. Colours come from bansayo_colors.xml, generated from design/tokens.yaml. -->
+    <style name="Theme.Bansayo" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bansayo_surface_0</item>
+        <item name="android:colorBackground">@color/bansayo_surface_0</item>
+        <item name="android:colorAccent">@color/bansayo_accent</item>
+        <item name="android:colorPrimary">@color/bansayo_surface_1</item>
+        <item name="android:colorControlActivated">@color/bansayo_accent</item>
+        <item name="android:textColorPrimary">@color/bansayo_ink_1</item>
+        <item name="android:textColorSecondary">@color/bansayo_ink_3</item>
+        <item name="android:textColorHint">@color/bansayo_ink_muted</item>
+        <item name="android:statusBarColor">@color/bansayo_surface_0</item>
+        <item name="android:navigationBarColor">@color/bansayo_surface_0</item>
     </style>
-    <color name="bg">#FFEAF2FC</color>
-    <color name="surface">#FFFFFFFF</color>
-    <color name="accent">#FF2F7BF6</color>
-    <color name="text">#FF1A2434</color>
-    <color name="muted">#FF7A869A</color>
-    <color name="hint">#FFA6B1C2</color>
 </resources>

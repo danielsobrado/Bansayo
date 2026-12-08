@@ -38,18 +38,22 @@ import androidx.activity.enableEdgeToEdge
  * Blue is the AI / tracking color, rose marks strikes and attention, amber marks joints and grades.
  */
 object Palette {
-    val BG = Color.rgb(234, 242, 252)
-    val BG_DEEP = Color.rgb(214, 230, 248)
-    val SURFACE = Color.WHITE
-    val SURFACE_HI = Color.rgb(242, 246, 252)
-    val STROKE = Color.rgb(226, 234, 245)
-    val ACCENT = Color.rgb(47, 123, 246)
-    val ACCENT_DEEP = Color.rgb(24, 92, 224)
-    val STRIKE = Color.rgb(232, 64, 104)
-    val GOLD = Color.rgb(214, 138, 0)
-    val OK = Color.rgb(22, 163, 102)
-    val TEXT = Color.rgb(26, 36, 52)
-    val MUTED = Color.rgb(122, 134, 154)
+    // Graphite + Steel Blue, generated from design/tokens.yaml (see docs/design/README.md).
+    val BG = DesignTokens.Colors.SURFACE_0
+    val SURFACE = DesignTokens.Colors.SURFACE_1
+    val SURFACE_HI = DesignTokens.Colors.SURFACE_2
+    val SELECTED = DesignTokens.Colors.SURFACE_SELECTED
+    val STROKE = DesignTokens.Colors.LINE
+    val ACCENT = DesignTokens.Colors.ACCENT
+    val ACCENT_PRESSED = DesignTokens.Colors.ACCENT_PRESSED
+    val ON_ACCENT = DesignTokens.Colors.ON_ACCENT
+    val STRIKE = DesignTokens.Colors.ERROR
+    val GOLD = DesignTokens.Colors.WARNING
+    val OK = DesignTokens.Colors.SUCCESS
+    val TEXT = DesignTokens.Colors.INK_1
+    val MUTED = DesignTokens.Colors.INK_3
+    val LEFT = DesignTokens.Viz.LEFT
+    val RIGHT = DesignTokens.Viz.RIGHT
 
     fun alpha(color: Int, a: Int) = Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
 }
@@ -68,12 +72,12 @@ fun Context.rounded(fill: Int, radius: Int = 16, stroke: Int? = null) = Gradient
     stroke?.let { setStroke(dp(1), it) }
 }
 
-/** Soft blue-tinted drop shadow, the reference's floating-card depth. */
+/** Neutral elevation for floating surfaces (no tinted glow). */
 fun View.lift(dp: Int = 6) = apply {
     elevation = context.dp(dp).toFloat()
     if (Build.VERSION.SDK_INT >= 28) {
-        outlineSpotShadowColor = Palette.alpha(Palette.ACCENT_DEEP, 90)
-        outlineAmbientShadowColor = Palette.alpha(Palette.ACCENT_DEEP, 40)
+        outlineSpotShadowColor = Palette.alpha(Color.BLACK, 140)
+        outlineAmbientShadowColor = Palette.alpha(Color.BLACK, 60)
     }
 }
 
@@ -162,16 +166,11 @@ fun Context.button(text: String, onClick: () -> Unit) = Button(this).apply {
     setOnClickListener { onClick() }
 }
 
-/** The one main action of a screen or card: bright blue gradient pill. */
+/** The one main action of a screen or card: flat steel blue, dark text. */
 fun Context.primaryButton(text: String, onClick: () -> Unit) = button(text, onClick).apply {
-    setTextColor(Color.WHITE)
+    setTextColor(Palette.ON_ACCENT)
     typeface = Fonts.display
-    background = pressable(
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP))
-            .apply { cornerRadius = dp(18).toFloat() },
-        Color.argb(80, 255, 255, 255),
-    )
-    lift(4)
+    background = pressable(rounded(Palette.ACCENT, 18), Palette.ACCENT_PRESSED)
 }
 
 /** Destructive or "stop" action. */
@@ -300,7 +299,7 @@ enum class Tab(val icon: Int, val label: String, val target: Class<out Activity>
     SETTINGS(R.drawable.ic_settings, "Settings", SettingsActivity::class.java),
 }
 
-/** Floating icon tab bar; the current tab's icon sits in a blue pill. Solo and Live open full-screen. */
+/** Floating icon tab bar; the current tab sits on the selected surface in steel blue. Solo and Live open full-screen. */
 fun Activity.tabBar(current: Tab) = LinearLayout(this).apply {
     setPadding(dp(6), dp(6), dp(6), dp(6))
     background = rounded(Palette.SURFACE, 28)
@@ -309,9 +308,8 @@ fun Activity.tabBar(current: Tab) = LinearLayout(this).apply {
         val on = tab == current
         addView(column(
             FrameLayout(context).apply {
-                if (on) background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP))
-                    .apply { cornerRadius = dp(16).toFloat() }
-                addView(iconView(tab.icon, if (on) Color.WHITE else Palette.MUTED, 22), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+                if (on) background = rounded(Palette.SELECTED, 16)
+                addView(iconView(tab.icon, if (on) Palette.ACCENT else Palette.MUTED, 22), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
                 layoutParams = LinearLayout.LayoutParams(dp(52), dp(30))
             },
             TextView(context).apply {
@@ -341,17 +339,17 @@ fun Activity.tabBar(current: Tab) = LinearLayout(this).apply {
  */
 fun ComponentActivity.screen(content: View, title: String? = null, settingsAction: Boolean = true, tab: Tab? = null) {
     enableEdgeToEdge(
-        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        SystemBarStyle.dark(Color.TRANSPARENT),
+        SystemBarStyle.dark(Color.TRANSPARENT),
     )
-    // light() alone keeps white icons when the phone is in dark mode; the backdrop is always light.
+    // The backdrop is always dark graphite, whatever the phone's own theme.
     androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-        isAppearanceLightStatusBars = true
-        isAppearanceLightNavigationBars = true
+        isAppearanceLightStatusBars = false
+        isAppearanceLightNavigationBars = false
     }
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Palette.BG, Palette.BG_DEEP))
+        setBackgroundColor(Palette.BG)
         if (title != null) addView(topBar(title, settingsAction && tab == null, back = tab == null))
         addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         if (tab != null) addView(tabBar(tab), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

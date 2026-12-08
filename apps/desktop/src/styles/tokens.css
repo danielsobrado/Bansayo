@@ -1,32 +1,65 @@
-/* Design tokens, docs/07 §1. Components use these only. */
+/* GENERATED from design/tokens.yaml by scripts/design-tokens.mjs. Do not edit. */
 :root {
-  /* Surfaces */
-  --surface-0: #0d131a;
-  --surface-1: #141a21;
-  --surface-2: #1c242e;
-  --surface-3: #28333f;
-  --line: #35434f;
-
-  /* Text */
-  --ink-1: #e2e8f0;
-  --ink-2: oklch(80% 0.01 250);
-  --ink-3: #9aa8b8;
-  --accent: #22c7dd;
-
-  /* State. --state-disconnected raised from 58% to 62% lightness for AA on --surface-1. */
-  --state-tracking: #36c98f;
-  --state-degraded: #f0b44c;
-  --state-acquiring: oklch(74% 0.13 250);
-  --state-disconnected: oklch(62% 0.01 250);
-  --state-unavailable: #ef6464;
-
-  /* Provenance. --prov-unavailable raised from 50% to 62% lightness for AA on --surface-1. */
-  --prov-measured: oklch(96% 0.005 250);
-  --prov-derived: #22c7dd;
-  --prov-inferred: #a78bfa;
-  --prov-unavailable: oklch(62% 0.01 250);
-
-  /* Type */
+  color-scheme: dark;
+  --surface-0: #0D1117;
+  --surface-1: #161B22;
+  --surface-2: #212832;
+  --surface-3: #29323E;
+  --surface-selected: #202F41;
+  --line: #364150;
+  --line-subtle: #28313C;
+  --accent: #6899C9;
+  --accent-hover: #80ADD8;
+  --accent-pressed: #5685B5;
+  --on-accent: #0D1117;
+  --ink-1: #E6EDF3;
+  --ink-2: #C3CCD6;
+  --ink-3: #9BA7B5;
+  --ink-muted: #8491A1;
+  --focus: #80ADD8;
+  --success: #4CB583;
+  --warning: #E89A50;
+  --error: #E57373;
+  --state-tracking: var(--success);
+  --state-degraded: var(--warning);
+  --state-acquiring: var(--accent-hover);
+  --state-disconnected: var(--ink-muted);
+  --state-unavailable: var(--error);
+  --prov-measured: var(--ink-1);
+  --prov-derived: var(--accent);
+  --prov-inferred: #A7B2BF;
+  --prov-unavailable: var(--ink-muted);
+  --success-bg: #14281F;
+  --warning-bg: #2E2216;
+  --error-bg: #2E1A1C;
+  --info-bg: #18253A;
+  --viz-optical: #6899C9;
+  --viz-imu: #E89A50;
+  --viz-fused: #4CB583;
+  --viz-reference: #A7B2BF;
+  --viz-left: #80ADD8;
+  --viz-right: #D98C68;
+  --viz-center: #C3CCD6;
+  --viz-invalid: #E57373;
+  --viz-unavailable: #64748B;
+  --viz-predicted: #B6C2CF;
+  --viz-annotation: #E6EDF3;
+  --viz-velocity: #80ADD8;
+  --viz-acceleration: #E89A50;
+  --viz-axis-x: #E07A7A;
+  --viz-axis-y: #6BBF8E;
+  --viz-axis-z: #6899C9;
+  --viz-axis-w: #C3CCD6;
+  --viz-confidence-high: var(--viz-fused);
+  --viz-confidence-medium: var(--viz-imu);
+  --viz-confidence-low: var(--viz-invalid);
+  --viz-confidence-unknown: var(--viz-unavailable);
+  --viz-heat-0: #2B4C6F;
+  --viz-heat-1: #6899C9;
+  --viz-heat-2: #D9E4EE;
+  --viz-error-0: #4CB583;
+  --viz-error-1: #E89A50;
+  --viz-error-2: #E57373;
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --text-label: 12px;
@@ -37,8 +70,6 @@
   --text-readout: 24px;
   --text-readout-lg: 32px;
   --tracking-label: 0.04em;
-
-  /* Spacing, 4 px grid */
   --space-2: 2px;
   --space-4: 4px;
   --space-8: 8px;
@@ -46,22 +77,16 @@
   --space-16: 16px;
   --space-24: 24px;
   --space-32: 32px;
-  --panel-padding: var(--space-12);
-
-  /* Radii */
+  --panel-padding: 12px;
   --radius-tag: 2px;
   --radius-control: 4px;
   --radius-panel: 0;
   --radius-float: 6px;
-
-  /* Lines and depth */
   --hairline: 1px;
   --focus-ring: 2px;
-  --shadow-float: 0 8px 24px oklch(8% 0.01 250 / 0.6);
-  --scrim: oklch(10% 0.01 250 / 0.55);
+  --shadow-float: 0 6px 18px rgb(0 0 0 / 0.45);
+  --scrim: rgb(8 11 15 / 0.6);
   --dim-opacity: 0.4;
-
-  /* Layout */
   --statusbar-height: 32px;
   --transport-height: 40px;
   --rail-width: 168px;
@@ -72,15 +97,59 @@
   --row-height: 24px;
   --sparkline-height: 48px;
   --indent-step: 12px;
-
-  /* Motion */
+  --form-max-width: 640px;
   --duration-state: 120ms;
+  --duration-panel: 160ms;
   --duration-pulse: 1600ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --duration-state: 0ms;
-  }
+:root[data-theme="onyx"] {
+  color-scheme: dark;
+  --surface-0: #0B0C0E;
+  --surface-1: #17191C;
+  --surface-2: #24272B;
+  --surface-3: #2D3136;
+  --surface-selected: #232C37;
+  --line: #434951;
+  --line-subtle: #2C3036;
+  --ink-1: #F4F5F6;
+  --ink-2: #D2D6DA;
+  --ink-3: #A3ABB3;
+  --ink-muted: #8E969F;
+}
+:root[data-theme="silver"] {
+  color-scheme: light;
+  --surface-0: #D9E0E8;
+  --surface-1: #F0F3F7;
+  --surface-2: #E3E9F0;
+  --surface-3: #D3DDE8;
+  --surface-selected: #D6E3F1;
+  --line: #B8C4D1;
+  --line-subtle: #D0D9E3;
+  --accent: #2F5F8F;
+  --accent-hover: #3B6FA3;
+  --accent-pressed: #264F78;
+  --on-accent: #FFFFFF;
+  --ink-1: #1D2A38;
+  --ink-2: #37495C;
+  --ink-3: #4A5C6E;
+  --ink-muted: #566474;
+  --focus: #2F5F8F;
+  --success: #176B4E;
+  --warning: #8A4B0F;
+  --error: #A12630;
+  --state-acquiring: var(--accent);
+  --state-disconnected: var(--ink-muted);
+  --prov-measured: var(--ink-1);
+  --prov-inferred: #566474;
+  --success-bg: #DCEFE6;
+  --warning-bg: #F6E6D5;
+  --error-bg: #F6DCDE;
+  --info-bg: #DCE7F3;
+}
+:root[data-density="comfortable"] {
+  --control-height: 32px;
+  --row-height: 32px;
+  --panel-padding: 16px;
+  --transport-height: 46px;
 }

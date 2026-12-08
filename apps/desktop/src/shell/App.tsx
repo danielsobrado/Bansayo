@@ -191,14 +191,21 @@ export function App() {
         ) : (
           <>
             {connection.kind !== "open" && (
-              <div className="connection-banner" role="status">
+              // Disconnected is a warning, not an error: the app is recovering on its own.
+              <div className="connection-banner tone" role="status"
+                data-tone={connection.kind === "disconnected" ? "warning" : "info"}>
+                <span className="tone-icon" aria-hidden="true">
+                  <Icon name={connection.kind === "disconnected" ? "warning" : "rotate"} size={16} />
+                </span>
                 <span>
                   {connection.kind === "disconnected"
                     ? "Engine disconnected. Live values cleared. Retrying automatically."
-                    : `Connecting to the engine at ${ENGINE_HOST}…`}
+                    : connection.kind === "connecting" && connection.attempt > 0
+                      ? `Reconnecting to the engine at ${ENGINE_HOST} (attempt ${connection.attempt + 1})…`
+                      : `Connecting to the engine at ${ENGINE_HOST}…`}
                 </span>
                 {connection.kind === "disconnected" && (
-                  <button onClick={() => engineConnection.retryNow()}>
+                  <button type="button" onClick={() => engineConnection.retryNow()}>
                     Retry now
                   </button>
                 )}

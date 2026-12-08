@@ -23,7 +23,7 @@ func _ready() -> void:
 	_marker.mesh = sphere
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color(0.45, 1.0, 0.75)
+	material.albedo_color = DesignTokens.VIZ_REFERENCE
 	_marker.material_override = material
 	_path.material_override = material
 	visible = false

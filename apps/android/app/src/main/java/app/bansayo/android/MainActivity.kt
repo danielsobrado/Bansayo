@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
                     row(
                         tile(R.drawable.ic_settings, "Sensor Lab", "No PC", Palette.OK, SensorLabActivity::class.java),
                         tile(R.drawable.ic_camera, "Camera", "Needs PC", Palette.ACCENT, CameraActivity::class.java),
-                        tile(R.drawable.ic_admin, "Coach", "Needs PC", Palette.ACCENT_DEEP, AdminActivity::class.java),
+                        tile(R.drawable.ic_admin, "Coach", "Needs PC", Palette.ACCENT, AdminActivity::class.java),
                     ),
                     heading("With your PC"),
                     banner(),
@@ -48,25 +48,24 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** Blue gradient status strip, like the reference's energy summary card. */
+    /** Engine status strip: elevated surface with a steel accent edge. */
     private fun banner() = LinearLayout(this).apply {
         setOnClickListener { openSettings() }
         contentDescription = "Pose engine connection settings"
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.ACCENT, Palette.ACCENT_DEEP)).apply { cornerRadius = dp(26).toFloat() }
+        background = rounded(Palette.SURFACE_HI, 26, Palette.STROKE)
         lift(6)
         addView(FrameLayout(context).apply {
-            background = rounded(Palette.alpha(android.graphics.Color.WHITE, 50), 22)
-            addView(iconView(R.drawable.ic_viewer, android.graphics.Color.WHITE, 22), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            background = rounded(Palette.SELECTED, 22)
+            addView(iconView(R.drawable.ic_viewer, Palette.ACCENT, 22), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
         addView(column(
-            title("Pose engine", 16f).apply { setTextColor(android.graphics.Color.WHITE) },
-            summary.apply { textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(Palette.alpha(android.graphics.Color.WHITE, 210)) },
+            title("Pose engine", 16f).apply { setTextColor(Palette.TEXT) },
+            summary.apply { textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(Palette.MUTED) },
             padding = 0, gap = 2,
         ).apply { setPadding(dp(12), 0, dp(8), 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-        // The chip keeps its state color, so it sits on white to stay readable on the blue.
-        addView(frame(state).apply { background = rounded(android.graphics.Color.WHITE, 50) })
+        addView(frame(state))
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,14 +1,16 @@
+import { VIZ } from "../styles/tokens";
+
 /**
- * Pose-overlay colours by body region (YOLO-style). Left side is cool, right side warm, so the
- * two sides never read alike. Keys are segment / landmark names (`left_forearm`, `neck`, …).
+ * Pose-overlay colours by body side (design/tokens.yaml `viz`): left steel blue, right
+ * terracotta, centre neutral, so the two sides never read alike. Keys are segment / landmark names (`left_forearm`, `neck`, …).
  */
 export const BODY_COLORS = {
-  head: "#3ddc84",
-  torso: "#d946ef",
-  leftArm: "#3b82f6",
-  leftLeg: "#22d3ee",
-  rightArm: "#f97316",
-  rightLeg: "#facc15",
+  head: VIZ.center,
+  torso: VIZ.center,
+  leftArm: VIZ.left,
+  leftLeg: VIZ.left,
+  rightArm: VIZ.right,
+  rightLeg: VIZ.right,
 } as const;
 
 const ARM = /^(clavicle|upper_arm|forearm|hand|shoulder|elbow|wrist)$/;

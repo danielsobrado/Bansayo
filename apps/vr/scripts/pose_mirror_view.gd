@@ -1,10 +1,10 @@
 extends Control
 ## Side-by-side planar figures with shared framing, anatomy and provenance labels.
 const Anatomy := preload("res://scripts/pose_anatomy_2d.gd")
-const LIVE := Color("#82dce4")
-const GUIDE := Color("#c7b6ee")
-const MUTED := Color("#b6c3d4")
-const INK := Color("#edf2f9")
+const LIVE := DesignTokens.VIZ_OPTICAL
+const GUIDE := DesignTokens.VIZ_REFERENCE
+const MUTED := DesignTokens.INK_3
+const INK := DesignTokens.INK_1
 const GAP := 18.0
 var live_pose := {}
 var guide_pose := {}
@@ -20,12 +20,12 @@ func _ready() -> void:
 	custom_minimum_size.y = 420
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card_style.bg_color = Color("#191f2a")
-	_card_style.border_color = Color("#3a475a")
+	_card_style.bg_color = DesignTokens.SURFACE_1
+	_card_style.border_color = DesignTokens.LINE
 	_card_style.set_border_width_all(2)
 	_card_style.set_corner_radius_all(22)
 	_card_style.anti_aliasing = true
-	_stage_style.bg_color = Color("#b5c2cf")
+	_stage_style.bg_color = DesignTokens.VIZ_REFERENCE
 	_stage_style.set_corner_radius_all(13)
 	_stage_style.anti_aliasing = true
 
@@ -63,16 +63,16 @@ func _draw_card(card: Rect2, title: String, caption: String, note: String, joint
 	draw_circle(left + Vector2(6, 34), 5, ink, true, -1, true)
 	draw_string(font, left + Vector2(24, 44), title, HORIZONTAL_ALIGNMENT_LEFT, text_width - 24, 28, INK)
 	var footer := card.size.y - 70
-	draw_line(left + Vector2(0, footer), left + Vector2(text_width, footer), Color("#394456"), 1.0, true)
+	draw_line(left + Vector2(0, footer), left + Vector2(text_width, footer), DesignTokens.LINE_SUBTLE, 1.0, true)
 	draw_string(font, left + Vector2(0, footer + 41), caption, HORIZONTAL_ALIGNMENT_LEFT, text_width * 0.50, 23, ink)
 	draw_string(font, left + Vector2(text_width * 0.48, footer + 41), note, HORIZONTAL_ALIGNMENT_RIGHT, text_width * 0.52, 21, MUTED)
 	var stage := Rect2(card.position + Vector2(16, 61), card.size - Vector2(32, 142))
 	draw_style_box(_stage_style, stage)
 	if joints.is_empty():
-		draw_string(font, left + Vector2(0, card.size.y * 0.51), "Pose unavailable", HORIZONTAL_ALIGNMENT_CENTER, text_width, 28, Color("#283746"))
+		draw_string(font, left + Vector2(0, card.size.y * 0.51), "Pose unavailable", HORIZONTAL_ALIGNMENT_CENTER, text_width, 28, DesignTokens.SURFACE_2)
 		return
 	var floor_y := stage.end.y - 12.0
-	draw_line(Vector2(stage.position.x + 30, floor_y), Vector2(stage.end.x - 30, floor_y), Color("#8596a7"), 1.0, true)
+	draw_line(Vector2(stage.position.x + 30, floor_y), Vector2(stage.end.x - 30, floor_y), DesignTokens.INK_MUTED, 1.0, true)
 	var result := _project(stage.grow(-23.0), joints, torso)
 	Anatomy.draw(self, result.points, result.unit)
 

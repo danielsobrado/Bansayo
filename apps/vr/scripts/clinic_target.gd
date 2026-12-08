@@ -1,7 +1,7 @@
 extends Node3D
 
-const INK := Color(0.20, 0.95, 0.87)
-const SPARK := Color(1.0, 0.79, 0.43)
+const INK := DesignTokens.ACCENT
+const SPARK := DesignTokens.WARNING
 var audio_enabled := true
 var target_id := ""
 var _rings := Node3D.new()

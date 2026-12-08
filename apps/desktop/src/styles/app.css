@@ -332,14 +332,6 @@ h1 {
 .success {
   color: var(--state-tracking);
 }
-.primary {
-  color: var(--surface-0);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.primary:hover:not(:disabled) {
-  color: var(--ink-1);
-}
 dialog {
   width: 480px;
   max-width: calc(100% - var(--space-32));

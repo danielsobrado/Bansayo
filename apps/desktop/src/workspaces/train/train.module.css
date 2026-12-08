@@ -34,3 +34,6 @@
 }
 /* `.workspace-page` hides overflow: the body below the heading scrolls. */
 .page { flex: 1; min-height: 0; overflow: auto; padding: var(--space-16) var(--space-24); display: grid; gap: var(--space-12); align-content: start; }
+/* Athlete form: comfortable spacing between fields, consent and actions. */
+.form { display: grid; gap: var(--space-16); align-content: start; }
+.form label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: var(--space-8); }

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { formatAngle, formatConfidence, formatDurationUs } from "./format";
-import { contrastRatio } from "./color";
 import { rotateVec3 } from "./quat";
 import { parseHash } from "./hashRoute";
 
@@ -24,32 +22,6 @@ describe("display conventions", () => {
   it("falls back from unknown hash workspaces", () => {
     expect(parseHash("#/studio", ["studio"], "studio")).toEqual({workspace:"studio",rest:[]});
     expect(parseHash("#/unknown", ["studio"], "studio")).toEqual({workspace:"studio",rest:[]});
-  });
-  it("keeps text and semantic readout tokens at AA contrast on panels", () => {
-    const css = readFileSync(
-      new URL("../styles/tokens.css", import.meta.url),
-      "utf8",
-    );
-    const token = (name: string) =>
-      new RegExp(`${name}: (oklch\\([^)]+\\)|#[\\da-f]{6})`, "i").exec(css)![1]!;
-    for (const name of [
-      "--ink-1",
-      "--ink-2",
-      "--ink-3",
-      "--state-tracking",
-      "--state-degraded",
-      "--state-acquiring",
-      "--state-disconnected",
-      "--state-unavailable",
-      "--prov-derived",
-      "--prov-inferred",
-      "--prov-unavailable",
-    ]) {
-      expect(
-        contrastRatio(token(name), token("--surface-1")),
-        name,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
   });
 });
 

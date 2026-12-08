@@ -415,7 +415,7 @@
 /* Movement-analysis overlays (viewport/AnalysisOverlay). */
 .analysis-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .analysis-label {
-  font: 600 11px/1 var(--font-mono); color: #fcd34d; white-space: nowrap;
+  font: 600 11px/1 var(--font-mono); color: var(--viz-annotation); white-space: nowrap;
   text-shadow: 0 0 3px var(--surface-0), 0 0 6px var(--surface-0);
 }
 .analysis-label-strong { font-size: 12px; }
@@ -468,7 +468,7 @@
 .reprojection-scale { width: 188px; max-width: 100%; }
 .reprojection-gradient { height: 6px; margin-block: var(--space-4); border-radius: 4px; }
 .reprojection-scale .mono { display: flex; justify-content: space-between; }
-.biomechanics-angle { padding: 3px 4px; border-radius: 4px; background: #171e27; }
+.biomechanics-angle { padding: 3px 4px; border-radius: 4px; background: var(--surface-1); }
 .joint-range { margin-block: var(--space-12); }
 .joint-range fieldset { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0; border: 1px solid var(--line); }
 .joint-range fieldset > div { flex-basis: 100%; display: flex; gap: var(--space-8); }

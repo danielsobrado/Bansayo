@@ -3,6 +3,7 @@ import type { SegmentPose } from "@contracts";
 import { HIGH_REPROJECTION_PX } from "../engine/readouts";
 import type { FrameMessage } from "../engine/stores";
 import { BODY_COLORS } from "../lib/bodyColors";
+import { VIZ } from "../styles/tokens";
 
 export const VISUALIZATION_MODES = {
   anatomical: "Anatomical",
@@ -17,19 +18,17 @@ export type JointRanges = Readonly<Record<string, JointRange>>;
 export const NO_JOINT_RANGES: JointRanges = {};
 export const DEFAULT_MESH_OPACITY = 30;
 
-const CONFIDENCE = { high: "#36c995", medium: "#f4bf45", low: "#f26973", unknown: "#8995a6" };
-const FUSION = { optical: "#22cde1", imu: "#a68bf3", fused: "#ffb952", inferred: "#8995a6", prediction: "#f778c5" };
-const HEAT = ["#36bcea", "#ffc04e", "#f14f67"] as const;
+const CONFIDENCE = { high: VIZ.confidenceHigh, medium: VIZ.confidenceMedium, low: VIZ.confidenceLow, unknown: VIZ.confidenceUnknown };
+const FUSION = { optical: VIZ.optical, imu: VIZ.imu, fused: VIZ.fused, inferred: VIZ.unavailable, prediction: VIZ.predicted };
+const HEAT = [VIZ.error0, VIZ.error1, VIZ.error2] as const;
 const HEAT_COLORS = HEAT.map((hex) => new Color(hex));
 export const REPROJECTION_MAX_PX = HIGH_REPROJECTION_PX * 2;
 export const PREDICTION_MS = 50;
-export const BIOMECHANICS = { pose: "#9caec4", angle: "#fcd34d", axis: "#45cfea", outside: "#fb9872" };
+export const BIOMECHANICS = { pose: VIZ.reference, angle: VIZ.annotation, axis: VIZ.optical, outside: VIZ.invalid };
 
 export const LEGENDS = {
   anatomical: [
-    [BODY_COLORS.head, "Head & neck"], [BODY_COLORS.torso, "Torso"],
-    [BODY_COLORS.leftArm, "Left arm"], [BODY_COLORS.rightArm, "Right arm"],
-    [BODY_COLORS.leftLeg, "Left leg"], [BODY_COLORS.rightLeg, "Right leg"],
+    [BODY_COLORS.torso, "Head & torso"], [BODY_COLORS.leftArm, "Left side"], [BODY_COLORS.rightArm, "Right side"],
   ],
   confidence: [
     [CONFIDENCE.high, "High ≥ 80%"], [CONFIDENCE.medium, "Moderate ≥ 50%"],

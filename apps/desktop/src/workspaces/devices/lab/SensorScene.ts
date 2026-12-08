@@ -1,3 +1,4 @@
+import { VIZ } from "../../../styles/tokens";
 import { AmbientLight,ArrowHelper,BoxGeometry,Color,DirectionalLight,GridHelper,Group,Mesh,MeshStandardMaterial,PerspectiveCamera,Quaternion,Scene,Vector3,WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { readPalette } from "../../../viewport/palette";
@@ -41,8 +42,8 @@ export class SensorScene {
     this.body.add(board,chip);
     AXES.forEach((axis,i)=>this.body.add(new ArrowHelper(new Vector3(...axis),new Vector3(),1.35,new Color(AXIS_COLORS[i]!),.22,.12)));
     this.scene.add(this.body);
-    this.force=new ArrowHelper(new Vector3(0,1,0),new Vector3(),1.7,0xd6aa63,.24,.14);
-    this.gravity=new ArrowHelper(new Vector3(0,1,0),new Vector3(-1.45,-.9,0),1,0x9caab8,.2,.1);
+    this.force=new ArrowHelper(new Vector3(0,1,0),new Vector3(),1.7,VIZ.acceleration,.24,.14);
+    this.gravity=new ArrowHelper(new Vector3(0,1,0),new Vector3(-1.45,-.9,0),1,VIZ.reference,.2,.1);
     this.force.visible=false;
     this.scene.add(this.force,this.gravity);
     this.controls=new OrbitControls(this.camera,this.renderer.domElement);

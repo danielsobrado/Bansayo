@@ -1,3 +1,4 @@
+import { VIZ } from "../../../styles/tokens";
 import { isNum, isObj, tuple } from "../../../engine/messages";
 
 export const CHANNELS = {
@@ -16,7 +17,7 @@ export type ChannelId = keyof typeof CHANNELS;
 export const CHANNEL_IDS = Object.keys(CHANNELS) as ChannelId[];
 export const STALE_MS = 500;
 export const POLL_MS = 250;
-export const AXIS_COLORS = ["#ee7878", "#58bd91", "#68a6f1", "#d4a8f1"];
+export const AXIS_COLORS = [VIZ.axisX, VIZ.axisY, VIZ.axisZ, VIZ.axisW];
 
 export interface Point {
   t_us: number;

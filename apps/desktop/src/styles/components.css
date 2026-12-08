@@ -1,0 +1,101 @@
+/* Shared component patterns (Graphite + Steel Blue, docs/design/README.md).
+   Loaded last: these are the single definition of buttons, links, navigation and status tones. */
+
+/* ---- Links: steel blue, never the browser's visited purple. ---- */
+a { color: var(--accent); text-underline-offset: 2px; }
+a:visited { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+
+/* ---- Buttons. Default <button> is the secondary style. ---- */
+button, .link-button {
+  color: var(--ink-1);
+  background: var(--surface-2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out);
+}
+button:hover:not(:disabled), .link-button:hover { background: var(--surface-3); color: var(--ink-1); }
+button:active:not(:disabled) { background: var(--surface-selected); }
+button:disabled { color: var(--ink-muted); background: var(--surface-1); border-color: var(--line-subtle); }
+/* Anchor that navigates but looks like a secondary button (e.g. Workout builder). */
+.link-button {
+  display: inline-flex; align-items: center; gap: var(--space-8);
+  min-height: var(--control-height); padding: 0 var(--space-12);
+  text-decoration: none; white-space: nowrap;
+}
+.link-button:visited { color: var(--ink-1); }
+
+/* Primary: the one main action of a section. */
+button.primary, button[data-variant="primary"], .link-button.primary {
+  color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 500;
+}
+button.primary:hover:not(:disabled), button[data-variant="primary"]:hover:not(:disabled), .link-button.primary:hover {
+  color: var(--on-accent); background: var(--accent-hover); border-color: var(--accent-hover);
+}
+button.primary:active:not(:disabled), button[data-variant="primary"]:active:not(:disabled) {
+  background: var(--accent-pressed); border-color: var(--accent-pressed);
+}
+button.primary:disabled, button[data-variant="primary"]:disabled {
+  color: var(--ink-muted); background: var(--surface-2); border-color: var(--line);
+}
+/* Tertiary: low-emphasis actions. */
+button.tertiary, button[data-variant="tertiary"] { background: transparent; border-color: transparent; color: var(--ink-2); }
+button.tertiary:hover:not(:disabled), button[data-variant="tertiary"]:hover:not(:disabled) { background: var(--surface-3); color: var(--ink-1); }
+/* Destructive: semantic red, only for operations that remove or discard. */
+button.danger, button[data-variant="danger"] { color: var(--error); background: var(--error-bg); border-color: var(--error); }
+button.danger:hover:not(:disabled), button[data-variant="danger"]:hover:not(:disabled) { color: var(--ink-1); background: var(--error-bg); border-color: var(--error); }
+
+/* ---- Focus: one visible ring everywhere. ---- */
+:focus-visible { outline: var(--focus-ring) solid var(--focus); outline-offset: 1px; }
+
+/* ---- Navigation: neutral by default; the selected item gets the selected surface, steel blue
+   text/icon and a narrow indicator. Hover is a slightly raised neutral surface. ---- */
+.navigation > a, .workbench-tabs a, .workbench-menu summary, .workbench-dropdown > :is(a, button) {
+  color: var(--ink-3); background: transparent; text-decoration: none;
+  transition: background-color var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out);
+}
+.navigation > a .nav-icon, .workbench-tabs a svg { color: inherit; opacity: 1; filter: none; }
+.navigation > a:hover:not([aria-current="page"]), .workbench-tabs a:hover:not([aria-current="page"]),
+.workbench-menu summary:hover, .workbench-dropdown > :is(a, button):hover:not(:disabled) {
+  background: var(--surface-3); color: var(--ink-1);
+}
+.navigation > a { border: 0; border-left: 2px solid transparent; border-radius: 0; margin: 0; }
+.navigation > a[aria-current="page"] { background: var(--surface-selected); color: var(--accent); border-left-color: var(--accent); }
+.navigation > a[aria-current="page"] .nav-icon { color: var(--accent); }
+.workbench-tabs a { border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin: 0; }
+.workbench-tabs a[aria-current="page"] { background: var(--surface-selected); color: var(--accent); border-bottom-color: var(--accent); }
+.workbench-menu[open] summary { background: var(--surface-3); color: var(--ink-1); }
+
+/* Flat chrome: elevated surfaces, a subtle border, no gradients or blur. */
+.workbench-menubar, .app-shell > .navigation, .shell-bottom { background: var(--surface-2); }
+.workbench-menubar { border-bottom: var(--hairline) solid var(--line-subtle); }
+.app-shell > .navigation { border-right: var(--hairline) solid var(--line-subtle); }
+.workbench-dropdown { background: var(--surface-2); border: var(--hairline) solid var(--line); border-radius: var(--radius-float); box-shadow: var(--shadow-float); }
+
+/* ---- Status tones: muted background + border + icon + words, never colour alone. ---- */
+.tone { display: flex; align-items: center; gap: var(--space-8); border: var(--hairline) solid var(--line); border-left-width: 3px; }
+.tone[data-tone="info"] { background: var(--info-bg); border-color: var(--accent); color: var(--ink-1); }
+.tone[data-tone="success"] { background: var(--success-bg); border-color: var(--success); color: var(--ink-1); }
+.tone[data-tone="warning"] { background: var(--warning-bg); border-color: var(--warning); color: var(--ink-1); }
+.tone[data-tone="error"] { background: var(--error-bg); border-color: var(--error); color: var(--ink-1); }
+.tone > .tone-icon { flex-shrink: 0; display: inline-flex; }
+.tone[data-tone="info"] > .tone-icon { color: var(--accent); }
+.tone[data-tone="success"] > .tone-icon { color: var(--success); }
+.tone[data-tone="warning"] > .tone-icon { color: var(--warning); }
+.tone[data-tone="error"] > .tone-icon { color: var(--error); }
+.connection-banner { border-top: 0; border-right: 0; box-shadow: none; }
+.connection-banner > span:not(.tone-icon) { flex: 1; }
+/* Explains why an engine-only action is unavailable, next to the action. */
+.unavailable-note { color: var(--ink-3); font-size: var(--text-small); }
+
+/* ---- Forms: readable line length; validation directly under the form. ---- */
+.form-narrow { max-width: var(--form-max-width); }
+.form-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; margin-top: var(--space-4); }
+.field-error, p.error { color: var(--error); font-size: var(--text-small); margin: 0; }
+
+/* ---- Tabular numerals for every measurement readout. ---- */
+.mono, .readout, [data-numeric] { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}

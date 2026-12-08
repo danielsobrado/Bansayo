@@ -2,13 +2,14 @@ import type { ReactNode } from "react";
 import styles from "../training.module.css";
 import { decimate, extent, linear, pathOf, ticks, type Point } from "./scale";
 
+/** Data-visualization palette (not the UI accent); overlapping series also differ by marker/dash. */
 export const SERIES_COLORS = [
-  "var(--accent)",
-  "var(--state-tracking)",
-  "var(--state-degraded)",
-  "var(--prov-inferred)",
-  "var(--state-acquiring)",
-  "var(--ink-2)",
+  "var(--viz-optical)",
+  "var(--viz-imu)",
+  "var(--viz-fused)",
+  "var(--viz-reference)",
+  "var(--viz-right)",
+  "var(--viz-center)",
 ];
 
 export interface Series {

@@ -11,15 +11,16 @@ const PALM := [0.061, 0.080, 0.074, 0.042]
 const NECK := [0.110, 0.092, 0.078, 0.083]
 
 const BONES := [
-	["left_shoulder", "right_shoulder", Color("#c29aff")],
-	["left_shoulder", "left_hip", Color("#66dbe7")], ["right_shoulder", "right_hip", Color("#ffda6b")],
-	["left_hip", "right_hip", Color("#d78aff")],
-	["left_shoulder", "left_elbow", Color("#ff655e")], ["left_elbow", "left_wrist", Color("#8fda50")],
-	["right_shoulder", "right_elbow", Color("#ffda6b")], ["right_elbow", "right_wrist", Color("#64dce9")],
-	["left_hip", "left_knee", Color("#ff655e")], ["left_knee", "left_ankle", Color("#64afff")],
-	["right_hip", "right_knee", Color("#64dce9")], ["right_knee", "right_ankle", Color("#93de59")],
+	# Left side, right side and centre line, as on desktop (design/tokens.yaml viz).
+	["left_shoulder", "right_shoulder", DesignTokens.VIZ_CENTER],
+	["left_shoulder", "left_hip", DesignTokens.VIZ_LEFT], ["right_shoulder", "right_hip", DesignTokens.VIZ_RIGHT],
+	["left_hip", "right_hip", DesignTokens.VIZ_CENTER],
+	["left_shoulder", "left_elbow", DesignTokens.VIZ_LEFT], ["left_elbow", "left_wrist", DesignTokens.VIZ_LEFT],
+	["right_shoulder", "right_elbow", DesignTokens.VIZ_RIGHT], ["right_elbow", "right_wrist", DesignTokens.VIZ_RIGHT],
+	["left_hip", "left_knee", DesignTokens.VIZ_LEFT], ["left_knee", "left_ankle", DesignTokens.VIZ_LEFT],
+	["right_hip", "right_knee", DesignTokens.VIZ_RIGHT], ["right_knee", "right_ankle", DesignTokens.VIZ_RIGHT],
 ]
-const JOINT_INK := Color("#f9faff")
+const JOINT_INK := DesignTokens.VIZ_ANNOTATION
 
 static func skeleton_edges(points: Dictionary) -> Array:
 	var observed: Array = []
@@ -36,9 +37,9 @@ static func torso_length(joints: Dictionary) -> float:
 	return shoulders.distance_to(hips)
 
 static func draw(canvas: Control, points: Dictionary, unit: float) -> void:
-	var base := Color("#10161e")
-	var light := Color("#17212b")
-	var shade := Color("#090e15")
+	var base := DesignTokens.SURFACE_0
+	var light := DesignTokens.SURFACE_1
+	var shade := DesignTokens.SURFACE_0.darkened(0.3)
 	for side in ["right_", "left_"]:
 		_limb(canvas, points, side + "hip", side + "knee", THIGH, unit, light, shade)
 		_limb(canvas, points, side + "knee", side + "ankle", CALF, unit, light, shade)
@@ -76,13 +77,13 @@ static func _draw_skeleton(canvas: Control, points: Dictionary, unit: float) -> 
 		_draw_bone(canvas, points[edge[0]], points[edge[1]], edge[2], bone_width)
 	if points.has("head") and points.has_all(SHOULDERS):
 		var shoulder_center: Vector2 = (points[SHOULDERS[0]] + points[SHOULDERS[1]]) * 0.5
-		_draw_bone(canvas, points["head"], shoulder_center, Color("#93de59"), bone_width)
+		_draw_bone(canvas, points["head"], shoulder_center, DesignTokens.VIZ_CENTER, bone_width)
 	for position: Vector2 in points.values():
-		canvas.draw_circle(position, joint_radius + 1.5, Color("#0b1016"), true, -1, true)
+		canvas.draw_circle(position, joint_radius + 1.5, DesignTokens.SURFACE_0, true, -1, true)
 		canvas.draw_circle(position, joint_radius, JOINT_INK, true, -1, true)
 
 static func _draw_bone(canvas: Control, from: Vector2, to: Vector2, color: Color, width: float) -> void:
-	canvas.draw_line(from, to, Color("#0b1016"), width + 2.5, true)
+	canvas.draw_line(from, to, DesignTokens.SURFACE_0, width + 2.5, true)
 	canvas.draw_line(from, to, color, width, true)
 
 static func _draw_torso(canvas: Control, points: Dictionary, unit: float, light: Color, shade: Color) -> void:

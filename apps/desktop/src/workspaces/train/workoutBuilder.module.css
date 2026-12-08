@@ -45,15 +45,15 @@
   border-radius: 8px;
   background: var(--surface-1);
   color: var(--ink-1);
-  box-shadow: var(--shadow-float);
   text-align: center;
 }
 .node[data-kind="start"], .node[data-kind="finish"] { background: var(--surface-2); }
-.node[data-kind="loop"] { min-width: 176px; border-color: var(--accent); }
-.node[data-selected="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.node[data-kind="loop"] { min-width: 176px; border-style: dashed; } /* structure, not colour, marks the loop */
+.node[data-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .ports { display: flex; justify-content: space-between; margin-top: 8px; font-size: var(--text-small); color: var(--ink-3); }
-.node :global(.react-flow__handle) { width: 12px; height: 12px; border: 2px solid var(--surface-0); background: var(--ink-3); }
-.node :global(.react-flow__handle.source) { background: var(--accent); }
+/* Inputs are hollow, outputs filled: ports differ by shape, not only by colour. */
+.node :global(.react-flow__handle) { width: 12px; height: 12px; border: 2px solid var(--ink-3); background: var(--surface-0); }
+.node :global(.react-flow__handle.source) { background: var(--ink-2); border-color: var(--surface-0); }
 @media (max-width: 850px) {
   .editor { grid-template-columns: minmax(0, 1fr); }
   .sidebar { border: 1px solid var(--line); border-top: 0; }
