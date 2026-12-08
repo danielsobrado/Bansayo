@@ -55,6 +55,9 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const poses = useMemo(() => calibratedCameras(calibration ?? [], room), [calibration, room]);
   const devices = state?.devices ?? [];
   const cameras = devices.filter((d) => d.descriptor.kind === "camera");
+  // A new array each render is fine: the viewport ignores an unchanged sensor list.
+  const imuSensors = devices.flatMap((d) => d.descriptor.kind === "imu_tracker" && d.assignment
+    ? [{ id: d.descriptor.id, segment: d.assignment, tracking: d.state === "tracking" }] : []);
   const sensors = devices.filter((d) => d.descriptor.kind !== "camera");
   const rows = useMemo(() => segmentRows(skeleton), [skeleton]);
   const heatmap = mode === "reprojection";
@@ -193,7 +196,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
           <ViewportCanvas skeleton={skeleton} landmarkSchema={schema} selection={selected} onSelect={select} view={view.preset}
             viewRevision={view.revision} skeletonVisible={skeletonVisible} floorVisible={floorVisible}
             cameras={camerasVisible ? poses : undefined} overlays={viewportOverlays} referenceRevision={referenceRevision}
-            mode={mode} meshOpacity={meshOpacity} jointRanges={ranges} />
+            mode={mode} meshOpacity={meshOpacity} jointRanges={ranges} sensors={imuSensors} />
           {cameras.length > 0 && <CameraInset cameras={cameras} main={cameraOnly} selected={activeCamera}
             onSelect={(id) => select({ kind: "camera", id })} />}
           <div className="viewport-top viewport-hud">

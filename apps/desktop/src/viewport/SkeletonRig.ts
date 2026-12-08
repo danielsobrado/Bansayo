@@ -247,6 +247,14 @@ export class SkeletonRig {
     return allowInferred || supported ? this.bones[i]!.position : null;
   }
 
+  /** The drawn segment's frame (world position and orientation), or null when hidden or inferred. */
+  bone(name: string): Group | null {
+    const i = this.index.get(name);
+    if (!this.root.visible || i === undefined) return null;
+    const style = this.styles[i];
+    return style === "solid-measured" || style === "solid-derived" ? this.bones[i]! : null;
+  }
+
   setPalette(palette: Palette): void {
     this.outlineMaterial.color.copy(palette.accent);
     this.lineMaterial.color.copy(palette.inferred);

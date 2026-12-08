@@ -1,10 +1,8 @@
 import {useState} from "react";
 import {useSampled,useSystemState} from "../../../engine/hooks";
 import {freshLandmarks,landmarks3dStore,STALE_FRAME_MS} from "../../../engine/stores";
-import {calibratedCameras,intrinsics,roomOf} from "../../../engine/cameraCalibration";
-import {imageRay,projectWorld,nearestOnRay} from "./opticalMath";
+import {landmarkRays,rayContext} from "../../../engine/viewRays";
 import {OpticalViewport,type Ray} from "./OpticalViewport";
-const MAX_SKEW_US=40_000;
 export function OpticalLab({live}:{live:boolean}) {
   const state=useSystemState(s=>s);
   const frame=useSampled(4,()=>{const now=performance.now();return live&&now-landmarks3dStore.receivedAt<=STALE_FRAME_MS?{landmarks:landmarks3dStore.landmarks,images:freshLandmarks(now)}:null;});
@@ -12,35 +10,11 @@ export function OpticalLab({live}:{live:boolean}) {
   const data=live?frame?.landmarks:null;
   const index=data&&selected<data.points.length?selected:0;
   const point=data?.points[index];
-  const room=state?.active_room??null;
-  const profiles=(state?.calibration??[]).filter(p=>p.state==="valid"&&
-    data?.calibration_refs.includes(p.id)&&
-    (p.kind!=="camera_extrinsics"||roomOf(p)===room));
-  const cameras=calibratedCameras(profiles,room);
-  const rays:Ray[]=[];
-  const rows:{id:string;skew:number|null;error:number|null;status:string}[]=[];
-  const exact=point?.view_diagnostics;
-  if(point&&exact){
-    for(const view of exact){
-      const status=view.used?"Used":"Rejected";
-      const nearest=nearestOnRay(view.ray_origin_m,view.ray_direction,point.m);
-      rays.push({origin:view.ray_origin_m,end:nearest,point:point.m,status});
-      rows.push({id:view.device_id,skew:null,error:view.error_px,status});
-    }
-  }else if(point&&data&&frame)for(const camera of cameras){
-    const image=frame.images.get(camera.id), observed=image?.points[index];
-    const profile=profiles.find(p=>p.device_id===camera.id&&p.kind==="camera_intrinsics");
-    const i=intrinsics(profile?.data);
-    if(!image||!observed||observed.confidence<=0||!i||image.schema_id!==data.schema_id||image.points.length!==data.points.length||image.frame_meta.image_size_px.some((v,j)=>v!==i.image_size_px[j]))continue;
-    const skew=Math.abs(image.frame_meta.t_us-data.t_us);
-    if(skew>MAX_SKEW_US)continue;
-    const px:[number,number]=[observed.x_px,observed.y_px],direction=imageRay(px,camera,i),projected=projectWorld(point.m,camera,i);
-    if(!direction||!projected)continue;
-    const nearest=nearestOnRay(camera.t,direction,point.m);
-    const status=point.used_views.includes(camera.id)?"Used":point.rejected_views.includes(camera.id)?"Rejected":"Other";
-    rays.push({origin:camera.t,end:nearest,point:point.m,status});
-    rows.push({id:camera.id,skew:skew/1000,error:Math.hypot(px[0]-projected[0],px[1]-projected[1]),status});
-  }
+  const ctx=rayContext(state??null,data??null);
+  const cameras=ctx.cameras;
+  const {rays:views,exact}=data&&frame?landmarkRays(data,index,frame.images,ctx):{rays:[],exact:false};
+  const rays:Ray[]=views.map(v=>({origin:v.origin,end:v.nearest,point:v.landmark,status:v.status}));
+  const rows=views.map(v=>({id:v.id,skew:v.skewMs,error:v.errorPx,status:v.status}));
   return <section className="lab-card"><header><h3>Triangulation / reprojection laboratory</h3><small className="subtle">Live calibrated geometry</small></header>
     {!data?<p>Waiting for fresh triangulated landmarks.</p>:<>
       <label>Landmark <select value={index} onChange={e=>setSelected(Number(e.target.value))}>{data.points.map((_,i)=><option key={i} value={i}>Landmark {i}</option>)}</select></label>

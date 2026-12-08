@@ -108,8 +108,22 @@ Parameters live under `render:` and `quality:` in the token file (`RENDER`, `QUA
   invented. Inferred segments keep their own dashed, translucent style.
 - **Trajectories**: extremity trails cover the last `trail-seconds` (1.5 s). Each sample's alpha
   eases from `trail-opacity` to zero with age, so older motion recedes without a hard cut.
+  Trail density follows the quality profile's `trail-samples` (60 / 120 / 240 across the
+  window): faster input is thinned to that spacing rather than cut short, and the newest sample
+  always moves with the limb.
 - **Reference ghost**: the stored reference posture is drawn as 3 px screen-width lines in the
   reference colour at `ghost-opacity` (0.5), aligned to the live pelvis.
+- **Camera rays and residuals** (`engine/viewRays.ts`, `viewport/TriangulationRays.ts`): drawn
+  in Reprojection mode with Cameras on, and in the Cameras workspace. Each ray runs from a camera
+  centre to its closest approach to the triangulated landmark: used views steel, rejected red,
+  other views grey. A short orange segment then closes the gap to the landmark. Rays come from the
+  engine's solver views (`view_diagnostics`) when it reports them. Otherwise they are rebuilt from
+  that camera's fresh 2D detection and calibrated intrinsics, only when the preview matches the
+  reconstruction's schema and image size and is within 40 ms. The residual shows geometric
+  disagreement, not ground truth. The optical laboratory uses the same code.
+- **IMU sensors** (`viewport/ImuMarkers.ts`, Sensor fusion mode): a small box on each assigned
+  segment, orange while the device is tracking and grey with a dashed outline otherwise. It
+  follows the segment frame; the sensor's mounting offset is not shown.
 - **Frame cost**: Studio shows the mean CPU time per draw and the frame rate (hover for the 95th
   percentile). GPU time is not included. `node apps/desktop/scripts/bench-viewport.mjs <base-url>`
   measures every profile and names the GPU it ran on.

@@ -30,7 +30,7 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 
 import { bodyColor } from "../lib/bodyColors";
 import { RENDER, VIZ } from "../styles/tokens";
-import { trailAlpha } from "./visualization";
+import { appendTrailSample, trailAlpha } from "./visualization";
 import {
   alignReference, BODY_EDGES, captureReference, centerOfMass, EXTREMITIES, jointAngle,
   kickHeight, NO_OVERLAYS, referenceDeviation,
@@ -52,7 +52,8 @@ const SIDES: readonly Side[] = ["left", "right"];
 const ARC_STEPS = 16;
 const ARC_RADIUS = 0.09;
 const TRAIL_SECONDS = RENDER.trailSeconds;
-const TRAIL_CAPACITY = 180;
+/** Buffer size: the High profile's sample count, plus the newest sample. */
+const TRAIL_CAPACITY = 241;
 const STALE_SECONDS = 0.25;
 const MIN_SPEED = 0.15; // m/s; below this the arrow is noise
 const MIN_ACCEL = 2; // m/s²
@@ -103,6 +104,8 @@ export class AnalysisOverlay {
   private readonly referenceLines: LineSegments2;
   private readonly referencePositions = new Float32Array(BODY_EDGES.length * 6);
   private reference: ReferencePose | null = null;
+  /** Minimum time between stored trail samples, from the quality profile's trail-samples. */
+  private trailSpacing = TRAIL_SECONDS / 120;
   private readonly owned: { geometry: BufferGeometry; material?: Material }[] = [];
 
   constructor(private readonly host: HTMLElement, referenceColor: Color) {
@@ -183,6 +186,11 @@ export class AnalysisOverlay {
   captureReference(points: Points | null): boolean {
     this.reference = points && captureReference(points);
     return this.reference !== null;
+  }
+
+  /** Samples kept across the trail window (quality profile); faster input is thinned, not cut short. */
+  setTrailSamples(samples: number): void {
+    this.trailSpacing = TRAIL_SECONDS / Math.max(1, Math.min(samples, TRAIL_CAPACITY - 1));
   }
 
   setSize(width: number, height: number): void {
@@ -331,8 +339,7 @@ export class AnalysisOverlay {
     }
     track.last = (track.last ?? new Vector3()).copy(p);
     track.lastAt = t;
-    track.history.push({ p: p.clone(), t });
-    if (track.history.length > TRAIL_CAPACITY) track.history.shift();
+    appendTrailSample(track.history, p, t, this.trailSpacing, TRAIL_CAPACITY);
   }
 
   private updateTracks(t: number): void {

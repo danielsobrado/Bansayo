@@ -1,4 +1,4 @@
-import { Color } from "three";
+import { Color, type Vector3 } from "three";
 import type { SegmentPose } from "@contracts";
 import { HIGH_REPROJECTION_PX } from "../engine/readouts";
 import type { FrameMessage } from "../engine/stores";
@@ -73,6 +73,23 @@ export function confidenceOpacity(confidence: number | null): number {
 export function trailAlpha(ageS: number, windowS: number = RENDER.trailSeconds): number {
   const t = Math.min(1, Math.max(0, ageS / windowS));
   return RENDER.trailOpacity * (1 - t) * (1 - t);
+}
+
+/**
+ * Adds a trail sample, keeping stored samples at least `spacing` seconds apart: within the
+ * spacing the newest sample moves to `p` instead, so the trail head stays current.
+ */
+export function appendTrailSample(
+  history: { p: Vector3; t: number }[], p: Vector3, t: number, spacing: number, capacity: number,
+): void {
+  const head = history.at(-1);
+  const prior = history.at(-2);
+  // The head is provisional until it is `spacing` past the last kept sample.
+  if (head && prior && head.t - prior.t < spacing) {
+    head.p.copy(p);
+    head.t = t;
+  } else history.push({ p: p.clone(), t });
+  if (history.length > capacity) history.shift();
 }
 
 export function fusionColor(s: SegmentPose): string {

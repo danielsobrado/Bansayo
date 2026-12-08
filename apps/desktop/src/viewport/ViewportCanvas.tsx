@@ -8,8 +8,10 @@ import {
   type PoseSource,
   type ViewPreset,
 } from "./MotionViewport";
+import type { ImuSensor } from "./ImuMarkers";
 import { DEFAULT_MESH_OPACITY, NO_JOINT_RANGES, type JointRanges, type VisualizationMode } from "./visualization";
 const NO_CAMERAS: readonly CameraPose[] = [];
+const NO_SENSORS: readonly ImuSensor[] = [];
 
 interface Props {
   skeleton: SkeletonDefinition | null;
@@ -23,6 +25,8 @@ interface Props {
   skeletonVisible: boolean;
   floorVisible: boolean;
   cameras?: readonly CameraPose[];
+  /** IMU trackers to mark on their segments in Sensor fusion mode. */
+  sensors?: readonly ImuSensor[];
   active?: boolean;
   /** Draws this pose instead of the live frame (stored clips). */
   poseSource?: PoseSource | null;
@@ -45,6 +49,7 @@ export function ViewportCanvas({
   skeletonVisible,
   floorVisible,
   cameras = NO_CAMERAS,
+  sensors = NO_SENSORS,
   active = true,
   poseSource = null,
   overlays = NO_OVERLAYS,
@@ -114,6 +119,10 @@ export function ViewportCanvas({
   useEffect(
     () => viewport.current?.setCameras(cameras, selectedCamera),
     [cameras, selectedCamera, skeleton, landmarkSchema, poseSource],
+  );
+  useEffect(
+    () => viewport.current?.setSensors(sensors),
+    [sensors, skeleton, landmarkSchema, poseSource],
   );
   useEffect(
     () => viewport.current?.setActive(active),

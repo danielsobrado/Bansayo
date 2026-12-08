@@ -20,7 +20,7 @@ import type {
 } from "@contracts";
 import type { CameraPose } from "../engine/cameraCalibration";
 import type { SceneSelection } from "../lib/sceneSelection";
-import { frameStore, STALE_FRAME_MS, systemStateStore } from "../engine/stores";
+import { frameStore, freshLandmarks, landmarks3dStore, STALE_FRAME_MS, systemStateStore } from "../engine/stores";
 import { CameraFrustums } from "./CameraFrustums";
 import { Avatar } from "./Avatar";
 import { Biomechanics } from "./Biomechanics";
@@ -30,6 +30,9 @@ import { LandmarkRig } from "./LandmarkRig";
 import { readPalette, type Palette } from "./palette";
 import { SkeletonRig } from "./SkeletonRig";
 import { FloorGrid } from "./FloorGrid";
+import { ImuMarkers, type ImuSensor } from "./ImuMarkers";
+import { allRays, TriangulationRays } from "./TriangulationRays";
+import { rayContext } from "../engine/viewRays";
 import { FrameTimer, pixelRatio, qualityProfile, viewportStats, type QualityProfile } from "./renderQuality";
 import { QUALITY, RENDER } from "../styles/tokens";
 import { NO_JOINT_RANGES, predictionFactor, type JointRanges, type VisualizationMode } from "./visualization";
@@ -60,6 +63,8 @@ export class MotionViewport {
   private readonly frustums: CameraFrustums;
   private readonly avatar: Avatar;
   private readonly analysis: AnalysisOverlay;
+  private readonly rays = new TriangulationRays();
+  private readonly imu = new ImuMarkers();
   private readonly grid: FloorGrid;
   private readonly gizmo: ViewHelper;
   private lastDraw = 0;
@@ -70,6 +75,7 @@ export class MotionViewport {
   private readonly pointer = new Vector2();
   private animation = 0;
   private skeletonVisible = true;
+  private camerasShown = false;
   private floorVisible = true;
   private pointerX = 0;
   private pointerY = 0;
@@ -119,6 +125,8 @@ export class MotionViewport {
     this.scene.add(this.avatar.root);
     this.analysis = new AnalysisOverlay(host, palette.ink3);
     this.scene.add(this.analysis.root);
+    this.analysis.setTrailSamples(QUALITY[this.profile].trailSamples);
+    this.scene.add(this.rays.root, this.imu.root);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.minDistance = 0.5;
@@ -143,6 +151,7 @@ export class MotionViewport {
     this.quality = new MutationObserver(() => {
       this.profile = qualityProfile(document.documentElement.dataset.quality);
       this.renderer.setPixelRatio(pixelRatio(this.profile, window.devicePixelRatio));
+      this.analysis.setTrailSamples(QUALITY[this.profile].trailSamples);
       this.measure();
     });
     this.quality.observe(document.documentElement, { attributeFilter: ["data-quality"] });
@@ -223,9 +232,14 @@ export class MotionViewport {
     this.active = active;
     this.syncAnimation();
   }
-  /** Frustums for these cameras; `selected` is highlighted. */
+  /** Frustums for these cameras; `selected` is highlighted. Rays are drawn while cameras are shown. */
   setCameras(cameras: readonly CameraPose[], selected: string | null): void {
     this.frustums.set(cameras, selected);
+    this.camerasShown = cameras.length > 0;
+  }
+  /** IMU trackers to mark on their assigned segments (Sensor fusion mode). */
+  setSensors(sensors: readonly ImuSensor[]): void {
+    this.imu.set(sensors);
   }
   dispose(): void {
     if (this.disposed) return;
@@ -245,6 +259,8 @@ export class MotionViewport {
     this.frustums.dispose();
     this.avatar.dispose();
     this.analysis.dispose();
+    this.rays.dispose();
+    this.imu.dispose();
     this.grid.dispose();
     this.gizmo.dispose();
     this.renderer.dispose();
@@ -293,8 +309,13 @@ export class MotionViewport {
     }
     if (heatmap ? this.skeletonVisible : !this.rig) this.landmarks?.update(now, heatmap);
     else if (this.landmarks) this.landmarks.root.visible = false;
+    const landmarksShown = !!this.landmarks?.root.visible;
+    const fresh3d = now - landmarks3dStore.receivedAt <= STALE_FRAME_MS ? landmarks3dStore.landmarks : null;
+    this.rays.update(landmarksShown && this.camerasShown && fresh3d
+      ? allRays(fresh3d, freshLandmarks(now), rayContext(systemStateStore.get(), fresh3d)) : []);
     const points = this.pointSource();
     const rig = this.rig;
+    this.imu.update(rig?.root.visible && this.mode === "fusion" ? (name) => rig.bone(name) : null);
     const landmarks = this.landmarks;
     this.avatar.update(rig?.root.visible && fresh ? (name) => rig.point(name, false)
       : landmarks?.root.visible ? (name) => landmarks.avatarPoint(name) : null);
