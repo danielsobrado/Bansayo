@@ -21,7 +21,7 @@ import type { SegmentPose, SkeletonDefinition, SkeletonPose } from "@contracts";
 import type { Palette } from "./palette";
 import { bodyColor } from "../lib/bodyColors";
 import { RENDER } from "../styles/tokens";
-import { BIOMECHANICS, canPredictSegment, confidenceColor, fusionColor, PREDICTION_COLOR, type VisualizationMode } from "./visualization";
+import { BIOMECHANICS, canPredictSegment, confidenceColor, confidenceOpacity, fusionColor, PREDICTION_COLOR, type VisualizationMode } from "./visualization";
 
 const INFERRED_OPACITY = 0.35;
 const DIM_FACTOR = 0.35;
@@ -84,6 +84,16 @@ function taperedCapsule(length: number, r0: number, r1: number): LatheGeometry {
   return new LatheGeometry(pts, RADIAL_SEGMENTS);
 }
 
+function setOpacity(pair: MaterialPair, opacity: number): void {
+  const transparent = opacity < 1;
+  if (pair.normal.transparent !== transparent) {
+    pair.normal.transparent = transparent;
+    pair.normal.needsUpdate = true;
+  }
+  pair.normal.opacity = opacity;
+  pair.dim.opacity = opacity * DIM_FACTOR;
+}
+
 export class SkeletonRig {
   readonly root = new Group();
   readonly pickables: Mesh[] = [];
@@ -98,7 +108,7 @@ export class SkeletonRig {
   private readonly jointPickers: (Mesh | undefined)[] = [];
   private readonly predictions: Mesh[] = [];
   private readonly styles: Style[] = [];
-  private readonly fills: { solid: MaterialPair; inferred: MaterialPair; color: string }[] = [];
+  private readonly fills: { solid: MaterialPair; inferred: MaterialPair; color: string; opacity: number }[] = [];
   private readonly regionColors: string[] = [];
   private readonly parents: number[] = [];
   private readonly lineMaterial: LineDashedMaterial;
@@ -150,7 +160,7 @@ export class SkeletonRig {
       const region = new Color(color);
       const solid = fill(region, 1);
       const inferred = fill(region, INFERRED_OPACITY);
-      this.fills.push({ solid, inferred, color });
+      this.fills.push({ solid, inferred, color, opacity: 1 });
       this.regionColors.push(color);
       this.disposables.push(solid.normal, solid.dim, inferred.normal, inferred.dim);
 
@@ -258,6 +268,12 @@ export class SkeletonRig {
             pair.normal.color.set(color);
             pair.dim.color.set(color);
           }
+        }
+        const tracked = s.provenance === "measured" || s.provenance === "derived";
+        const opacity = mode === "confidence" && tracked ? confidenceOpacity(s.confidence) : 1;
+        if (opacity !== fill.opacity) {
+          fill.opacity = opacity;
+          setOpacity(fill.solid, opacity);
         }
       }
       const style = s ? styleOf(s.provenance) : "hidden";

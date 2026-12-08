@@ -131,7 +131,7 @@ render:
   grid-fade-end: 22
   trail-opacity: 0.85
   trail-seconds: 1.5
-  ghost-opacity: 0.35
+  ghost-opacity: 0.5
   confidence-min-opacity: 0.25
   shadow-opacity: 0.35
   transition-ms: 160

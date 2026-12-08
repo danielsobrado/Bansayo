@@ -3,7 +3,7 @@ import type { SegmentPose } from "@contracts";
 import { HIGH_REPROJECTION_PX } from "../engine/readouts";
 import type { FrameMessage } from "../engine/stores";
 import { BODY_COLORS } from "../lib/bodyColors";
-import { VIZ } from "../styles/tokens";
+import { RENDER, VIZ } from "../styles/tokens";
 
 export const VISUALIZATION_MODES = {
   anatomical: "Anatomical",
@@ -53,6 +53,26 @@ export function confidenceColor(confidence: number | null): string {
   if (confidence === null) return CONFIDENCE.unknown;
   if (confidence >= 0.8) return CONFIDENCE.high;
   return confidence >= 0.5 ? CONFIDENCE.medium : CONFIDENCE.low;
+}
+
+/**
+ * Opacity for a segment's reported confidence in Confidence mode, so low confidence reads by
+ * transparency as well as hue. Unknown confidence stays opaque: it is shown by its own colour,
+ * never assigned an invented value.
+ */
+export function confidenceOpacity(confidence: number | null): number {
+  if (confidence === null || !Number.isFinite(confidence)) return 1;
+  const min = RENDER.confidenceMinOpacity;
+  return Math.round((min + (1 - min) * Math.min(1, Math.max(0, confidence))) * 100) / 100;
+}
+
+/**
+ * Trail alpha for a sample `ageS` seconds old: full trail opacity for the newest sample, easing to
+ * zero at the end of the window so older motion recedes without a hard cut.
+ */
+export function trailAlpha(ageS: number, windowS: number = RENDER.trailSeconds): number {
+  const t = Math.min(1, Math.max(0, ageS / windowS));
+  return RENDER.trailOpacity * (1 - t) * (1 - t);
 }
 
 export function fusionColor(s: SegmentPose): string {

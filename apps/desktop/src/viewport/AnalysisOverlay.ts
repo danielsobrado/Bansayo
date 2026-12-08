@@ -13,19 +13,24 @@ import {
   Line,
   LineBasicMaterial,
   LineDashedMaterial,
-  LineSegments,
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
   SphereGeometry,
   Vector3,
   type Camera,
+  type InterleavedBufferAttribute,
   type Scene,
   type Material,
 } from "three";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+
 import { bodyColor } from "../lib/bodyColors";
-import { VIZ } from "../styles/tokens";
+import { RENDER, VIZ } from "../styles/tokens";
+import { trailAlpha } from "./visualization";
 import {
   alignReference, BODY_EDGES, captureReference, centerOfMass, EXTREMITIES, jointAngle,
   kickHeight, NO_OVERLAYS, referenceDeviation,
@@ -46,7 +51,7 @@ const JOINTS: readonly JointName[] = ["hip", "knee", "shoulder", "elbow"];
 const SIDES: readonly Side[] = ["left", "right"];
 const ARC_STEPS = 16;
 const ARC_RADIUS = 0.09;
-const TRAIL_SECONDS = 1.5;
+const TRAIL_SECONDS = RENDER.trailSeconds;
 const TRAIL_CAPACITY = 180;
 const STALE_SECONDS = 0.25;
 const MIN_SPEED = 0.15; // m/s; below this the arrow is noise
@@ -72,6 +77,7 @@ interface Track {
   acc: Vector3;
   history: { p: Vector3; t: number }[];
   trail: Line;
+  color: Color;
   velArrow: ArrowHelper;
   accArrow: ArrowHelper;
 }
@@ -93,7 +99,9 @@ export class AnalysisOverlay {
   private readonly comText = label();
   private readonly speedText = label();
   private readonly tracks: Track[];
-  private readonly referenceLines: LineSegments;
+  /** Ghost of the reference posture: screen-width lines at the ghost opacity. */
+  private readonly referenceLines: LineSegments2;
+  private readonly referencePositions = new Float32Array(BODY_EDGES.length * 6);
   private reference: ReferencePose | null = null;
   private readonly owned: { geometry: BufferGeometry; material?: Material }[] = [];
 
@@ -134,7 +142,9 @@ export class AnalysisOverlay {
     this.tracks = EXTREMITIES.map((name) => {
       const geometry = new BufferGeometry();
       geometry.setAttribute("position", new Float32BufferAttribute(new Float32Array(TRAIL_CAPACITY * 3), 3));
-      const material = new LineBasicMaterial({ color: bodyColor(name), transparent: true, opacity: 0.75 });
+      // RGBA per vertex: alpha falls with sample age (see trailAlpha).
+      geometry.setAttribute("color", new Float32BufferAttribute(new Float32Array(TRAIL_CAPACITY * 4), 4));
+      const material = new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
       const trail = new Line(geometry, material);
       trail.frustumCulled = false;
       this.owned.push({ geometry, material });
@@ -143,14 +153,15 @@ export class AnalysisOverlay {
       this.groups.trajectories.add(trail);
       this.groups.velocity.add(velArrow);
       this.groups.acceleration.add(accArrow);
-      return { name, last: null, lastAt: 0, vel: new Vector3(), acc: new Vector3(), history: [], trail, velArrow, accArrow };
+      return { name, last: null, lastAt: 0, vel: new Vector3(), acc: new Vector3(), history: [], trail, color: new Color(bodyColor(name)), velArrow, accArrow };
     });
     this.groups.velocity.add(this.speedText);
 
-    const refGeometry = new BufferGeometry();
-    refGeometry.setAttribute("position", new Float32BufferAttribute(new Float32Array(BODY_EDGES.length * 6), 3));
-    const refMaterial = new LineBasicMaterial({ color: referenceColor, transparent: true, opacity: 0.7 });
-    this.referenceLines = new LineSegments(refGeometry, refMaterial);
+    const refGeometry = new LineSegmentsGeometry().setPositions(this.referencePositions);
+    const refMaterial = new LineMaterial({
+      color: referenceColor, linewidth: 3, transparent: true, opacity: RENDER.ghostOpacity, depthWrite: false,
+    });
+    this.referenceLines = new LineSegments2(refGeometry, refMaterial);
     this.referenceLines.frustumCulled = false;
     this.owned.push({ geometry: refGeometry, material: refMaterial });
     this.groups.reference.add(this.referenceLines);
@@ -179,7 +190,7 @@ export class AnalysisOverlay {
   }
 
   setReferenceColor(color: Color): void {
-    (this.referenceLines.material as LineBasicMaterial).color.copy(color);
+    this.referenceLines.material.color.copy(color);
   }
 
   /** Updates every enabled overlay from `points` (null hides them all). Call before rendering. */
@@ -329,8 +340,14 @@ export class AnalysisOverlay {
     for (const track of this.tracks) {
       while (track.history.length && t - track.history[0]!.t > TRAIL_SECONDS) track.history.shift();
       const pos = track.trail.geometry.getAttribute("position") as Float32BufferAttribute;
-      track.history.forEach(({ p }, i) => pos.setXYZ(i, p.x, p.y, p.z));
+      const col = track.trail.geometry.getAttribute("color") as Float32BufferAttribute;
+      const { r, g, b } = track.color;
+      track.history.forEach(({ p, t: at }, i) => {
+        pos.setXYZ(i, p.x, p.y, p.z);
+        col.setXYZW(i, r, g, b, trailAlpha(t - at, TRAIL_SECONDS));
+      });
       pos.needsUpdate = true;
+      col.needsUpdate = true;
       track.trail.geometry.setDrawRange(0, track.history.length);
       track.trail.visible = track.history.length > 1;
 
@@ -362,17 +379,18 @@ export class AnalysisOverlay {
     const aligned = this.reference && alignReference(this.reference, points);
     this.referenceLines.visible = !!aligned;
     if (!aligned) return this.reference ? null : "No reference — use Set reference";
-    const pos = this.referenceLines.geometry.getAttribute("position") as Float32BufferAttribute;
+    const pos = this.referencePositions;
     let n = 0;
     for (const [a, b] of BODY_EDGES) {
       const pa = aligned.get(a);
       const pb = aligned.get(b);
       if (!pa || !pb) continue;
-      pos.setXYZ(n++, pa.x, pa.y, pa.z);
-      pos.setXYZ(n++, pb.x, pb.y, pb.z);
+      pos.set([pa.x, pa.y, pa.z, pb.x, pb.y, pb.z], n * 6);
+      n++;
     }
-    pos.needsUpdate = true;
-    this.referenceLines.geometry.setDrawRange(0, n);
+    const geometry = this.referenceLines.geometry;
+    geometry.instanceCount = n;
+    (geometry.getAttribute("instanceStart") as InterleavedBufferAttribute).data.needsUpdate = true;
     const dev = referenceDeviation(aligned, points);
     return dev
       ? `Reference Δ ${(dev.mean * 100).toFixed(0)} cm mean · ${human(dev.worst)} ${(dev.worstDistance * 100).toFixed(0)} cm`

@@ -1,8 +1,9 @@
 import type { SegmentPose } from "@contracts";
 import { Color } from "three";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { RENDER } from "../styles/tokens";
 import type { FrameMessage } from "../engine/stores";
-import { canPredictSegment, confidenceColor, fusionColor, LEGENDS, predictionFactor, reprojectionColor } from "./visualization";
+import { canPredictSegment, confidenceColor, confidenceOpacity, fusionColor, LEGENDS, predictionFactor, reprojectionColor, trailAlpha } from "./visualization";
 
 const segment: SegmentPose = {
   position_m: [0, 0, 0],
@@ -47,4 +48,22 @@ it("predicts through consecutive observations only", () => {
   expect(canPredictSegment(segment, segment)).toBe(true);
   expect(canPredictSegment(segment, { ...segment, provenance: "inferred" })).toBe(false);
   expect(canPredictSegment(segment, { ...segment, sources: ["different tracker"] })).toBe(false);
+});
+
+describe("confidence and trail shading", () => {
+  it("fades segments with reported confidence and never invents one", () => {
+    expect(confidenceOpacity(1)).toBe(1);
+    expect(confidenceOpacity(0)).toBe(RENDER.confidenceMinOpacity);
+    expect(confidenceOpacity(0.5)).toBeCloseTo((1 + RENDER.confidenceMinOpacity) / 2, 1);
+    expect(confidenceOpacity(null)).toBe(1);
+    expect(confidenceOpacity(Number.NaN)).toBe(1);
+  });
+
+  it("eases trail samples out over the window", () => {
+    expect(trailAlpha(0, 1.5)).toBe(RENDER.trailOpacity);
+    expect(trailAlpha(0.75, 1.5)).toBeCloseTo(RENDER.trailOpacity / 4);
+    expect(trailAlpha(1.5, 1.5)).toBe(0);
+    expect(trailAlpha(9, 1.5)).toBe(0);
+    expect(trailAlpha(0.5, 1.5)).toBeGreaterThan(trailAlpha(1, 1.5));
+  });
 });

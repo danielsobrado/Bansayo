@@ -102,6 +102,14 @@ Parameters live under `render:` and `quality:` in the token file (`RENDER`, `QUA
 - **Floor grid** (`viewport/FloorGrid.ts`): one shader quad in metres, with 25 cm minor and 1 m
   major lines anti-aliased in screen space. Minor lines fade before they crowd together. The X axis
   is red and the depth axis green, and the grid fades between 6 and 22 m from the camera.
+- **Confidence** (Confidence mode): each tracked segment's opacity follows the confidence the
+  engine reports, from `confidence-min-opacity` (0.25) at zero up to opaque, on top of the
+  high/moderate/low colour. Unknown confidence stays opaque in the "unknown" colour; no value is
+  invented. Inferred segments keep their own dashed, translucent style.
+- **Trajectories**: extremity trails cover the last `trail-seconds` (1.5 s). Each sample's alpha
+  eases from `trail-opacity` to zero with age, so older motion recedes without a hard cut.
+- **Reference ghost**: the stored reference posture is drawn as 3 px screen-width lines in the
+  reference colour at `ghost-opacity` (0.5), aligned to the live pelvis.
 - **Frame cost**: Studio shows the mean CPU time per draw and the frame rate (hover for the 95th
   percentile). GPU time is not included. `node apps/desktop/scripts/bench-viewport.mjs <base-url>`
   measures every profile and names the GPU it ran on.

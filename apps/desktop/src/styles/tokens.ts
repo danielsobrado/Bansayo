@@ -81,7 +81,7 @@ export const RENDER = {
   gridFadeEnd: 22,
   trailOpacity: 0.85,
   trailSeconds: 1.5,
-  ghostOpacity: 0.35,
+  ghostOpacity: 0.5,
   confidenceMinOpacity: 0.25,
   shadowOpacity: 0.35,
   transitionMs: 160,
