@@ -3,7 +3,7 @@
 //! training runner hosts it; replaying the same inputs reproduces the same events.
 use crate::coaching::Scheduler;
 use crate::content::compile::{CompiledTechnique, Obs};
-use crate::content::plan::{PlanTechniques, compile_workout, wrap};
+use crate::content::plan::{PlanTechniques, compile_workout, compile_workout_v2, wrap};
 use crate::content::types::MetricKind;
 use crate::content::validate::Library;
 use crate::evidence::{combine, reason, unavailable};
@@ -17,7 +17,8 @@ use crate::recognize::{
 use crate::scoring::{PersonalTargets, score};
 use bansayo_contracts::*;
 use serde_json::json;
-use std::collections::VecDeque;
+use crate::workflow::Catalog;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 /// Engine configuration values the session uses (13 §4).
@@ -60,12 +61,27 @@ pub struct SessionSetup {
     pub safety_acked: Vec<ContentRef>,
     pub skeleton: SkeletonDefinition,
     pub library: Library,
-    pub plan: TechniquePlan,
+    pub plan: SessionPlan,
     pub grade: GradeContext,
     pub personal: PersonalTargets,
     pub recording: RecordingFlags,
     pub capability_profile: CapabilityProfileId,
     pub tracking_config_id: String,
+}
+
+/// A single technique, or a `bansayo.workout/v2` tree with the exercises it uses.
+#[derive(Debug, Clone)]
+pub enum SessionPlan {
+    Technique(TechniquePlan),
+    Workout(Box<WorkoutRun>),
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkoutRun {
+    pub workout: WorkoutV2,
+    pub exercises: BTreeMap<String, ExerciseDef>,
+    /// Observables available at creation; decides auto or manual counting per station (14 W5).
+    pub live: Vec<String>,
 }
 
 /// What one input produced.
@@ -82,7 +98,8 @@ pub struct Session {
     observer: Observer,
     recognizer: Recognizer,
     recognizer_side: Side,
-    techniques: PlanTechniques,
+    recognizer_ref: ContentRef,
+    techniques: BTreeMap<ContentRef, PlanTechniques>,
     engine: ExerciseEngine,
     scheduler: Scheduler,
     next_rep: u32,
@@ -121,13 +138,35 @@ impl Session {
         setup: SessionSetup,
         t_us: u64,
     ) -> Result<(Self, Vec<TrainingEvent>), Vec<ContentProblem>> {
-        let display = setup
-            .library
-            .techniques
-            .get(&setup.plan.technique)
-            .map_or(setup.plan.technique.clone(), |t| t.names.display.clone());
-        let workout = wrap(&setup.plan, &display);
-        let (plan, techniques) = compile_workout(&workout, &setup.library, setup.stance)?;
+        let (plan, techniques, level) = match &setup.plan {
+            SessionPlan::Technique(p) => {
+                let display = setup
+                    .library
+                    .techniques
+                    .get(&p.technique)
+                    .map_or(p.technique.clone(), |t| t.names.display.clone());
+                let (plan, t) =
+                    compile_workout(&wrap(p, &display), &setup.library, setup.stance)?;
+                let level = crate::content::plan::coaching(p, setup.coaching);
+                let r = plan.items[0].technique.clone();
+                (plan, BTreeMap::from([(r, t)]), level)
+            }
+            SessionPlan::Workout(w) => {
+                let catalog = Catalog {
+                    library: &setup.library,
+                    exercises: &w.exercises,
+                };
+                let live = |o: &str| w.live.iter().any(|l| l == o);
+                let (plan, t) = compile_workout_v2(&w.workout, catalog, setup.stance, &live)?;
+                let level = w
+                    .workout
+                    .defaults
+                    .as_ref()
+                    .and_then(|d| d.coaching)
+                    .unwrap_or(setup.coaching);
+                (plan, t, level)
+            }
+        };
         let observer =
             Observer::with_planar_camera(&setup.skeleton, cfg.cutoffs, cfg.planar_camera.clone())
                 .map_err(|e| {
@@ -145,7 +184,12 @@ impl Session {
             strikes_per_session: cfg.strikes_per_session,
             session_minutes: cfg.session_minutes,
             plan_problems: vec![],
-            safety_acked: setup.safety_acked.contains(&plan.items[0].technique),
+            // Every technique the plan recognises needs its safety notes acknowledged.
+            safety_acked: plan
+                .items
+                .iter()
+                .filter(|i| i.recognisable)
+                .all(|i| setup.safety_acked.contains(&i.technique)),
             recording: setup.recording,
             capability_profile: setup.capability_profile,
             live_observables: vec![],
@@ -154,12 +198,12 @@ impl Session {
             stance: setup.stance,
         };
         let slow = plan.items[0].stage == PracticeStage::Slow;
-        let level = crate::content::plan::coaching(&setup.plan, setup.coaching);
         let (engine, events) = ExerciseEngine::new(plan, ctx, t_us);
         let side = engine.side();
         let mut s = Self {
             recognizer: Recognizer::new(cfg.recognizer, vec![]),
             recognizer_side: side,
+            recognizer_ref: String::new(),
             scheduler: Scheduler::new(level, cfg.cooldown_reps, slow),
             cfg,
             setup,
@@ -175,7 +219,8 @@ impl Session {
             stance_sample: None,
             target: None,
         };
-        s.rebuild_recognizer(side);
+        let r = s.engine.recognition_context().technique;
+        s.rebuild_recognizer(r, side);
         Ok((s, events))
     }
 
@@ -190,13 +235,20 @@ impl Session {
     }
 
     fn expected(&self) -> Option<&Arc<CompiledTechnique>> {
-        self.techniques.sides[side_index(self.recognizer_side)].as_ref()
+        self.techniques.get(&self.recognizer_ref)?.sides[side_index(self.recognizer_side)].as_ref()
     }
 
-    fn rebuild_recognizer(&mut self, side: Side) {
+    /// Recognisers follow the current item: its technique (none for manual or timed items) and side.
+    fn rebuild_recognizer(&mut self, technique: ContentRef, side: Side) {
         self.recognizer_side = side;
+        self.recognizer_ref = technique;
+        self.live_ids.clear();
         let mut bank = vec![];
-        if let Some(t) = &self.techniques.sides[side_index(side)] {
+        let Some(techniques) = self.techniques.get(&self.recognizer_ref) else {
+            self.recognizer = Recognizer::new(self.cfg.recognizer, bank);
+            return;
+        };
+        if let Some(t) = &techniques.sides[side_index(side)] {
             bank.push((Role::Expected, t.clone()));
             self.live_ids = t
                 .required
@@ -207,10 +259,10 @@ impl Session {
                 .collect();
             self.live_ids.dedup();
         }
-        if let Some(t) = &self.techniques.sides[side_index(other(side))] {
+        if let Some(t) = &techniques.sides[side_index(other(side))] {
             bank.push((Role::Mirror, t.clone()));
         }
-        for t in &self.techniques.distractors[side_index(side)] {
+        for t in &techniques.distractors[side_index(side)] {
             bank.push((Role::Distractor, t.clone()));
         }
         let mut cfg = self.cfg.recognizer;
@@ -396,9 +448,9 @@ impl Session {
         );
         let frame = self.observer.step(sample);
         let mut events = vec![];
-        let ctx_side = self.engine.recognition_context().side;
-        if ctx_side != self.recognizer_side {
-            self.rebuild_recognizer(ctx_side);
+        let rc = self.engine.recognition_context();
+        if rc.side != self.recognizer_side || rc.technique != self.recognizer_ref {
+            self.rebuild_recognizer(rc.technique, rc.side);
         }
         for out in self.recognizer.step(&frame) {
             match out {

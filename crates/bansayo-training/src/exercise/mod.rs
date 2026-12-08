@@ -7,7 +7,6 @@ pub use crate::workflow::Counting;
 use bansayo_contracts::*;
 use serde_json::{Value, json};
 
-pub mod timed;
 
 /// One workout item: a technique practised for `sets` × `reps`.
 #[derive(Debug, Clone, PartialEq)]
@@ -1145,6 +1144,12 @@ impl ExerciseEngine {
                         params: Default::default(),
                     })
                     .collect(),
+                counting: match it.counting {
+                    Counting::Auto => Some(CountingMode::Auto),
+                    Counting::Manual => Some(CountingMode::Manual),
+                    Counting::Timed => None,
+                },
+                counting_reason: it.reason.clone().map(Box::new),
             }),
             totals: self.totals.clone(),
             live_observables: self.ctx.live_observables.clone(),

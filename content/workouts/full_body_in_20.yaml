@@ -1,50 +1,58 @@
-schema: bansayo.timed-workout/v1
+# Follow-along workout: timed stations, nothing tracked. Instructions live in content/exercises/.
+schema: bansayo.workout/v2
 id: general.workout.full_body_in_20
-version: 1
+version: 2
 names: { display: Full Body in 20 }
-blocks:
-  - id: warmup
+steps:
+  - type: group
+    id: warmup
     title: Warm-up
-    items:
-      - { id: march, title: March, duration_s: 60, instruction: March in place with easy steps., easier: Keep the steps small. }
-      - { id: side_steps, title: Side steps, duration_s: 60, instruction: Step to either side and bring your feet together., easier: Tap your toe to the side. }
-      - { id: arm_swings, title: Step and swing, duration_s: 60, instruction: Let your arms swing gently as you step., easier: Keep the arm swings small. }
-  - id: cardio
+    steps:
+      - { type: exercise, id: march, exercise: general.march, target: { duration_s: 60 } }
+      - { type: exercise, id: side_steps, exercise: general.side_steps, target: { duration_s: 60 } }
+      - { type: exercise, id: arm_swings, exercise: general.step_and_swing, target: { duration_s: 60 } }
+  - type: group
+    id: cardio
     title: Cardio
-    items:
-      - &reach { id: reach, title: Step and reach, duration_s: 60, instruction: Do a step-touch to each side with an overhead reach., easier: March with low reaches. }
-      - &knees { id: knees, title: Alternating knee lifts, duration_s: 60, instruction: Alternate gentle knee lifts as you step., easier: March with small steps. }
-      - *reach
-      - *knees
-  - id: strength
+    steps:
+      - type: repeat
+        id: cardio_rounds
+        count: 2
+        steps:
+          - { type: exercise, id: reach, exercise: general.step_and_reach, target: { duration_s: 60 } }
+          - { type: exercise, id: knees, exercise: general.knee_lifts, target: { duration_s: 60 } }
+  - type: group
+    id: strength
     title: Full-body strength
-    items:
-      - &squat { id: squat, title: Squat, duration_s: 40, instruction: Sit your hips back and stand tall at a steady pace., easier: Use a shallower squat. }
-      - &recover { id: recover, title: Recover, duration_s: 20, instruction: Breathe and get into position for the next move. }
-      - &push { id: push, title: Wall push-up, duration_s: 40, instruction: With hands on a stable wall bend your arms and press away., easier: Stand closer to the wall. }
-      - *recover
-      - { id: hinge, title: Hip hinge, duration_s: 40, instruction: Soften your knees and send your hips back before standing tall., easier: Make the movement smaller. }
-      - *recover
-      - *push
-      - *recover
-      - *squat
-      - *recover
-  - id: core
+    steps:
+      - { type: exercise, id: squat_1, exercise: general.squat, target: { duration_s: 40 } }
+      - { type: rest, id: recover_1, duration_s: 20 }
+      - { type: exercise, id: push_1, exercise: general.wall_push_up, target: { duration_s: 40 } }
+      - { type: rest, id: recover_2, duration_s: 20 }
+      - { type: exercise, id: hinge, exercise: general.hip_hinge, target: { duration_s: 40 } }
+      - { type: rest, id: recover_3, duration_s: 20 }
+      - { type: exercise, id: push_2, exercise: general.wall_push_up, target: { duration_s: 40 } }
+      - { type: rest, id: recover_4, duration_s: 20 }
+      - { type: exercise, id: squat_2, exercise: general.squat, target: { duration_s: 40 } }
+      - { type: rest, id: recover_5, duration_s: 20 }
+  - type: group
+    id: core
     title: Core and coordination
-    items:
-      - &cross { id: cross, title: Standing cross-crawl, duration_s: 40, instruction: Lift one knee and reach across with the opposite hand. Switch sides., easier: Tap the opposite toe forward instead. }
-      - *recover
-      - &sweep { id: sweep, title: Side step with arm sweeps, duration_s: 40, instruction: Step side to side and sweep your arms gently across your body., easier: Take a smaller step and lower your arms. }
-      - *recover
-      - *cross
-      - *recover
-      - *sweep
-      - *recover
-      - *cross
-      - *recover
-  - id: cooldown
+    steps:
+      - type: repeat
+        id: core_rounds
+        count: 2
+        steps:
+          - { type: exercise, id: cross, exercise: general.cross_crawl, target: { duration_s: 40 } }
+          - { type: rest, id: recover_cross, duration_s: 20 }
+          - { type: exercise, id: sweep, exercise: general.arm_sweeps, target: { duration_s: 40 } }
+          - { type: rest, id: recover_sweep, duration_s: 20 }
+      - { type: exercise, id: cross_last, exercise: general.cross_crawl, target: { duration_s: 40 } }
+      - { type: rest, id: recover_last, duration_s: 20 }
+  - type: group
+    id: cooldown
     title: Cooldown
-    items:
-      - { id: walk, title: Easy walk, duration_s: 60, instruction: Walk in place and let your breathing settle., easier: Use a slow march with small steps. }
-      - { id: shoulders, title: Shoulder circles, duration_s: 60, instruction: Lower your arms and make relaxed shoulder circles., easier: Make smaller circles. }
-      - { id: calves, title: Calf movements, duration_s: 60, instruction: Alternate slow heel lifts within a comfortable range., easier: Keep your hands on a stable wall. }
+    steps:
+      - { type: exercise, id: walk, exercise: general.easy_walk, target: { duration_s: 60 } }
+      - { type: exercise, id: shoulders, exercise: general.shoulder_circles, target: { duration_s: 60 } }
+      - { type: exercise, id: calves, exercise: general.calf_raises, target: { duration_s: 60 } }

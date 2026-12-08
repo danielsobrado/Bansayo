@@ -27,11 +27,79 @@ fn exercises() -> BTreeMap<String, ExerciseDef> {
     out
 }
 
-fn sample() -> WorkoutV2 {
+fn workout(name: &str) -> WorkoutV2 {
     serde_saphyr::from_str(
-        &std::fs::read_to_string(format!("{CONTENT}workouts/jab_cross_teep.yaml")).unwrap(),
+        &std::fs::read_to_string(format!("{CONTENT}workouts/{name}.yaml")).unwrap(),
     )
     .unwrap()
+}
+
+fn sample() -> WorkoutV2 {
+    workout("jab_cross_teep")
+}
+
+/// Full Body in 20 as the retired `bansayo.timed-workout/v1` ran it: (exercise, seconds) per
+/// station, `None` for the 20 s recover stations.
+const FULL_BODY_V1: [(Option<&str>, u32); 30] = {
+    const R: (Option<&str>, u32) = (None, 20);
+    const fn x(id: &'static str, s: u32) -> (Option<&'static str>, u32) {
+        (Some(id), s)
+    }
+    [
+        x("general.march", 60),
+        x("general.side_steps", 60),
+        x("general.step_and_swing", 60),
+        x("general.step_and_reach", 60),
+        x("general.knee_lifts", 60),
+        x("general.step_and_reach", 60),
+        x("general.knee_lifts", 60),
+        x("general.squat", 40),
+        R,
+        x("general.wall_push_up", 40),
+        R,
+        x("general.hip_hinge", 40),
+        R,
+        x("general.wall_push_up", 40),
+        R,
+        x("general.squat", 40),
+        R,
+        x("general.cross_crawl", 40),
+        R,
+        x("general.arm_sweeps", 40),
+        R,
+        x("general.cross_crawl", 40),
+        R,
+        x("general.arm_sweeps", 40),
+        R,
+        x("general.cross_crawl", 40),
+        R,
+        x("general.easy_walk", 60),
+        x("general.shoulder_circles", 60),
+        x("general.calf_raises", 60),
+    ]
+};
+
+#[test]
+fn full_body_in_20_keeps_the_timed_workout_stations_and_twenty_minutes() {
+    let (lib, ex) = (testkit::library(), exercises());
+    let catalog = Catalog {
+        library: &lib,
+        exercises: &ex,
+    };
+    let def = workout("full_body_in_20");
+    assert!(validate_workout(&def, catalog).is_empty(), "{:?}", validate_workout(&def, catalog));
+    let stations = expand(&def, catalog, &|_| true).unwrap();
+    let got: Vec<(Option<&str>, u32)> = stations
+        .iter()
+        .map(|s| match s.target {
+            StepTarget::Duration { duration_s } => (s.exercise.as_deref(), duration_s),
+            StepTarget::Reps { .. } => panic!("{} has a reps target", s.step),
+        })
+        .collect();
+    assert_eq!(got, FULL_BODY_V1);
+    assert_eq!(got.iter().map(|s| s.1).sum::<u32>(), 20 * 60);
+    assert!(stations.iter().all(|s| s.counting == Counting::Timed));
+    assert_eq!(stations[7].group.as_deref(), Some("Full-body strength"));
 }
 
 fn codes(problems: &[ContentProblem]) -> Vec<&str> {
@@ -52,7 +120,7 @@ fn summary(stations: &[Station]) -> Value {
 }
 
 #[test]
-fn shipped_exercises_are_valid_and_cover_the_builder_moves_and_timed_stations() {
+fn shipped_exercises_are_valid_and_cover_the_builder_moves() {
     let lib = testkit::library();
     let techniques: BTreeSet<String> = lib.techniques.keys().cloned().collect();
     let all = exercises();
@@ -61,23 +129,6 @@ fn shipped_exercises_are_valid_and_cover_the_builder_moves_and_timed_stations() 
     }
     for (_, id, _) in LEGACY_MOVES {
         assert!(all.contains_key(*id), "{id}");
-    }
-    let timed: TimedWorkoutDef = serde_saphyr::from_str(
-        &std::fs::read_to_string(format!("{CONTENT}workouts/full_body_in_20.yaml")).unwrap(),
-    )
-    .unwrap();
-    let titles: BTreeSet<&str> = all.values().map(|e| e.names.display.as_str()).collect();
-    for item in timed
-        .blocks
-        .iter()
-        .flat_map(|b| &b.items)
-        .filter(|i| i.id != "recover")
-    {
-        assert!(
-            titles.contains(item.title.as_str()),
-            "no exercise for station {}",
-            item.title
-        );
     }
     let mut clash = all["muay_thai.jab"].clone();
     clash.id = "taekwondo.ap_chagi".into();
@@ -448,6 +499,19 @@ mod runs {
             s.plan.plan_ref.as_deref(),
             Some("muay_thai.workout.jab_cross_teep@1")
         );
+    }
+
+    #[test]
+    fn full_body_in_20_runs_on_the_clock_alone() {
+        let mut r = Run::new(&workout("full_body_in_20"), true);
+        assert_eq!(r.state().phase, SessionPhase::Ready);
+        assert!(r.cmd(C::Start, Default::default()));
+        r.secs(3 + 20 * 60 - 1);
+        assert_ne!(r.state().phase, SessionPhase::Completed);
+        r.secs(1);
+        assert_eq!(r.state().phase, SessionPhase::Completed);
+        assert_eq!(r.count("item_completed"), 30);
+        assert_eq!(r.count("rep_counted"), 0);
     }
 
     #[test]

@@ -9,12 +9,11 @@ use crate::pipeline::command::{Client, ControlError, TrainingContext, TrainingSa
 use crate::store::{SessionBegin, Write, Writer};
 use athletes::{AthleteError, Athletes};
 use bansayo_contracts::*;
-use bansayo_training::exercise::timed::TimedWorkout;
 use bansayo_training::metrics::{GradeContext, Qa};
 use bansayo_training::observables::{Cutoffs, ObservableFrame};
 use bansayo_training::recognize::RecognizerConfig;
 use bansayo_training::segment::SegmenterConfig;
-use bansayo_training::session::{Session, SessionConfig, SessionSetup};
+use bansayo_training::session::{Session, SessionConfig, SessionPlan, SessionSetup, WorkoutRun};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
@@ -152,41 +151,16 @@ struct Current {
     motion: Option<crate::recording::motion::MotionRecorder>,
     inputs: bool,
     closed: bool,
-    session: RunningSession,
+    session: Box<Session>,
+    /// Workouts run on the clock as well as on samples: timed items end without a camera.
+    /// Technique sessions advance on samples only, so a re-analysis reproduces them.
+    ticks: bool,
     profile: AthleteProfile,
     stored: bool,
     log: Vec<TrainingEvent>,
     title: String,
     published_rev: u64,
     last_publish_us: u64,
-}
-
-enum RunningSession {
-    Technique(Box<Session>),
-    Workout(Box<TimedWorkout>),
-}
-
-impl RunningSession {
-    fn state(&self) -> TrainingState {
-        match self {
-            Self::Technique(s) => s.state(),
-            Self::Workout(s) => s.state(),
-        }
-    }
-
-    fn session_id(&self) -> &SessionId {
-        match self {
-            Self::Technique(s) => s.session_id(),
-            Self::Workout(s) => s.session_id(),
-        }
-    }
-
-    fn finished(&self) -> bool {
-        match self {
-            Self::Technique(s) => s.finished(),
-            Self::Workout(s) => s.finished(),
-        }
-    }
 }
 
 pub struct Runner {
@@ -323,8 +297,8 @@ impl Actor {
                 },
                 _ = second.tick() => {
                     let now = self.now();
-                    if let Some(Current { session: RunningSession::Workout(workout), .. }) = self.current.as_mut() {
-                        let events = workout.tick(now);
+                    if let Some(c) = self.current.as_mut().filter(|c| c.ticks) {
+                        let events = c.session.tick(now);
                         self.emit(events);
                     }
                     self.drain();
@@ -368,9 +342,7 @@ impl Actor {
             planar_from_us: self
                 .current
                 .as_ref()
-                .filter(|c| {
-                    matches!(c.session, RunningSession::Technique(_)) && !c.session.finished()
-                })
+                .filter(|c| !c.session.finished())
                 .map(|c| c.created_us),
             storage: StorageStatus {
                 state: if self.r.writer.is_none() {
@@ -536,15 +508,7 @@ impl Actor {
         if c.session.finished() {
             return;
         }
-        let session = match &mut c.session {
-            RunningSession::Technique(session) => session,
-            RunningSession::Workout(workout) => {
-                let events = workout.tick(sample.t_us);
-                self.emit(events);
-                self.publish(false);
-                return;
-            }
-        };
+        let session = &mut c.session;
         let mut events = vec![];
         if gap > 0 {
             // Dropped samples are a tracking gap of that length (14 §3).
@@ -707,11 +671,10 @@ impl Actor {
             return Err(conflict("This training session is no longer current."));
         }
         let args = req.args.unwrap_or_default();
-        let ev = match &mut c.session {
-            RunningSession::Technique(s) => s.command(now, req.command, &args),
-            RunningSession::Workout(s) => s.command(now, req.command),
-        }
-        .map_err(|r| conflict(&r.reason.message))?;
+        let ev = c
+            .session
+            .command(now, req.command, &args)
+            .map_err(|r| conflict(&r.reason.message))?;
         self.emit(ev);
         self.publish(false);
         self.current
@@ -744,36 +707,85 @@ impl Actor {
                 "Training sessions cannot be created during playback.",
             ));
         }
-        let plan = match &req.plan {
-            Plan::Technique(plan) => plan,
-            Plan::Workout(plan) => {
-                return self.create_workout(plan, profile, writer, ctx).await;
-            }
-        };
-        let lib = &self.r.content.library;
-        let Some(def) = lib.techniques.get(&plan.technique) else {
-            return Err(ControlError {
-                code: ApiErrorCode::InvalidRequest,
-                message: format!("Unknown or invalid technique \"{}\".", plan.technique),
-            });
-        };
         let consent = profile.consent.motion_data_utc.is_some();
         let record = req.record.unwrap_or(profile.tracking.record_defaults);
-        let side = match plan.side {
-            PlanSide::Left => "left",
-            _ => "right",
+        let lib = &self.r.content.library;
+        let invalid = |message: String| ControlError {
+            code: ApiErrorCode::InvalidRequest,
+            message,
         };
-        let personal = if consent {
-            writer
-                .read()
-                .ok()
-                .and_then(|c| {
-                    crate::store::read::personal_targets(&c, profile.id.as_str(), &def.id, side)
+        let (session_plan, title, max_gap_ms, snapshots, personal) = match &req.plan {
+            Plan::Technique(plan) => {
+                let Some(def) = lib.techniques.get(&plan.technique) else {
+                    return Err(invalid(format!(
+                        "Unknown or invalid technique \"{}\".",
+                        plan.technique
+                    )));
+                };
+                let side = match plan.side {
+                    PlanSide::Left => "left",
+                    _ => "right",
+                };
+                let personal = if consent {
+                    writer
+                        .read()
                         .ok()
-                })
-                .unwrap_or_default()
-        } else {
-            Default::default()
+                        .and_then(|c| {
+                            crate::store::read::personal_targets(
+                                &c,
+                                profile.id.as_str(),
+                                &def.id,
+                                side,
+                            )
+                            .ok()
+                        })
+                        .unwrap_or_default()
+                } else {
+                    Default::default()
+                };
+                (
+                    SessionPlan::Technique(plan.clone()),
+                    def.names.display.clone(),
+                    def.max_gap_ms,
+                    self.r
+                        .content
+                        .session_snapshots(&def.id, plan.scoring.as_deref()),
+                    personal,
+                )
+            }
+            Plan::Workout(plan) => {
+                let Some(workout) = self
+                    .r
+                    .content
+                    .get("workouts", &plan.workout)
+                    .and_then(|body| serde_json::from_value::<WorkoutV2>(body.clone()).ok())
+                else {
+                    return Err(invalid(format!(
+                        "Unknown or invalid workout \"{}\".",
+                        plan.workout
+                    )));
+                };
+                let live = ctx
+                    .capability
+                    .observables
+                    .iter()
+                    .filter(|o| o.state != FeatureState::Unavailable)
+                    .map(|o| o.id.clone())
+                    .collect();
+                // shortcut: personal targets are per technique and side; workouts grade against
+                // the content defaults until per-item targets exist.
+                (
+                    SessionPlan::Workout(Box::new(WorkoutRun {
+                        workout: workout.clone(),
+                        exercises: self.r.content.exercises.clone(),
+                        live,
+                    })),
+                    workout.names.display.clone(),
+                    None,
+                    self.r.content.workout_snapshots(&workout),
+                    Default::default(),
+                )
+            }
         };
         let session_id = new_session_id();
         let setup = SessionSetup {
@@ -785,14 +797,14 @@ impl Actor {
             safety_acked: profile.safety_ack.keys().cloned().collect(),
             skeleton: ctx.skeleton.clone(),
             library: lib.clone(),
-            plan: plan.clone(),
+            plan: session_plan,
             grade: GradeContext {
                 calibration: ctx.calibration_states.clone(),
                 qa: Qa::NotRun,
                 origin_live: ctx.origin == Origin::Live,
                 detector_id: ctx.detector_id.clone(),
                 proportions_valid: ctx.skeleton.proportions == CalibrationState::Valid,
-                max_gap_us: u64::from(def.max_gap_ms.unwrap_or(80)) * 1000,
+                max_gap_us: u64::from(max_gap_ms.unwrap_or(80)) * 1000,
             },
             personal,
             recording: RecordingFlags {
@@ -854,15 +866,12 @@ impl Actor {
                 athlete_id: profile.id.clone(),
                 started_utc: crate::clock::utc_now_rfc3339(),
                 plan: req.plan.clone(),
-                plan_ref: None,
+                plan_ref: session.state().plan.plan_ref,
                 origin: ctx.origin,
                 capability_profile: ctx.capability.profile,
                 tracking_config: ctx.tracking.clone(),
                 calibration_set: ctx.calibration.clone(),
-                snapshots: self
-                    .r
-                    .content
-                    .session_snapshots(&def.id, plan.scoring.as_deref()),
+                snapshots,
                 has_inputs: false,
                 has_motion: false,
                 reanalysis_of: None,
@@ -880,7 +889,6 @@ impl Actor {
                 ));
             }
         }
-        let title = def.names.display.clone();
         let dir = self
             .r
             .config
@@ -911,7 +919,8 @@ impl Actor {
             motion,
             inputs,
             closed: false,
-            session: RunningSession::Technique(Box::new(session)),
+            ticks: matches!(req.plan, Plan::Workout(_)),
+            session: Box::new(session),
             profile,
             stored: consent,
             log: vec![],
@@ -929,92 +938,6 @@ impl Actor {
         if !consent {
             tracing::info!(session=%session_id, "session runs without storage: no motion-data consent");
         }
-        Ok(state)
-    }
-
-    async fn create_workout(
-        &mut self,
-        plan: &WorkoutPlan,
-        profile: AthleteProfile,
-        writer: Writer,
-        ctx: TrainingContext,
-    ) -> Result<TrainingState, ControlError> {
-        let def = self
-            .r
-            .content
-            .get("workouts", &plan.workout)
-            .and_then(|body| serde_json::from_value::<TimedWorkoutDef>(body.clone()).ok())
-            .ok_or_else(|| {
-                ControlError::new(
-                    ApiErrorCode::InvalidRequest,
-                    "Unknown or invalid timed workout.",
-                )
-            })?;
-        let now = self.now();
-        let id = new_session_id();
-        let (workout, events) = TimedWorkout::new(
-            def,
-            id.clone(),
-            profile.id.clone(),
-            session_config(&self.r.config).countdown_ms,
-            now,
-        )
-        .map_err(|_| {
-            ControlError::new(
-                ApiErrorCode::InvalidRequest,
-                "The timed workout is invalid.",
-            )
-        })?;
-        let state = workout.state();
-        let consent = profile.consent.motion_data_utc.is_some();
-        if consent {
-            let begin = SessionBegin {
-                session_id: id,
-                athlete_id: profile.id.clone(),
-                started_utc: crate::clock::utc_now_rfc3339(),
-                plan: Plan::Workout(plan.clone()),
-                plan_ref: state.plan.plan_ref.clone(),
-                origin: ctx.origin,
-                capability_profile: CapabilityProfileId::None,
-                tracking_config: ctx.tracking,
-                calibration_set: ctx.calibration,
-                snapshots: self
-                    .r
-                    .content
-                    .snapshot("workouts", &plan.workout)
-                    .into_iter()
-                    .collect(),
-                has_inputs: false,
-                has_motion: false,
-                reanalysis_of: None,
-                analysis_rev: 1,
-                source_mask: None,
-            };
-            let (tx, rx) = oneshot::channel();
-            if writer.try_write(Write::Begin(Box::new(begin), tx)).is_err()
-                || !matches!(rx.await, Ok(Ok(())))
-            {
-                return Err(ControlError::new(
-                    ApiErrorCode::Unavailable,
-                    "The workout could not be saved. Check the data directory.",
-                ));
-            }
-        }
-        self.current = Some(Current {
-            created_us: now,
-            motion: None,
-            inputs: false,
-            closed: false,
-            session: RunningSession::Workout(Box::new(workout)),
-            profile,
-            stored: consent,
-            log: vec![],
-            title: state.plan.title.clone(),
-            published_rev: 0,
-            last_publish_us: 0,
-        });
-        self.emit(events);
-        self.publish(true);
         Ok(state)
     }
 }

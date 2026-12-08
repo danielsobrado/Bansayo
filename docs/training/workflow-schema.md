@@ -31,8 +31,8 @@ levels (program → workout → workflow) attach when programs and reusable work
 | Input | Handling |
 |---|---|
 | Builder graph (`kind: bansayo.workout`, `version: 1`) | `read_workout` walks start → finish; loop → `repeat`; movement → exercise step, `reps: 1`; `left_teep`/`right_teep` → `muay_thai.teep` with a side. Graph errors keep the builder's messages. Tested: the builder example yields the same 30 moves as its `steps` |
-| `bansayo.timed-workout/v1` | Still loaded as before; converted in slice C (exercise definitions for its stations already ship) |
-| `bansayo.workout/v1` (`WorkoutDef`) | Code-only, through `wrap()`; slice C |
+| `bansayo.timed-workout/v1` | Retired in slice C. `full_body_in_20` is v2 (version 2); a test pins its 30 stations and 20 minutes to the old runtime's |
+| `bansayo.workout/v1` (`WorkoutDef`) | Code-only: a technique session is wrapped as a one-item workout |
 
 The TypeScript migration the editor needs (14 slice E) must match the Rust one; the fixture
 `legacy_graph_v1.json` is the shared check.

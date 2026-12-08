@@ -13,7 +13,7 @@ fn setup(plan: TechniquePlan) -> SessionSetup {
         safety_acked: vec!["taekwondo.dollyeo_chagi@1".into()],
         skeleton: skeleton(1.75),
         library: library(),
-        plan,
+        plan: SessionPlan::Technique(plan),
         grade: GradeContext {
             calibration: [
                 (CalibrationKind::CameraIntrinsics, CalibrationState::Valid),

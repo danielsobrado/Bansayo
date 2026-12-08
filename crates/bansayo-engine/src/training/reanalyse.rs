@@ -6,7 +6,7 @@ use crate::recording::replay::Replay;
 use bansayo_contracts::*;
 use bansayo_training::content::validate::Library;
 use bansayo_training::metrics::{GradeContext, Qa};
-use bansayo_training::session::{Session, SessionSetup};
+use bansayo_training::session::{Session, SessionPlan, SessionSetup};
 use serde::{Deserialize, Serialize};
 
 /// A command as replayed: `(session time, command, arguments)`.
@@ -131,7 +131,7 @@ pub fn run(
         safety_acked: original.safety_acked.clone(),
         skeleton: context.skeleton.clone(),
         library: library.clone(),
-        plan: original.plan.clone(),
+        plan: SessionPlan::Technique(original.plan.clone()),
         grade: GradeContext {
             calibration: context.calibration_states.clone(),
             qa: Qa::NotRun,

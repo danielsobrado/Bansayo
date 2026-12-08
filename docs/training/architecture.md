@@ -28,10 +28,10 @@ records the audit, the reuse map and progress against the spec's phases.
 | §3 Program → Schedule → Workout → Workflow → Exercise | Techniques; two workout runtimes; builder graph | One workout model (done: v2 tree, 14 §3); exercises without recognition (done: `exercises/`); programs as contracts only; reusable nested workflows missing |
 | §4–5 Studio, node system | Graph builder with 4 moves, loop | Sequence editor, tree-backed graph view, exercise picker from content (14 slice E) |
 | §6 Properties and inheritance | — | Defaults → step overrides (done). Program/workflow levels and value-origin display: later |
-| §7 Universal runtime | `ExerciseEngine` (one item) + `TimedWorkout` | Multi-item engine, manual counting, timed items, one runtime (14 slice C) |
-| §8 Capabilities | `CapabilityReport`, technique `required_observables` | Per-station counting decision (done, pure); live wiring in slice C |
+| §7 Universal runtime | `ExerciseEngine` (one item) + `TimedWorkout` | Done (slice C): one runtime; `Session` runs a technique or a v2 workout, items counted auto, manual (`count_rep`) or on the clock |
+| §8 Capabilities | `CapabilityReport`, technique `required_observables` | Per-station counting decision, fed by the capability report at session creation (done) |
 | §9 Preparation wizard | Device Lab, calibration flows | Workout-driven wizard: Phase 5 |
-| §14 Recording | Recorder + snapshots | Exercise definitions in snapshots (slice C); manifest: Phase 6 |
+| §14 Recording | Recorder + snapshots | Workout, exercise and technique snapshots per workout session (done); manifest: Phase 6 |
 | §18 Format | YAML content, JSON wire | Done for v2; integrity hashes exist (`hash.rs`, snapshots); mobile transfer: Phase 4 |
 | §19 Visual design | Graphite + steel blue | The spec asks for sage/green accents; the user chose steel blue and asked for purple to be removed. Steel blue stays unless the user says otherwise |
 

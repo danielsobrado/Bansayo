@@ -4,7 +4,8 @@
 |---|---|
 | 0 Audit | Done: [architecture.md](architecture.md), baselines in [testing-and-acceptance.md](testing-and-acceptance.md) |
 | 1 Foundation | Done as 14 slices A+B: contracts, 17 exercise definitions, v2 sample workout, fixtures, validation, expansion with counting decision, legacy graph migration, content store loading. Not wired to the runtime |
-| 2–10 | Not started |
+| 3 Runtime (14 slice C) | Done: C1 multi-item engine with manual and timed items, `count_rep`, `set_counting`; C2 engine runs v2 workouts through `Session` (recogniser per item), `full_body_in_20` on v2, `TimedWorkout` removed, FollowAlong reads v2 and exercise definitions |
+| 2, 4–10 | Not started; next is Studio (14 slices D+E) |
 
 Decisions taken in Phase 1:
 - The user chose doc 14's tree over a graph schema.
@@ -12,3 +13,11 @@ Decisions taken in Phase 1:
 - Builder strikes are `muay_thai.jab`, `muay_thai.cross`, `muay_thai.teep` (sided).
 - Migrated user workouts get a placeholder `user.workout.<name>` id until the save route
   (slice D) assigns the real one.
+
+Decisions taken in slice C:
+- Workouts tick on the engine clock (timed items end without a camera); technique sessions still
+  advance on samples only, so re-analysis reproduces them. Re-analysis refuses workouts.
+- Live observables for the counting decision are read once, at session creation.
+- Workout sessions grade against content defaults: personal targets are per technique and side.
+- `CurrentItem` gained `counting` and `counting_reason` so clients can offer a count button.
+- The stored summary no longer has `blocks_completed`; the desktop shows it only for old sessions.

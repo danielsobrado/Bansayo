@@ -430,6 +430,14 @@ pub struct CurrentItem {
     pub expected_steps: Vec<ExpectedStep>,
     pub reference_id: Option<String>,
     pub instructions: Vec<TextRef>,
+    /// How reps are counted; absent for items that end on the clock (14 W5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub counting: Option<crate::CountingMode>,
+    /// Why a reps item is counted by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub counting_reason: Option<Box<Reason>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
@@ -585,6 +593,7 @@ pub struct TechniquePlan {
     pub rest_s: Option<u32>,
 }
 
+/// Runs a `bansayo.workout/v2` workout (docs/14-workout-model.md).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct WorkoutPlan {
@@ -597,37 +606,6 @@ pub struct WorkoutPlan {
 pub enum Plan {
     Technique(TechniquePlan),
     Workout(WorkoutPlan),
-}
-
-/// A follow-along workout consisting of timed, unscored items.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct TimedWorkoutDef {
-    pub schema: String,
-    pub id: String,
-    pub version: u32,
-    pub names: crate::ContentNames,
-    pub blocks: Vec<TimedWorkoutBlock>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct TimedWorkoutBlock {
-    pub id: String,
-    pub title: String,
-    pub items: Vec<TimedWorkoutItem>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct TimedWorkoutItem {
-    pub id: String,
-    pub title: String,
-    pub duration_s: u32,
-    pub instruction: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub easier: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

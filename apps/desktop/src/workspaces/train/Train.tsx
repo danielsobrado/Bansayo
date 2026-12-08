@@ -559,7 +559,7 @@ function Summary({ id, state, training }: { id: string; state: SystemState | nul
           {running && (live ? <a href="#/train/live">Open the class in progress</a> : <p>Class in progress</p>)}
           {!running && <WorkoutResults
             activeMs={live?.totals.active_ms ?? totals?.active_ms ?? null}
-            blocks={typeof blocks === "number" ? blocks : live ? (live.position.block ?? 0) + Number(completed) : null}
+            blocks={typeof blocks === "number" ? blocks : null}
             completed={completed}
           />}
           <a className="link-button" href="#/train"><Icon name="back" size={14} /> Back to Train</a>

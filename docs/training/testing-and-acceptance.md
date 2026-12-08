@@ -26,3 +26,11 @@ builder moves and timed stations; sample workout equals its fixture and expands 
 station list; invalid fixtures report their codes; counting decision; safety limits across the
 workout; legacy graph migration; broken graphs refused; program validation.
 `content_store.rs`: shipped content loads with exercises and v2 workouts all valid.
+
+## Slice C tests
+
+Rust (`workflow/tests.rs`): nested-repeat workout completes with 96 items and 90 hand-counted
+reps; pause inside a timed item; auto ↔ manual keeps the count; rest skip and repeat refusal;
+`full_body_in_20` keeps the old runtime's 30 stations and 20 minutes, and runs to completion on
+the clock alone. Desktop (`workoutStations.test.ts`): the TS station list matches the shared
+fixture `jab_cross_teep.stations.json`.

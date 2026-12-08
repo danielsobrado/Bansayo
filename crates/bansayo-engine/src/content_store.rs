@@ -2,7 +2,7 @@
 //! index and snapshot. Rescans happen at start (and after engine writes, a later phase).
 use bansayo_contracts::{
     ContentIndex, ContentIndexEntry, ContentNames, ContentProblem, ContentSource, ExerciseDef,
-    Side, TimedWorkoutDef, WorkoutV2,
+    Side, Step, WorkoutV2,
 };
 use bansayo_training::content::compile::compile_technique;
 use bansayo_training::content::types::{DisciplineDef, ScoringModel, TechniqueDef};
@@ -94,12 +94,6 @@ fn parse_yaml(path: &Path) -> Result<Value, ContentProblem> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| problem("", "unreadable", format!("cannot read the file: {e}")))?;
     serde_saphyr::from_str::<Value>(&text).map_err(|e| problem("", "parse_error", e.to_string()))
-}
-
-fn is_v2(body: &Value) -> bool {
-    body.get("schema")
-        .and_then(Value::as_str)
-        .is_some_and(|s| s.starts_with("bansayo.workout/"))
 }
 
 fn typed<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, ContentProblem> {
@@ -307,12 +301,8 @@ impl ContentStore {
                     exercises.insert(e.id.clone(), e);
                 }),
                 // Tree workouts (14 §3) are checked against exercises below.
-                "workouts" if is_v2(&l.body) => typed::<WorkoutV2>(&l.body).map(|w| {
+                "workouts" => typed::<WorkoutV2>(&l.body).map(|w| {
                     workouts_v2.insert(w.id.clone(), w);
-                }),
-                "workouts" => typed::<TimedWorkoutDef>(&l.body).map(|w| {
-                    l.problems
-                        .extend(bansayo_training::exercise::timed::validate(&w))
                 }),
                 _ => Ok(()),
             };
@@ -332,7 +322,7 @@ impl ContentStore {
                         exercises.remove(&l.id);
                     }
                 }
-                "workouts" if is_v2(&l.body) => {
+                "workouts" => {
                     let catalog = Catalog {
                         library: &lib,
                         exercises: &exercises,
@@ -479,6 +469,36 @@ impl ContentStore {
             version: body.get("version").and_then(Value::as_u64).unwrap_or(0) as u32,
             body_json,
         })
+    }
+
+    /// Every snapshot a workout session depends on: the workout, its exercises and, for each
+    /// technique it uses, what a session of that technique depends on.
+    pub fn workout_snapshots(&self, w: &WorkoutV2) -> Vec<Snapshot> {
+        fn walk(steps: &[Step], out: &mut std::collections::BTreeSet<String>) {
+            for s in steps {
+                match s {
+                    Step::Exercise(e) => {
+                        out.insert(e.exercise.clone());
+                    }
+                    Step::Rest(_) => {}
+                    Step::Repeat(r) => walk(&r.steps, out),
+                    Step::Group(g) => walk(&g.steps, out),
+                }
+            }
+        }
+        let mut ids = Default::default();
+        walk(&w.steps, &mut ids);
+        let mut out: Vec<Snapshot> = self.snapshot("workouts", &w.id).into_iter().collect();
+        for id in ids {
+            if self.library.techniques.contains_key(&id) {
+                out.extend(self.session_snapshots(&id, None));
+            } else {
+                out.extend(self.snapshot("exercises", &id));
+            }
+        }
+        out.sort_by(|a, b| a.hash.cmp(&b.hash));
+        out.dedup_by(|a, b| a.hash == b.hash);
+        out
     }
 
     /// Every snapshot a session of `technique` depends on: the technique, its metrics, its
