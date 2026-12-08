@@ -64,8 +64,9 @@ pub struct CalibrationProfileSummary {
     pub method: String,
     /// RFC 3339 UTC creation time; `null` for defaults.
     pub created_utc: Option<String>,
-    /// The profile's `data` for camera kinds (`CameraIntrinsicsData`, `CameraExtrinsicsData`),
-    /// so clients can draw cameras without a second request. Omitted for other kinds.
+    /// The profile's `data` for camera kinds (`CameraIntrinsicsData`, `CameraExtrinsicsData`) and
+    /// `mounting` (`MountingData`), so clients can draw cameras and sensors without a second
+    /// request. Omitted for other kinds.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     #[ts(type = "Record<string, unknown>", optional)]
     pub data: Map<String, Value>,

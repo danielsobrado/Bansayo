@@ -15,6 +15,10 @@
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include <string.h>
+#ifdef BANSAYO_MOSAICO_VIBE
+#include "esp_iris.h"
+#include "iris_ota_support.h"
+#endif
 
 static const char *TAG = "bansayo";
 
@@ -40,8 +44,29 @@ static bool calibrate(calibration_t *c, ahrs_t *filter, const bimu_sample_t *s)
 
 void app_main(void)
 {
+#ifdef BANSAYO_MOSAICO_VIBE
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_iris_boot_probe());
+#endif
     ESP_ERROR_CHECK(nvs_flash_init());
+#ifdef BANSAYO_MOSAICO_VIBE
+    iris_ota_support_start();
+    if (!tracker_display_init()) return;
+    esp_err_t sensor_check = tracker_imu_init();
+    if (sensor_check == ESP_OK) {
+        float gyro[3], accel[3];
+        vTaskDelay(pdMS_TO_TICKS(TRACKER_PERIOD_MS));
+        sensor_check = tracker_imu_read(gyro, accel);
+    }
+    if (sensor_check != ESP_OK) {
+        tracker_display_setup("BMI270 check failed", esp_err_to_name(sensor_check));
+        ESP_LOGE(TAG, "BMI270 check failed: %s", esp_err_to_name(sensor_check));
+        return;
+    }
+    ESP_LOGI(TAG, "First display refresh completed and BMI270 sample read");
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_iris_mark_healthy());
+#else
     tracker_display_init();
+#endif
     tracker_wifi_settings_t settings = {0};
     const bool needs_setup = tracker_settings_take_setup_request() || !tracker_settings_load(&settings);
     pairing_wipe(&settings, sizeof(settings));
@@ -50,7 +75,9 @@ void app_main(void)
         if (result != ESP_OK) ESP_LOGE(TAG, "Setup failed: %s", esp_err_to_name(result));
         return;
     }
+#ifndef BANSAYO_MOSAICO_VIBE
     ESP_ERROR_CHECK(tracker_imu_init());
+#endif
     tracker_mag_init();
     const bool battery_ready = bsp_battery_init() == ESP_OK;
     if (!battery_ready) ESP_LOGW(TAG, "Battery gauge unavailable");

@@ -3,6 +3,9 @@
 Experimental ESP32-S31 firmware. Streams the onboard BMI270 directly over Wi-Fi
 to the existing Rust `esp32_udp` adapter; SlimeVR is not required.
 
+For a board with the factory Vibe Mode layout, use the
+[Bansayo Sensor Test app](vibe/README.md) and its app-only installation workflow.
+
 ## Install and flash
 
 Use ESP-IDF 6.2 or later with ESP32-S31 target support. Confirm your board

@@ -1,8 +1,8 @@
 /**
- * IMU trackers drawn on the segment each one is assigned to: a small sensor box that follows the
- * segment's pose, in the IMU colour while the device is tracking and grey otherwise (with a dashed
- * outline, so the state is not told by colour alone). The box shows the segment frame, not the
- * sensor's mounting offset, which the frame does not carry.
+ * IMU trackers drawn on the segment each one is assigned to: a small sensor box in the IMU colour
+ * while the device is tracking, grey and translucent otherwise. With a valid mounting calibration
+ * the box takes the sensor's own orientation (segment pose × mounting rotation). Without one it
+ * can only follow the segment frame and is drawn with a dashed outline to say so.
  */
 import {
   BoxGeometry,
@@ -13,20 +13,24 @@ import {
   LineSegments,
   Mesh,
   MeshStandardMaterial,
+  Quaternion,
   type Object3D,
 } from "three";
 import { RENDER, VIZ } from "../styles/tokens";
+import type { Quat } from "../lib/quat";
 
 export interface ImuSensor {
   id: string;
   /** Segment id the device is assigned to. */
   segment: string;
   tracking: boolean;
+  /** `q_segment_from_sensor` from a valid mounting profile; null when not calibrated. */
+  mounting: Quat | null;
 }
 
 const SIZE_M: [number, number, number] = [0.05, 0.034, 0.014];
 
-interface Marker { sensor: ImuSensor; mesh: Mesh; outline: LineSegments }
+interface Marker { sensor: ImuSensor; mesh: Mesh; mounting: Quaternion | null }
 
 export class ImuMarkers {
   readonly root = new Group();
@@ -53,10 +57,10 @@ export class ImuMarkers {
       mesh.name = `imu:${sensor.id}`;
       const outline = new LineSegments(this.edges, this.outline);
       outline.computeLineDistances();
-      outline.visible = !sensor.tracking;
+      outline.visible = !sensor.mounting;
       mesh.add(outline);
       this.root.add(mesh);
-      return { sensor, mesh, outline };
+      return { sensor, mesh, mounting: sensor.mounting && new Quaternion(...sensor.mounting) };
     });
   }
 
@@ -64,12 +68,13 @@ export class ImuMarkers {
   update(segment: ((id: string) => Object3D | null) | null): void {
     this.root.visible = !!segment && this.markers.length > 0;
     if (!segment) return;
-    for (const { sensor, mesh } of this.markers) {
+    for (const { sensor, mesh, mounting } of this.markers) {
       const bone = segment(sensor.segment);
       mesh.visible = !!bone;
       if (bone) {
         mesh.position.copy(bone.position);
         mesh.quaternion.copy(bone.quaternion);
+        if (mounting) mesh.quaternion.multiply(mounting);
       }
     }
   }

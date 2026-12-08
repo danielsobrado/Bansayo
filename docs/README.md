@@ -26,6 +26,7 @@ from remaining validation. Each design document also distinguishes PoC scope fro
 | 11 | [Risks and validation](11-risks-and-validation.md) | Open risks, decisions that need hardware, deferred validation |
 | 12 | [Decisions](12-decisions.md) | Architecture decision records |
 | 13 | [Implementation status](13-implementation-status.md) | What exists, validation evidence and remaining limitations |
+| 14 | [Workout model](14-workout-model.md) | One workout schema for editor, engine and Android; migration and delivery slices |
 
 ## Conventions used in these documents
 

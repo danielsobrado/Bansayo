@@ -282,7 +282,9 @@ pub fn summary(p: &CalibrationProfile) -> CalibrationProfileSummary {
         method: p.method.clone(),
         created_utc: Some(p.created_utc.clone()),
         data: match p.kind {
-            CalibrationKind::CameraIntrinsics | CalibrationKind::CameraExtrinsics => p.data.clone(),
+            CalibrationKind::CameraIntrinsics
+            | CalibrationKind::CameraExtrinsics
+            | CalibrationKind::Mounting => p.data.clone(),
             _ if !valid_profile(p) => p.data.clone(),
             _ => Default::default(),
         },
