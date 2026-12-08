@@ -754,8 +754,13 @@ dialog p {
   border-bottom: var(--hairline) solid var(--line);
   font-size: var(--text-small);
 }
-.landmark-views li > span:last-child {
+.landmark-views li > span:nth-child(3) {
   text-align: right;
+}
+.landmark-views .ray-gap {
+  grid-column: 2 / -1;
+  text-align: right;
+  color: var(--ink-3);
 }
 .landmark-views [data-role="rejected"] > span:nth-child(2) {
   color: var(--state-degraded);

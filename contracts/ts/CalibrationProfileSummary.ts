@@ -18,7 +18,8 @@ method: string,
  */
 created_utc: string | null,
 /**
- * The profile's `data` for camera kinds (`CameraIntrinsicsData`, `CameraExtrinsicsData`),
- * so clients can draw cameras without a second request. Omitted for other kinds.
+ * The profile's `data` for camera kinds (`CameraIntrinsicsData`, `CameraExtrinsicsData`) and
+ * `mounting` (`MountingData`), so clients can draw cameras and sensors without a second
+ * request. Omitted for other kinds.
  */
 data?: Record<string, unknown>, };

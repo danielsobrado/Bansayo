@@ -16,6 +16,7 @@ import {
   Quaternion,
   type Object3D,
 } from "three";
+import type { SystemState } from "@contracts";
 import { RENDER, VIZ } from "../styles/tokens";
 import type { Quat } from "../lib/quat";
 
@@ -26,6 +27,15 @@ export interface ImuSensor {
   tracking: boolean;
   /** `q_segment_from_sensor` from a valid mounting profile; null when not calibrated. */
   mounting: Quat | null;
+}
+
+/** `q_segment_from_sensor` of the valid mounting profile for this device on this segment, else null. */
+export function segmentFromSensor(profiles: SystemState["calibration"], device: string, segment: string): Quat | null {
+  const q = profiles.find((p) => p.kind === "mounting" && p.state === "valid" && p.device_id === device &&
+    p.segment_id === segment)?.data?.q_sensor_from_segment;
+  if (!Array.isArray(q) || q.length !== 4 || !q.every(Number.isFinite)) return null;
+  const [x, y, z, w] = q as number[];
+  return [-x!, -y!, -z!, w!]; // unit quaternion: the inverse is the conjugate
 }
 
 const SIZE_M: [number, number, number] = [0.05, 0.034, 0.014];

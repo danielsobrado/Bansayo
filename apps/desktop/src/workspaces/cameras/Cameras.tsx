@@ -21,6 +21,7 @@ import {
 } from "../../engine/cameraCalibration";
 import { actions } from "../../engine/actions";
 import { useAction, useSampled } from "../../engine/hooks";
+import { rayContext } from "../../engine/viewRays";
 import {
   HIGH_REPROJECTION_PX,
   reconstructionReadout,
@@ -101,6 +102,7 @@ export function Cameras({ state }: { state: SystemState | null }) {
         schema,
         cameraIds,
         landmark,
+        rayContext(state, set),
       );
     },
     `${landmark}/${schemaKey}`,
@@ -387,7 +389,7 @@ export function LandmarkInspector({
               {formatConfidence(inspection.point?.confidence)}
             </dd>
           </dl>
-          <h3 className="eyebrow">Camera · role · 2D observation</h3>
+          <h3 className="eyebrow">Camera · role · 2D observation · ray gap</h3>
           <ul className="landmark-views">
             {inspection.cameras.map((view) => (
               <li key={view.id} data-role={view.role}>
@@ -399,6 +401,11 @@ export function LandmarkInspector({
                     : view.observation === null
                       ? "not detected"
                       : `${view.observation.x_px.toFixed(1)}, ${view.observation.y_px.toFixed(1)} px · ${formatConfidence(view.observation.confidence)}`}
+                </span>
+                <span className="mono ray-gap" title={inspection.exactRays
+                  ? "Engine solver ray: distance to the landmark and reprojection residual"
+                  : "Rebuilt from the fresh 2D detection and calibrated intrinsics"}>
+                  {view.gapMm === null ? "no ray" : `${view.gapMm.toFixed(1)} mm · ${view.errorPx === null ? "—" : `${view.errorPx.toFixed(2)} px`}`}
                 </span>
               </li>
             ))}

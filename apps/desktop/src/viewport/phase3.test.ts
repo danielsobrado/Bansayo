@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Group, Vector3 } from "three";
 import type { PoseLandmarks3D } from "@contracts";
 import { appendTrailSample } from "./visualization";
-import { ImuMarkers } from "./ImuMarkers";
+import { ImuMarkers, segmentFromSensor } from "./ImuMarkers";
 import { allRays, TriangulationRays } from "./TriangulationRays";
 const none = { profiles: [], cameras: [] };
 
@@ -48,7 +48,7 @@ describe("triangulation rays", () => {
 describe("IMU markers", () => {
   it("follows the assigned segment and hides when it is not drawn", () => {
     const markers = new ImuMarkers();
-    markers.set([{ id: "T1", segment: "pelvis", tracking: true }, { id: "T2", segment: "head", tracking: false }]);
+    markers.set([{ id: "T1", segment: "pelvis", tracking: true, mounting: null }, { id: "T2", segment: "head", tracking: false, mounting: null }]);
     const pelvis = new Group();
     pelvis.position.set(0, 0.9, 0);
     markers.update((id) => (id === "pelvis" ? pelvis : null));
@@ -58,6 +58,24 @@ describe("IMU markers", () => {
     expect(b!.visible).toBe(false);
     markers.update(null);
     expect(markers.root.visible).toBe(false);
+    markers.dispose();
+  });
+
+  it("turns a calibrated sensor by its mounting rotation and drops the uncalibrated outline", () => {
+    const profile = { kind: "mounting", state: "valid", device_id: "T1", segment_id: "pelvis",
+      data: { q_sensor_from_segment: [0, 0, Math.SQRT1_2, Math.SQRT1_2] } };
+    const profiles = [profile] as unknown as Parameters<typeof segmentFromSensor>[0];
+    const mounting = segmentFromSensor(profiles, "T1", "pelvis");
+    expect(mounting).toEqual([-0, -0, -Math.SQRT1_2, Math.SQRT1_2]);
+    expect(segmentFromSensor(profiles, "T1", "head")).toBeNull();
+    const markers = new ImuMarkers();
+    markers.set([{ id: "T1", segment: "pelvis", tracking: true, mounting }]);
+    const pelvis = new Group();
+    markers.update(() => pelvis);
+    const box = markers.root.children[0]!;
+    // Segment at identity, so the box carries q_segment_from_sensor: -90° about Z.
+    expect(new Vector3(1, 0, 0).applyQuaternion(box.quaternion).y).toBeCloseTo(-1);
+    expect(box.children[0]!.visible).toBe(false);
     markers.dispose();
   });
 });

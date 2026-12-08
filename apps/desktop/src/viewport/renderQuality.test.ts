@@ -25,6 +25,6 @@ describe("FrameTimer", () => {
     const timer = new FrameTimer(4);
     for (const ms of [100, 1, 2, 3, 4]) timer.add(ms, 16);
     // The 100 ms frame has rolled out of the 4-frame window.
-    expect(timer.summary()).toEqual({ drawMs: 2.5, drawP95Ms: 4, intervalMs: 16 });
+    expect(timer.summary()).toEqual({ drawMs: 2.5, drawMedianMs: 2, drawP95Ms: 4, intervalMs: 16 });
   });
 });

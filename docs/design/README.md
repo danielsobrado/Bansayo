@@ -120,13 +120,24 @@ Parameters live under `render:` and `quality:` in the token file (`RENDER`, `QUA
   engine's solver views (`view_diagnostics`) when it reports them. Otherwise they are rebuilt from
   that camera's fresh 2D detection and calibrated intrinsics, only when the preview matches the
   reconstruction's schema and image size and is within 40 ms. The residual shows geometric
-  disagreement, not ground truth. The optical laboratory uses the same code.
+  disagreement, not ground truth. The optical laboratory uses the same code. The landmark
+  inspector lists each camera's *ray gap*: the ray's distance to the landmark in mm and the
+  reprojection residual in px, so a residual too small to see in 3D still reads as a number.
 - **IMU sensors** (`viewport/ImuMarkers.ts`, Sensor fusion mode): a small box on each assigned
-  segment, orange while the device is tracking and grey with a dashed outline otherwise. It
-  follows the segment frame; the sensor's mounting offset is not shown.
-- **Frame cost**: Studio shows the mean CPU time per draw and the frame rate (hover for the 95th
-  percentile). GPU time is not included. `node apps/desktop/scripts/bench-viewport.mjs <base-url>`
-  measures every profile and names the GPU it ran on.
+  segment, orange while the device is tracking and grey otherwise. With a valid mounting profile
+  (the engine sends `q_sensor_from_segment` in the calibration summary) the box takes the
+  sensor's own orientation; without one it follows the segment frame and has a dashed outline.
+- **Frame cost**: Studio shows the mean CPU time per draw and the frame rate; hover for the 95th
+  percentile and the median GPU time (`EXT_disjoint_timer_query_webgl2`; "unavailable" where the
+  browser hides it). `node scripts/bench-viewport.mjs <base-url> [seconds] [runs]`, run from
+  `apps/desktop`, measures every profile in four scenarios (anatomical, sensor fusion,
+  reprojection with cameras, trajectories) with vsync off, repeats each run, and names the GPU.
+  GPU time follows the GPU's clock state, so compare it only between runs in the same mode. At
+  the display rate the GPU idles at low clocks and reads steadily higher (about 2.8 ms at High on
+  an RTX 4080, 144 Hz). Uncapped it reads about 0.1 ms, but some runs jump to 7–30 ms while CPU
+  time stays at 0.2–0.3 ms.
+- **Real hardware**: [`rendering-hardware-acceptance.md`](rendering-hardware-acceptance.md) is the
+  procedure for checking rays, IMU boxes and frame cost on the physical rig.
 
 ## Checks
 

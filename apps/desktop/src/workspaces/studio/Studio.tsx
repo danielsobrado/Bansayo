@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { DeviceStatus, SkeletonDefinition, SystemState } from "@contracts";
 import { calibratedCameras } from "../../engine/cameraCalibration";
+import { rayContext } from "../../engine/viewRays";
 import { readouts, reconstructionReadout } from "../../engine/readouts";
 import { useSampled } from "../../engine/hooks";
 import { freshLandmarks, landmarks3dStore, STALE_FRAME_MS } from "../../engine/stores";
@@ -17,6 +18,7 @@ import { ProvenanceTag } from "../../ui/ProvenanceTag";
 import { Reasons } from "../../ui/Reasons";
 import { Sparkline } from "../../ui/Sparkline";
 import { StatePill } from "../../ui/StatePill";
+import { segmentFromSensor } from "../../viewport/ImuMarkers";
 import { ViewportCanvas } from "../../viewport/ViewportCanvas";
 import { viewportStats } from "../../viewport/renderQuality";
 import { AnalysisControls, useAnalysisOverlays } from "../../viewport/AnalysisControls";
@@ -57,7 +59,8 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const cameras = devices.filter((d) => d.descriptor.kind === "camera");
   // A new array each render is fine: the viewport ignores an unchanged sensor list.
   const imuSensors = devices.flatMap((d) => d.descriptor.kind === "imu_tracker" && d.assignment
-    ? [{ id: d.descriptor.id, segment: d.assignment, tracking: d.state === "tracking" }] : []);
+    ? [{ id: d.descriptor.id, segment: d.assignment, tracking: d.state === "tracking",
+        mounting: segmentFromSensor(calibration ?? [], d.descriptor.id, d.assignment) }] : []);
   const sensors = devices.filter((d) => d.descriptor.kind !== "camera");
   const rows = useMemo(() => segmentRows(skeleton), [skeleton]);
   const heatmap = mode === "reprojection";
@@ -80,7 +83,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const landmark = heatmap && selection?.kind === "landmark" ? selection.index : null;
   const reconstruction = heatmap ? reconstructionReadout(triangulated,
     landmark === null ? new Map() : freshLandmarks(performance.now()), schema,
-    cameras.map(({ descriptor }) => descriptor.id), landmark,
+    cameras.map(({ descriptor }) => descriptor.id), landmark, rayContext(state, triangulated),
   ) : null;
   const origins = heatmap ? (reconstruction?.origin ? [reconstruction.origin] : []) : sampled.origins;
   const cameraOnly = !heatmap && cameras.length > 0 &&
@@ -222,6 +225,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
                 <>
                   <span>Landmarks <strong className="mono">{reconstruction?.live ? `${reconstruction.reconstructed}/${reconstruction.total}` : "—"}</strong></span>
                   <span>Landmark age <strong className="mono">{formatMs(reconstruction?.live && optical ? performance.now() - optical.receivedAt : null)}</strong></span>
+                  <FrameReadout />
                 </>
               ) : (
                 <>
@@ -365,7 +369,9 @@ function SensorProperties({ sensor }: { sensor: DeviceStatus }) {
 function FrameReadout() {
   const s = viewportStats.summary;
   return (
-    <span title={`Mean CPU time per 3D draw over the last 120 frames (95th percentile ${s ? s.drawP95Ms.toFixed(1) : "—"} ms) and the frame rate, at ${viewportStats.profile} quality. GPU time is not included.`}>
+    <span title={`Mean CPU time per 3D draw over the last 120 frames (95th percentile ${s ? s.drawP95Ms.toFixed(1) : "—"} ms) and the frame rate, at ${viewportStats.profile} quality. ${viewportStats.gpuMs !== null
+      ? `Median GPU time ${viewportStats.gpuMs.toFixed(2)} ms.`
+      : viewportStats.gpuSupported ? "GPU time pending." : "GPU time unavailable in this browser."}`}>
       Frame <strong className="mono">{s ? `${s.drawMs.toFixed(1)} ms · ${Math.round(1000 / s.intervalMs)} fps` : "—"}</strong>
     </span>
   );

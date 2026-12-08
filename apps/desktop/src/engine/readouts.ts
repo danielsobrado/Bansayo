@@ -8,6 +8,7 @@ import type {
 } from "@contracts";
 import type { FrameMessage, TriangulatedLandmarks } from "./stores";
 import { STALE_FRAME_MS } from "./stores";
+import { landmarkRays, type RayContext } from "./viewRays";
 
 export interface SegmentReadout {
   provenance: Provenance;
@@ -48,6 +49,10 @@ export interface CameraView {
   role: "used" | "rejected" | "not_used";
   /** `undefined`: no fresh 2D set from this camera; `null`: not detected. */
   observation: Landmark2D | null | undefined;
+  /** Distance from this camera's ray to the landmark, mm; null without a usable ray. */
+  gapMm: number | null;
+  /** Reprojection residual in this camera, px; null without a usable ray. */
+  errorPx: number | null;
 }
 
 /**
@@ -60,6 +65,7 @@ export function reconstructionReadout(
   schema: LandmarkSchema | null,
   cameraIds: readonly DeviceId[],
   selected: number | null,
+  rays: RayContext | null = null,
 ) {
   const live = set !== null && schema !== null && set.schema_id === schema.id;
   const points = (schema?.names ?? []).map(
@@ -77,6 +83,7 @@ export function reconstructionReadout(
   const index = selected ?? -1;
   const name = schema?.names[index];
   const point = points[index] ?? null;
+  const viewRays = live && point && rays ? landmarkRays(set, index, views2d, rays) : null;
   const inspection =
     name === undefined
       ? null
@@ -85,6 +92,8 @@ export function reconstructionReadout(
           /** `null` while waiting for a live set. */
           status: statuses?.[index] ?? null,
           point,
+          /** The per-camera gaps come from the engine's own solver views, not rebuilt rays. */
+          exactRays: viewRays?.exact ?? false,
           cameras: [
             ...new Set([
               ...cameraIds,
@@ -93,7 +102,10 @@ export function reconstructionReadout(
             ]),
           ].map((id): CameraView => {
             const view = views2d.get(id);
+            const ray = viewRays?.rays.find((r) => r.id === id);
             return {
+              gapMm: ray ? Math.hypot(...ray.landmark.map((v, k) => v - ray.nearest[k]!)) * 1000 : null,
+              errorPx: ray?.errorPx ?? null,
               id,
               role: point?.used_views.includes(id)
                 ? "used"

@@ -33,7 +33,7 @@ import { FloorGrid } from "./FloorGrid";
 import { ImuMarkers, type ImuSensor } from "./ImuMarkers";
 import { allRays, TriangulationRays } from "./TriangulationRays";
 import { rayContext } from "../engine/viewRays";
-import { FrameTimer, pixelRatio, qualityProfile, viewportStats, type QualityProfile } from "./renderQuality";
+import { FrameTimer, GpuTimer, pixelRatio, qualityProfile, viewportStats, type QualityProfile } from "./renderQuality";
 import { QUALITY, RENDER } from "../styles/tokens";
 import { NO_JOINT_RANGES, predictionFactor, type JointRanges, type VisualizationMode } from "./visualization";
 
@@ -52,6 +52,7 @@ export class MotionViewport {
   private profile: QualityProfile = qualityProfile(document.documentElement.dataset.quality);
   private readonly renderer = new WebGLRenderer({ antialias: QUALITY[this.profile].antialias, alpha: true });
   private readonly timer = new FrameTimer();
+  private readonly gpuTimer = new GpuTimer(this.renderer.getContext() as WebGL2RenderingContext);
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(38, 1, 0.01, 100);
   private readonly controls: OrbitControls;
@@ -244,6 +245,7 @@ export class MotionViewport {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.gpuTimer.dispose();
     this.syncAnimation();
     document.removeEventListener("visibilitychange", this.syncAnimation);
     this.resize.disconnect();
@@ -328,10 +330,12 @@ export class MotionViewport {
     const delta = this.lastDraw ? (now - this.lastDraw) / 1000 : 0;
     if (this.gizmo.animating) this.gizmo.update(delta);
     else this.controls.update();
+    this.gpuTimer.begin();
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
     this.gizmo.render(this.renderer);
     this.analysis.render(this.scene, this.camera);
+    this.gpuTimer.end();
     // After render so world matrices reflect this frame's pose.
     if (!this.framed) this.fit();
     // CPU cost of this draw (GPU work is asynchronous and not included) and the frame interval.
@@ -339,6 +343,8 @@ export class MotionViewport {
     this.lastDraw = now;
     viewportStats.summary = this.timer.summary();
     viewportStats.profile = this.profile;
+    viewportStats.gpuMs = this.gpuTimer.medianMs();
+    viewportStats.gpuSupported = this.gpuTimer.supported;
   };
   /** Named body points of whatever is drawn: the skeleton, else the triangulated landmarks. */
   private pointSource(): ((name: string) => Vector3 | null) | null {

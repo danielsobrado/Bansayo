@@ -115,9 +115,9 @@ describe("reconstruction inspector", () => {
     expect(r.inspection?.status).toBe("accepted");
     expect(r.inspection?.point?.m).toEqual([0, 0.93, 0]);
     expect(r.inspection?.cameras).toEqual([
-      { id: "CAM1", role: "used", observation: { x_px: 640, y_px: 400, confidence: 0.98 } },
-      { id: "CAM2", role: "used", observation: null },
-      { id: "CAM3", role: "not_used", observation: undefined },
+      { id: "CAM1", role: "used", observation: { x_px: 640, y_px: 400, confidence: 0.98 }, gapMm: null, errorPx: null },
+      { id: "CAM2", role: "used", observation: null, gapMm: null, errorPx: null },
+      { id: "CAM3", role: "not_used", observation: undefined, gapMm: null, errorPx: null },
     ]);
   });
   it("flags a high reprojection error and the rejected camera", () => {
@@ -137,7 +137,22 @@ describe("reconstruction inspector", () => {
       id: "CAM2",
       role: "not_used",
       observation: { x_px: 10, y_px: 20, confidence: 0.4 },
+      gapMm: null,
+      errorPx: null,
     });
+  });
+  it("gives each camera's ray gap from the engine's solver views", () => {
+    const exact = structuredClone(set);
+    exact.points[0]!.view_diagnostics = [{
+      device_id: "CAM1", used: true, error_px: 0.8, observed_px: [640, 400], projected_px: [640.5, 400.6],
+      // A ray along -z from (0.004, 0.93, 3): it passes 4 mm from the landmark at (0, 0.93, 0).
+      ray_origin_m: [0.004, 0.93, 3], ray_direction: [0, 0, -1],
+    }];
+    const r = reconstructionReadout(exact, views2d, schema, cams, 0, { profiles: [], cameras: [] });
+    expect(r.inspection?.exactRays).toBe(true);
+    expect(r.inspection?.cameras[0]!.gapMm).toBeCloseTo(4, 3);
+    expect(r.inspection?.cameras[0]!.errorPx).toBe(0.8);
+    expect(r.inspection?.cameras[1]!.gapMm).toBeNull();
   });
   it("waits instead of showing a stale or mismatched set as live", () => {
     for (const r of [
