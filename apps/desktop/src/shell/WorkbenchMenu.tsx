@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "../ui/Icon";
 import type { Density, Preferences, Theme } from "./preferences";
+import { QUALITY_PROFILES, type QualityProfile } from "../viewport/renderQuality";
 
 interface WorkspaceLink {
   id: string;
@@ -117,6 +118,12 @@ export function WorkbenchMenu({
             onChange={(event) => onChange({ density: event.target.value as Density })}>
             <option value="compact">Compact</option>
             <option value="comfortable">Comfortable</option>
+          </select>
+        </label>
+        <label className="workbench-setting" title="3D render quality. Antialiasing changes apply when a 3D view next opens.">
+          <select aria-label="3D render quality" value={preferences.quality}
+            onChange={(event) => onChange({ quality: event.target.value as QualityProfile })}>
+            {QUALITY_PROFILES.map((q) => <option key={q} value={q}>{q[0]!.toUpperCase() + q.slice(1)}</option>)}
           </select>
         </label>
       </div>

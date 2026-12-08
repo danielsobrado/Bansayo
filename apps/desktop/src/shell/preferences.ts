@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { qualityProfile, type QualityProfile } from "../viewport/renderQuality";
 
 export type Theme = "graphite" | "silver" | "onyx";
 export type Density = "compact" | "comfortable";
@@ -7,12 +8,15 @@ export interface Preferences {
   theme: Theme;
   density: Density;
   rail: Rail;
+  /** 3D viewport render quality. */
+  quality: QualityProfile;
 }
 
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   theme: "graphite",
   density: "compact",
   rail: "compact",
+  quality: "balanced",
 };
 const STORAGE_KEY = "bansayo.ui.preferences.v1";
 
@@ -26,6 +30,7 @@ export function parsePreferences(raw: string | null): Preferences {
       theme: obj.theme === "silver" || obj.theme === "onyx" ? obj.theme : "graphite",
       density: obj.density === "comfortable" ? "comfortable" : "compact",
       rail: obj.rail === "expanded" ? "expanded" : "compact",
+      quality: qualityProfile(typeof obj.quality === "string" ? obj.quality : null),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -45,6 +50,7 @@ export function usePreferences() {
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.theme;
     document.documentElement.dataset.density = preferences.density;
+    document.documentElement.dataset.quality = preferences.quality;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
     } catch {

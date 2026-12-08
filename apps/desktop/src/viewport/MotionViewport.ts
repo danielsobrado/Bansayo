@@ -1,13 +1,7 @@
 import {
   AmbientLight,
   Box3,
-  BufferGeometry,
-  Float32BufferAttribute,
-  Group,
-  LineBasicMaterial,
-  LineSegments,
   DirectionalLight,
-  GridHelper,
   MathUtils,
   PerspectiveCamera,
   Raycaster,
@@ -35,6 +29,9 @@ import type { OverlaySet } from "../lib/motionAnalysis";
 import { LandmarkRig } from "./LandmarkRig";
 import { readPalette, type Palette } from "./palette";
 import { SkeletonRig } from "./SkeletonRig";
+import { FloorGrid } from "./FloorGrid";
+import { FrameTimer, pixelRatio, qualityProfile, viewportStats, type QualityProfile } from "./renderQuality";
+import { QUALITY, RENDER } from "../styles/tokens";
 import { NO_JOINT_RANGES, predictionFactor, type JointRanges, type VisualizationMode } from "./visualization";
 
 export type ViewPreset = "Front" | "Side" | "Top" | "3D";
@@ -47,8 +44,11 @@ const DEFAULT_HEIGHT_M = 1.8;
  * from `landmarks3dStore`. Picking reports the same scene targets used by the explorer.
  */
 export class MotionViewport {
-  // Transparent: the backdrop gradient is CSS on the host, so it follows the theme.
-  private readonly renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  // Transparent: the backdrop is CSS on the host, so it follows the theme. Antialiasing is fixed
+  // when the context is created, so a quality change applies it the next time a viewport opens.
+  private profile: QualityProfile = qualityProfile(document.documentElement.dataset.quality);
+  private readonly renderer = new WebGLRenderer({ antialias: QUALITY[this.profile].antialias, alpha: true });
+  private readonly timer = new FrameTimer();
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(38, 1, 0.01, 100);
   private readonly controls: OrbitControls;
@@ -60,11 +60,12 @@ export class MotionViewport {
   private readonly frustums: CameraFrustums;
   private readonly avatar: Avatar;
   private readonly analysis: AnalysisOverlay;
-  private grid: Group;
+  private readonly grid: FloorGrid;
   private readonly gizmo: ViewHelper;
   private lastDraw = 0;
   private readonly resize: ResizeObserver;
   private readonly theme: MutationObserver;
+  private readonly quality: MutationObserver;
   private readonly raycaster = new Raycaster();
   private readonly pointer = new Vector2();
   private animation = 0;
@@ -87,7 +88,7 @@ export class MotionViewport {
     const palette = readPalette();
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.autoClear = false;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(pixelRatio(this.profile, window.devicePixelRatio));
     this.renderer.domElement.setAttribute(
       "aria-label",
       definition
@@ -96,11 +97,15 @@ export class MotionViewport {
     );
     this.renderer.domElement.setAttribute("role", "img");
     host.append(this.renderer.domElement);
-    this.scene.add(new AmbientLight(0xffffff, 2));
-    const key = new DirectionalLight(0xffffff, 2.5);
+    this.scene.add(new AmbientLight(0xffffff, RENDER.ambientIntensity));
+    const key = new DirectionalLight(0xffffff, RENDER.keyIntensity);
     key.position.set(3, 4, 5);
-    this.scene.add(key);
-    this.grid = this.createGrid(palette);
+    // Fill from behind the other shoulder keeps the far side of limbs readable.
+    const fill = new DirectionalLight(0xffffff, RENDER.fillIntensity);
+    fill.position.set(-4, 2, -3);
+    this.scene.add(key, fill);
+    this.grid = new FloorGrid(palette.line);
+    this.scene.add(this.grid.root);
     this.rig = definition && new SkeletonRig(definition, palette);
     if (this.rig) {
       this.rig.root.visible = false;
@@ -127,9 +132,7 @@ export class MotionViewport {
     this.resize.observe(host);
     this.theme = new MutationObserver(() => {
       const colors = readPalette();
-      this.grid.removeFromParent();
-      this.disposeGrid();
-      this.grid = this.createGrid(colors);
+      this.grid.setColor(colors.line);
       this.rig?.setPalette(colors);
       this.landmarks?.setPalette(colors);
       this.frustums.setPalette(colors);
@@ -137,6 +140,12 @@ export class MotionViewport {
       this.analysis.setReferenceColor(colors.ink3);
     });
     this.theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    this.quality = new MutationObserver(() => {
+      this.profile = qualityProfile(document.documentElement.dataset.quality);
+      this.renderer.setPixelRatio(pixelRatio(this.profile, window.devicePixelRatio));
+      this.measure();
+    });
+    this.quality.observe(document.documentElement, { attributeFilter: ["data-quality"] });
     this.raycaster.params.Line = { threshold: 0.04 };
     this.measure();
     this.renderer.domElement.addEventListener("pointerdown", this.down);
@@ -225,6 +234,7 @@ export class MotionViewport {
     document.removeEventListener("visibilitychange", this.syncAnimation);
     this.resize.disconnect();
     this.theme.disconnect();
+    this.quality.disconnect();
     this.controls.dispose();
     this.renderer.domElement.removeEventListener("pointerdown", this.down);
     this.renderer.domElement.removeEventListener("pointerup", this.pick);
@@ -235,32 +245,11 @@ export class MotionViewport {
     this.frustums.dispose();
     this.avatar.dispose();
     this.analysis.dispose();
-    this.disposeGrid();
+    this.grid.dispose();
     this.gizmo.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
-  }
-  /** Blender-like floor: a wide faint grid plus red X and green depth axis lines. */
-  private createGrid(palette: Palette): Group {
-    const group = new Group();
-    const grid = new GridHelper(40, 80, palette.line, palette.line);
-    grid.material.transparent = true;
-    grid.material.opacity = 0.5;
-    const axes = new BufferGeometry();
-    axes.setAttribute("position", new Float32BufferAttribute([-20, 0.001, 0, 20, 0.001, 0, 0, 0.001, -20, 0, 0.001, 20], 3));
-    axes.setAttribute("color", new Float32BufferAttribute([0.86, 0.3, 0.33, 0.86, 0.3, 0.33, 0.48, 0.7, 0.27, 0.48, 0.7, 0.27], 3));
-    group.add(grid, new LineSegments(axes, new LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8 })));
-    this.scene.add(group);
-    return group;
-  }
-  private disposeGrid(): void {
-    this.grid.traverse((o) => {
-      if (o instanceof LineSegments) {
-        o.geometry.dispose();
-        (o.material as LineBasicMaterial).dispose();
-      }
-    });
   }
   private measure(): void {
     const { clientWidth: w, clientHeight: h } = this.host;
@@ -276,6 +265,7 @@ export class MotionViewport {
     if (!shouldRun && this.animation) {
       cancelAnimationFrame(this.animation);
       this.animation = 0;
+      this.lastDraw = 0; // a pause is not a slow frame
     }
   };
   private draw = (): void => {
@@ -313,9 +303,8 @@ export class MotionViewport {
       this.mode === "biomechanics" && rig?.root.visible && fresh && !this.poseSource ? pose ?? null : null,
       frame?.joints ?? [], this.ranges,
     );
-    this.grid.visible = this.floorVisible;
+    this.grid.root.visible = this.floorVisible;
     const delta = this.lastDraw ? (now - this.lastDraw) / 1000 : 0;
-    this.lastDraw = now;
     if (this.gizmo.animating) this.gizmo.update(delta);
     else this.controls.update();
     this.renderer.clear();
@@ -324,6 +313,11 @@ export class MotionViewport {
     this.analysis.render(this.scene, this.camera);
     // After render so world matrices reflect this frame's pose.
     if (!this.framed) this.fit();
+    // CPU cost of this draw (GPU work is asynchronous and not included) and the frame interval.
+    if (this.lastDraw) this.timer.add(performance.now() - now, now - this.lastDraw);
+    this.lastDraw = now;
+    viewportStats.summary = this.timer.summary();
+    viewportStats.profile = this.profile;
   };
   /** Named body points of whatever is drawn: the skeleton, else the triangulated landmarks. */
   private pointSource(): ((name: string) => Vector3 | null) | null {

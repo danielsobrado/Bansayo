@@ -20,6 +20,7 @@ import {
 import type { SegmentPose, SkeletonDefinition, SkeletonPose } from "@contracts";
 import type { Palette } from "./palette";
 import { bodyColor } from "../lib/bodyColors";
+import { RENDER } from "../styles/tokens";
 import { BIOMECHANICS, canPredictSegment, confidenceColor, fusionColor, PREDICTION_COLOR, type VisualizationMode } from "./visualization";
 
 const INFERRED_OPACITY = 0.35;
@@ -60,8 +61,8 @@ function fill(color: Palette["derived"], opacity: number): MaterialPair {
   const make = (o: number): MeshStandardMaterial =>
     new MeshStandardMaterial({
       color,
-      roughness: 0.85,
-      metalness: 0,
+      roughness: RENDER.roughness,
+      metalness: RENDER.metalness,
       transparent: o < 1,
       opacity: o,
       depthWrite: o >= 1,

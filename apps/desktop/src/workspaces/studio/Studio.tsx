@@ -18,6 +18,7 @@ import { Reasons } from "../../ui/Reasons";
 import { Sparkline } from "../../ui/Sparkline";
 import { StatePill } from "../../ui/StatePill";
 import { ViewportCanvas } from "../../viewport/ViewportCanvas";
+import { viewportStats } from "../../viewport/renderQuality";
 import { AnalysisControls, useAnalysisOverlays } from "../../viewport/AnalysisControls";
 import { VisualizationLegend } from "../../viewport/VisualizationLegend";
 import { DEFAULT_MESH_OPACITY, NO_JOINT_RANGES, VISUALIZATION_MODES, type JointRange, type JointRanges, type VisualizationMode } from "../../viewport/visualization";
@@ -223,6 +224,7 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
                 <>
                   <span>Coverage <strong className="mono">{sampled.coverage}</strong></span>
                   <span>Pose age <strong className="mono">{formatMs(sampled.ageMs)}</strong></span>
+                  <FrameReadout />
                 </>
               )}
             </div>
@@ -353,5 +355,15 @@ function SensorProperties({ sensor }: { sensor: DeviceStatus }) {
       <Reasons reasons={sensor.reasons} />
       <a href="#/devices">Manage devices</a>
     </div>
+  );
+}
+
+/** Viewport cost readout: mean CPU time per 3D draw and the achieved frame rate. */
+function FrameReadout() {
+  const s = viewportStats.summary;
+  return (
+    <span title={`Mean CPU time per 3D draw over the last 120 frames (95th percentile ${s ? s.drawP95Ms.toFixed(1) : "—"} ms) and the frame rate, at ${viewportStats.profile} quality. GPU time is not included.`}>
+      Frame <strong className="mono">{s ? `${s.drawMs.toFixed(1)} ms · ${Math.round(1000 / s.intervalMs)} fps` : "—"}</strong>
+    </span>
   );
 }

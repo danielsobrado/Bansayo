@@ -90,6 +90,22 @@ When series overlap, add line style, markers or labels as well: predicted values
 translucent, inferred segments dotted. In the workout builder, nodes are neutral and the
 selected node gets a steel border. Inputs are hollow handles, outputs filled.
 
+## 3D rendering
+
+Parameters live under `render:` and `quality:` in the token file (`RENDER`, `QUALITY` in TS).
+
+- **Quality profiles**: Performance, Balanced (default) and High, chosen in the menu bar. They cap
+  the pixel ratio at 1, 1.5 and 2 and turn antialiasing off for Performance. A pixel-ratio change
+  applies at once; antialiasing applies the next time a 3D view opens.
+- **Lighting**: ambient, key and a rear fill light, with the token intensities; skeleton surfaces
+  use the token roughness and metalness.
+- **Floor grid** (`viewport/FloorGrid.ts`): one shader quad in metres, with 25 cm minor and 1 m
+  major lines anti-aliased in screen space. Minor lines fade before they crowd together. The X axis
+  is red and the depth axis green, and the grid fades between 6 and 22 m from the camera.
+- **Frame cost**: Studio shows the mean CPU time per draw and the frame rate (hover for the 95th
+  percentile). GPU time is not included. `node apps/desktop/scripts/bench-viewport.mjs <base-url>`
+  measures every profile and names the GPU it ran on.
+
 ## Checks
 
 `apps/desktop/src/styles/designTokens.test.ts` (part of `npx vitest run`) fails when:

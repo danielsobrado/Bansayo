@@ -6,15 +6,15 @@ describe("workstation preferences", () => {
   it("returns safe defaults for missing or invalid data", () => {
     expect(parsePreferences(null)).toEqual(DEFAULT_PREFERENCES);
     expect(parsePreferences("{bad")).toEqual(DEFAULT_PREFERENCES);
-    expect(parsePreferences(JSON.stringify({ theme: "invalid", density: "unknown", rail: true })))
+    expect(parsePreferences(JSON.stringify({ theme: "invalid", density: "unknown", rail: true, quality: "ultra" })))
       .toEqual(DEFAULT_PREFERENCES);
   });
 
   it("restores independently selected theme, density and navigation", () => {
     expect(parsePreferences(JSON.stringify({
-      theme: "silver", density: "comfortable", rail: "expanded",
+      theme: "silver", density: "comfortable", rail: "expanded", quality: "performance",
     }))).toEqual({
-      theme: "silver", density: "comfortable", rail: "expanded",
+      theme: "silver", density: "comfortable", rail: "expanded", quality: "performance",
     });
   });
 });
