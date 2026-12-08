@@ -16,7 +16,8 @@ export type VisualizationMode = keyof typeof VISUALIZATION_MODES;
 export type JointRange = { min: number; max: number };
 export type JointRanges = Readonly<Record<string, JointRange>>;
 export const NO_JOINT_RANGES: JointRanges = {};
-export const DEFAULT_MESH_OPACITY = 30;
+export const DEFAULT_MESH_OPACITY = 100;
+export const DIAGNOSTIC_MESH_OPACITY = 30;
 
 const CONFIDENCE = { high: VIZ.confidenceHigh, medium: VIZ.confidenceMedium, low: VIZ.confidenceLow, unknown: VIZ.confidenceUnknown };
 const FUSION = { optical: VIZ.optical, imu: VIZ.imu, fused: VIZ.fused, inferred: VIZ.unavailable, prediction: VIZ.predicted };

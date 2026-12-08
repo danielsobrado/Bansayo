@@ -25,7 +25,7 @@ import { BIOMECHANICS, canPredictSegment, confidenceColor, confidenceOpacity, fu
 
 const INFERRED_OPACITY = 0.35;
 const DIM_FACTOR = 0.35;
-const RADIUS_PER_LENGTH = 0.06; // thin "bones" so the ghost avatar and segment axes read around them
+const RADIUS_PER_LENGTH = 0.06; // thin bones leave room for the translucent body and segment axes
 const RADIUS_MIN_M = 0.008;
 const RADIUS_MAX_M = 0.02;
 const DISTAL_TAPER = 0.7;
@@ -116,6 +116,7 @@ export class SkeletonRig {
   private readonly disposables: { dispose(): void }[] = [];
   private readonly index = new Map<string, number>();
   private dimmed = false;
+  private solidAvatar = false;
   private selected = -1;
   private selectedJoint = -1;
 
@@ -185,6 +186,7 @@ export class SkeletonRig {
         this.pickables.push(picker);
         const ring = new Mesh(jointGeometry, this.outlineMaterial);
         ring.scale.setScalar(1.65);
+        ring.renderOrder = 2;
         ring.visible = false;
         joint.add(ring);
         this.jointOutlines[measurement] = ring;
@@ -206,6 +208,7 @@ export class SkeletonRig {
         capsule.userData.selection = { kind: "segment", index: i };
         const outline = new Mesh(geometry, this.outlineMaterial);
         outline.scale.set(OUTLINE_SCALE, 1, OUTLINE_SCALE);
+        outline.renderOrder = 2;
         outline.visible = false;
         capsule.add(outline);
         bone.add(capsule);
@@ -313,6 +316,22 @@ export class SkeletonRig {
     if (dimmed === this.dimmed) return;
     this.dimmed = dimmed;
     for (let i = 0; i < this.count; i++) this.applyStyle(i);
+  }
+
+  setSolidAvatar(visible: boolean): void {
+    if (visible === this.solidAvatar) return;
+    this.solidAvatar = visible;
+    // Hide the fills at the material level so the selection outlines and pick targets still work.
+    for (const { solid, inferred } of this.fills) {
+      for (const pair of [solid, inferred]) {
+        pair.normal.visible = pair.dim.visible = !visible;
+      }
+    }
+    this.lineMaterial.visible = !visible;
+    this.outlineMaterial.transparent = visible;
+    this.outlineMaterial.opacity = visible ? 0.7 : 1;
+    this.outlineMaterial.depthTest = this.outlineMaterial.depthWrite = !visible;
+    this.outlineMaterial.needsUpdate = true;
   }
 
   setSelected(index: number, joint: number): void {

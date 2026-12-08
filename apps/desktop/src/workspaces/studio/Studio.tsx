@@ -23,7 +23,7 @@ import { ViewportCanvas } from "../../viewport/ViewportCanvas";
 import { viewportStats } from "../../viewport/renderQuality";
 import { AnalysisControls, useAnalysisOverlays } from "../../viewport/AnalysisControls";
 import { VisualizationLegend } from "../../viewport/VisualizationLegend";
-import { DEFAULT_MESH_OPACITY, NO_JOINT_RANGES, VISUALIZATION_MODES, type JointRange, type JointRanges, type VisualizationMode } from "../../viewport/visualization";
+import { DEFAULT_MESH_OPACITY, DIAGNOSTIC_MESH_OPACITY, NO_JOINT_RANGES, VISUALIZATION_MODES, type JointRange, type JointRanges, type VisualizationMode } from "../../viewport/visualization";
 import type { ViewPreset } from "../../viewport/MotionViewport";
 import { CameraInset, LandmarkInspector } from "../cameras/Cameras";
 import { CameraProperties } from "../cameras/CameraProperties";
@@ -50,7 +50,12 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
   const [referenceRevision, setReferenceRevision] = useState(0);
   const [camerasVisible, setCamerasVisible] = useState(false);
   const [mode, setMode] = useState<VisualizationMode>("anatomical");
-  const [meshOpacity, setMeshOpacity] = useState(DEFAULT_MESH_OPACITY);
+  const [meshOpacityByView, setMeshOpacityByView] = useState({
+    anatomical: DEFAULT_MESH_OPACITY,
+    diagnostic: DIAGNOSTIC_MESH_OPACITY,
+  });
+  const meshView = mode === "anatomical" ? "anatomical" : "diagnostic";
+  const meshOpacity = meshOpacityByView[meshView];
   const [ranges, setRanges] = useState<JointRanges>(NO_JOINT_RANGES);
   const calibration = state?.calibration;
   const room = state?.active_room ?? null;
@@ -181,7 +186,8 @@ export function Studio({ skeleton, sampled, state, onCalibrate, connected }: Pro
             </label>
             <label className="mesh-opacity">Mesh opacity <output className="mono">{meshOpacity}%</output>
               <input type="range" aria-label="Mesh opacity" min={0} max={100} step={1}
-                value={meshOpacity} onChange={(e) => setMeshOpacity(e.target.valueAsNumber)} />
+                value={meshOpacity}
+                onChange={(e) => setMeshOpacityByView({ ...meshOpacityByView, [meshView]: e.target.valueAsNumber })} />
             </label>
           </div>
           <AnalysisControls value={overlays} onChange={setOverlays} disabled={heatmap} anglesFromMode={mode === "biomechanics"}

@@ -13,9 +13,12 @@ test("Motion Studio switches tracking evidence without rebuilding the viewport",
   await canvas.evaluate((node) => node.setAttribute("data-original-canvas", ""));
   const mode = page.getByLabel("Visualization mode");
   const legend = page.getByRole("complementary", { name: "Visualization legend" });
-  await expect(legend.getByText("Left arm")).toBeVisible();
+  const opacity = page.getByRole("slider", { name: "Mesh opacity" });
+  await expect(legend.getByText("Left side")).toBeVisible();
+  await expect(opacity).toHaveValue("100");
 
   await mode.selectOption("confidence");
+  await expect(opacity).toHaveValue("30");
   await expect(legend.getByText("High ≥ 80%")).toBeVisible();
   await canvas.evaluate(async (node, path) => {
     const { SkeletonRig } = await import(/* @vite-ignore */ path);
@@ -54,11 +57,18 @@ test("Motion Studio switches tracking evidence without rebuilding the viewport",
   await properties.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(label).toHaveCount(0);
 
-  const opacity = page.getByRole("slider", { name: "Mesh opacity" });
   await opacity.focus();
   await opacity.press("Home");
   await expect(opacity).toHaveValue("0");
   await expect(legend.getByText("Illustrative mesh")).toHaveCount(0);
+  await mode.selectOption("anatomical");
+  await expect(opacity).toHaveValue("100");
+  await opacity.press("ArrowLeft");
+  await expect(opacity).toHaveValue("99");
+  await mode.selectOption("fusion");
+  await expect(opacity).toHaveValue("0");
+  await mode.selectOption("anatomical");
+  await expect(opacity).toHaveValue("99");
   await expect(canvas).toHaveAttribute("data-original-canvas", "");
   expect(errors).toEqual([]);
 });

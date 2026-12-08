@@ -86,6 +86,7 @@ interface Track {
 export class AnalysisOverlay {
   readonly root = new Group();
   private overlays: OverlaySet = NO_OVERLAYS;
+  private overAvatar = false;
   private readonly labels = new CSS2DRenderer();
   private readonly hud = document.createElement("div");
   private hudAt = 0;
@@ -199,6 +200,18 @@ export class AnalysisOverlay {
 
   setReferenceColor(color: Color): void {
     this.referenceLines.material.color.copy(color);
+  }
+
+  setOverAvatar(visible: boolean): void {
+    if (visible === this.overAvatar) return;
+    this.overAvatar = visible;
+    // Arcs and markers originate at joint centers inside the body.
+    this.root.traverse((node) => {
+      if (node instanceof Line || node instanceof Mesh) {
+        (node.material as Material).depthTest = !visible;
+        node.renderOrder = visible ? 1 : 0;
+      }
+    });
   }
 
   /** Updates every enabled overlay from `points` (null hides them all). Call before rendering. */

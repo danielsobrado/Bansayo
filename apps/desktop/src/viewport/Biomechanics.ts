@@ -25,6 +25,7 @@ export class Biomechanics {
       const end = new Vector3(...(definition.segments[child]?.tail_m ?? [0, 0, 0]));
       const node = new Group();
       const line = new Line(this.geometry, this.material);
+      line.renderOrder = 1;
       const element = document.createElement("span");
       element.className = "analysis-label biomechanics-angle";
       element.title = joint.label;

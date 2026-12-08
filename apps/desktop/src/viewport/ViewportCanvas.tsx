@@ -9,7 +9,7 @@ import {
   type ViewPreset,
 } from "./MotionViewport";
 import type { ImuSensor } from "./ImuMarkers";
-import { DEFAULT_MESH_OPACITY, NO_JOINT_RANGES, type JointRanges, type VisualizationMode } from "./visualization";
+import { DEFAULT_MESH_OPACITY, DIAGNOSTIC_MESH_OPACITY, NO_JOINT_RANGES, type JointRanges, type VisualizationMode } from "./visualization";
 const NO_CAMERAS: readonly CameraPose[] = [];
 const NO_SENSORS: readonly ImuSensor[] = [];
 
@@ -55,7 +55,7 @@ export function ViewportCanvas({
   overlays = NO_OVERLAYS,
   referenceRevision = 0,
   mode = "anatomical",
-  meshOpacity = DEFAULT_MESH_OPACITY,
+  meshOpacity = mode === "anatomical" && skeleton ? DEFAULT_MESH_OPACITY : DIAGNOSTIC_MESH_OPACITY,
   jointRanges = NO_JOINT_RANGES,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);

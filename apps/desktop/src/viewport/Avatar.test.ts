@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Color, Vector3 } from "three";
+import { Color, Vector3, type ShaderMaterial, type SkinnedMesh } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { expect, it, vi } from "vitest";
 import { Avatar } from "./Avatar";
@@ -42,6 +42,11 @@ it("anchors the mesh to reconstructed joint origins and hides it when a required
     };
     draw();
     check();
+    const mesh = avatar.root.getObjectByProperty("isSkinnedMesh", true) as SkinnedMesh;
+    const material = mesh.material as ShaderMaterial;
+    expect(avatar.solid).toBe(true);
+    expect(material.transparent).toBe(false);
+    expect(material.depthWrite).toBe(true);
     points.get("right_shin")!.set(-0.16, 0.92, 0.55);
     points.get("right_foot")!.set(-0.18, 0.70, 0.15);
     draw();
@@ -50,9 +55,18 @@ it("anchors the mesh to reconstructed joint origins and hides it when a required
     draw();
     expect(avatar.root.visible).toBe(false);
     avatar.setOpacity(0.3);
+    draw();
+    expect(avatar.root.visible).toBe(true);
+    expect(avatar.solid).toBe(false);
+    expect(material.transparent).toBe(true);
+    expect(material.depthWrite).toBe(false);
+    expect(material.uniforms.opacity!.value).toBe(0.3);
+    avatar.setOpacity(1);
+    expect(material.depthWrite).toBe(true);
     points.delete("right_foot");
     draw();
     expect(avatar.root.visible).toBe(false);
+    expect(avatar.solid).toBe(false);
   } finally {
     avatar.dispose();
     load.mockRestore();

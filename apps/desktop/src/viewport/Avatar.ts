@@ -1,7 +1,6 @@
 /**
- * Translucent "ghost" avatar (Quaternius UBC, CC0) posed from named body points, so the bones and
- * landmarks read as lines inside a figure. The mapped bone heads follow the displayed points,
- * while the skin profile and untracked twist are illustrative.
+ * Skinned avatar (Quaternius UBC, CC0) posed from named body points. The mapped bone heads
+ * follow the displayed points, while the skin profile and untracked twist are illustrative.
  */
 import {
   Bone,
@@ -15,6 +14,7 @@ import {
   type Object3D,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VIZ } from "../styles/tokens";
 import modelUrl from "./assets/ubc-male.glb?url";
 
 /** Returns a body point (segment / landmark name) in world metres, or null when unknown. */
@@ -60,7 +60,7 @@ const VERTEX = /* glsl */ `
   #include <common>
   #include <skinning_pars_vertex>
   varying vec3 vNormal;
-  varying vec3 vView;
+  varying vec3 vViewPosition;
   void main() {
     #include <beginnormal_vertex>
     #include <skinbase_vertex>
@@ -69,19 +69,32 @@ const VERTEX = /* glsl */ `
     #include <begin_vertex>
     #include <skinning_vertex>
     #include <project_vertex>
-    vNormal = normalize(transformedNormal);
-    vView = normalize(-mvPosition.xyz);
+    vNormal = transformedNormal;
+    vViewPosition = -mvPosition.xyz;
   }`;
 const FRAGMENT = /* glsl */ `
-  uniform vec3 color;
+  uniform vec3 baseColor;
   uniform float opacity;
   varying vec3 vNormal;
-  varying vec3 vView;
+  varying vec3 vViewPosition;
   void main() {
-    // Fresnel rim: nearly clear in the middle, brighter at the silhouette.
-    float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.2);
-    gl_FragColor = vec4(color, opacity * (0.08 + 0.92 * rim));
+    vec3 normal = normalize(vNormal);
+    vec3 view = normalize(vViewPosition);
+    // View-space lights keep the shape readable while orbiting the pose.
+    vec3 key = normalize(vec3(-0.55, 0.8, 0.7));
+    vec3 fill = normalize(vec3(0.7, 0.15, 0.45));
+    float diffuse = smoothstep(-0.42, 1.0, dot(normal, key));
+    float bounce = max(dot(normal, fill), 0.0);
+    float sheen = pow(max(dot(normal, normalize(key + view)), 0.0), 18.0);
+    float rim = pow(1.0 - clamp(dot(normal, view), 0.0, 1.0), 3.5);
+    float rimLight = rim * smoothstep(-0.6, 0.6, dot(normal, fill));
+    vec3 surface = baseColor * (0.36 + 0.67 * diffuse + 0.19 * bounce);
+    surface += vec3(0.76, 0.89, 1.0) * (0.09 * sheen + 0.065 * rimLight);
+    gl_FragColor = vec4(surface, opacity);
+    #include <colorspace_fragment>
   }`;
+
+const SATIN_BLUE_GRAY = new Color(VIZ.reference).lerp(new Color(VIZ.optical), 0.45);
 
 /** Rotation taking the frame (primary, lateral) to the world axes' frame; lateral may be skewed. */
 function frame(primary: Vector3, lateral: Vector3 | null, out: Quaternion, m = new Matrix4()): Quaternion {
@@ -121,27 +134,36 @@ export class Avatar {
 
   constructor(color: Color) {
     this.material = new ShaderMaterial({
-      uniforms: { color: { value: color.clone() }, opacity: { value: 0.3 } },
+      uniforms: { baseColor: { value: SATIN_BLUE_GRAY.clone() }, opacity: { value: 1 } },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
-      transparent: true,
-      depthWrite: false,
     });
+    this.setColor(color);
     this.root.visible = false;
     new GLTFLoader().load(modelUrl, (gltf) => {
       if (this.disposed) return;
       this.setup(gltf.scene);
     }, undefined, () => {
-      // Without the model the bones and landmarks still draw; the ghost is decoration only.
+      // Bones and landmarks still draw if the asset fails to load.
     });
   }
 
   setColor(color: Color): void {
-    (this.material.uniforms.color!.value as Color).copy(color);
+    (this.material.uniforms.baseColor!.value as Color).copy(SATIN_BLUE_GRAY).lerp(color, 0.24);
   }
 
   setOpacity(opacity: number): void {
     this.material.uniforms.opacity!.value = opacity;
+    const transparent = opacity < 1;
+    if (this.material.transparent !== transparent) {
+      this.material.transparent = transparent;
+      this.material.depthWrite = !transparent;
+      this.material.needsUpdate = true;
+    }
+  }
+
+  get solid(): boolean {
+    return this.root.visible && !this.material.transparent;
   }
 
   /** The mesh needs both ends of every mapped body segment. */
