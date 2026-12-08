@@ -106,8 +106,9 @@ Parameters live under `render:` and `quality:` in the token file (`RENDER`, `QUA
   engine reports, from `confidence-min-opacity` (0.25) at zero up to opaque, on top of the
   high/moderate/low colour. Unknown confidence stays opaque in the "unknown" colour; no value is
   invented. Inferred segments keep their own dashed, translucent style.
-- **Trajectories**: extremity trails cover the last `trail-seconds` (1.5 s). Each sample's alpha
-  eases from `trail-opacity` to zero with age, so older motion recedes without a hard cut.
+- **Trajectories**: hand and foot ribbons cover the last `trail-seconds` (1.5 s) of pose time.
+  Color runs from slate at 0 m/s to green at 4 m/s and above. Speed comes from consecutive pose
+  samples. Each sample's alpha eases to zero with age.
   Trail density follows the quality profile's `trail-samples` (60 / 120 / 240 across the
   window): faster input is thinned to that spacing rather than cut short, and the newest sample
   always moves with the limb.

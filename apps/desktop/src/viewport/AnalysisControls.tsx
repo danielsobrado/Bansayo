@@ -3,6 +3,7 @@ import {
   ANALYSIS_OVERLAYS, NO_OVERLAYS, type AnalysisOverlay, type OverlaySet,
 } from "../lib/motionAnalysis";
 import { OVERLAY_COLORS } from "./AnalysisOverlay";
+import { TRAIL_SPEED } from "./MotionRibbon";
 
 const KEY = "bansayo.analysisOverlays.v1";
 
@@ -31,7 +32,7 @@ const TITLES: Record<AnalysisOverlay, string> = {
   kickHeight: "Height of the higher ankle above the floor",
   velocity: "Hand and foot velocity arrows; the fastest limb is labelled",
   acceleration: "Hand and foot acceleration arrows",
-  trajectories: "Hand and foot paths over the last 1.5 s",
+  trajectories: "Hand and foot paths over the last 1.5 s, colored by pose-derived speed",
   symmetry: "Left versus right joint angles",
   reference: "Stored posture drawn at the subject, with distance from it",
   centerOfMass: "Whole-body estimate from segment mass tables, projected to the floor",
@@ -60,6 +61,14 @@ export function AnalysisControls({ value, onChange, onSetReference, disabled, an
           </label>
         );
       })}
+      {value.trajectories && !disabled && (
+        <p className="trajectory-scale">
+          <span>Trail speed</span>
+          <span className="mono">0</span>
+          <i aria-hidden="true" style={{ background: `linear-gradient(90deg in srgb-linear, ${TRAIL_SPEED.slow}, ${TRAIL_SPEED.fast})` }} />
+          <span className="mono">{TRAIL_SPEED.maxMps}+ m/s</span>
+        </p>
+      )}
       <button type="button" className="tool-action" disabled={disabled}
         title="Store the pose shown now as the reference posture"
         onClick={() => {

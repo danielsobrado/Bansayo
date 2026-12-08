@@ -28,9 +28,9 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 
-import { bodyColor } from "../lib/bodyColors";
 import { RENDER, VIZ } from "../styles/tokens";
-import { appendTrailSample, trailAlpha } from "./visualization";
+import { MotionRibbon } from "./MotionRibbon";
+import { appendTrailSample, type TrailSample } from "./visualization";
 import {
   alignReference, BODY_EDGES, captureReference, centerOfMass, EXTREMITIES, jointAngle,
   kickHeight, NO_OVERLAYS, referenceDeviation,
@@ -55,6 +55,8 @@ const TRAIL_SECONDS = RENDER.trailSeconds;
 /** Buffer size: the High profile's sample count, plus the newest sample. */
 const TRAIL_CAPACITY = 241;
 const STALE_SECONDS = 0.25;
+const MAX_TRACK_JUMP_M = 0.35;
+const MAX_TRACK_JUMP_SPEED = 25;
 const MIN_SPEED = 0.15; // m/s; below this the arrow is noise
 const MIN_ACCEL = 2; // m/s²
 const HUD_INTERVAL_MS = 150;
@@ -76,9 +78,8 @@ interface Track {
   lastAt: number;
   vel: Vector3;
   acc: Vector3;
-  history: { p: Vector3; t: number }[];
-  trail: Line;
-  color: Color;
+  history: TrailSample[];
+  trail: MotionRibbon;
   velArrow: ArrowHelper;
   accArrow: ArrowHelper;
 }
@@ -101,6 +102,8 @@ export class AnalysisOverlay {
   private readonly comText = label();
   private readonly speedText = label();
   private readonly tracks: Track[];
+  private sampleTime: number | null = null;
+  private refreshTracks = true;
   /** Ghost of the reference posture: screen-width lines at the ghost opacity. */
   private readonly referenceLines: LineSegments2;
   private readonly referencePositions = new Float32Array(BODY_EDGES.length * 6);
@@ -144,20 +147,15 @@ export class AnalysisOverlay {
     this.groups.centerOfMass.add(this.com, this.comLine, this.comText);
 
     this.tracks = EXTREMITIES.map((name) => {
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(new Float32Array(TRAIL_CAPACITY * 3), 3));
-      // RGBA per vertex: alpha falls with sample age (see trailAlpha).
-      geometry.setAttribute("color", new Float32BufferAttribute(new Float32Array(TRAIL_CAPACITY * 4), 4));
-      const material = new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
-      const trail = new Line(geometry, material);
-      trail.frustumCulled = false;
-      this.owned.push({ geometry, material });
+      const trail = new MotionRibbon(TRAIL_CAPACITY);
+      trail.name = name;
+      this.owned.push({ geometry: trail.geometry, material: trail.material });
       const velArrow = new ArrowHelper(new Vector3(0, 1, 0), new Vector3(), 0.1, OVERLAY_COLORS.velocity, 0.05, 0.03);
       const accArrow = new ArrowHelper(new Vector3(0, 1, 0), new Vector3(), 0.1, OVERLAY_COLORS.acceleration, 0.05, 0.03);
       this.groups.trajectories.add(trail);
       this.groups.velocity.add(velArrow);
       this.groups.acceleration.add(accArrow);
-      return { name, last: null, lastAt: 0, vel: new Vector3(), acc: new Vector3(), history: [], trail, color: new Color(bodyColor(name)), velArrow, accArrow };
+      return { name, last: null, lastAt: 0, vel: new Vector3(), acc: new Vector3(), history: [], trail, velArrow, accArrow };
     });
     this.groups.velocity.add(this.speedText);
 
@@ -178,6 +176,7 @@ export class AnalysisOverlay {
 
   set(overlays: OverlaySet): void {
     this.overlays = overlays;
+    this.refreshTracks = true;
     for (const [k, g] of Object.entries(this.groups)) g.visible = overlays[k as keyof OverlaySet];
     // Labels of hidden groups are display:none already (CSS2DRenderer); the HUD refreshes next frame.
     this.hudAt = 0;
@@ -196,6 +195,7 @@ export class AnalysisOverlay {
 
   setSize(width: number, height: number): void {
     this.labels.setSize(width, height);
+    for (const track of this.tracks) track.trail.setSize(width, height);
   }
 
   setReferenceColor(color: Color): void {
@@ -215,12 +215,19 @@ export class AnalysisOverlay {
   }
 
   /** Updates every enabled overlay from `points` (null hides them all). Call before rendering. */
-  update(points: Points | null, now: number): void {
+  update(points: Points | null, now: number, sampleTime: number | null, motionPoints = points): void {
     this.root.visible = points !== null;
     const o = this.overlays;
-    const t = now / 1000;
-    // Kinematics keep integrating while hidden so arrows are settled when switched on.
-    if (points) for (const track of this.tracks) this.track(track, points(track.name), t);
+    const time = motionPoints ? sampleTime : null;
+    // Integrate at the pose cadence, including while hidden, so playback rate and render FPS
+    // do not change the speed estimate or create duplicate points in the ribbon.
+    if (time !== this.sampleTime) {
+      for (const track of this.tracks) {
+        this.track(track, time === null ? null : motionPoints?.(track.name) ?? null, time ?? 0);
+      }
+      this.sampleTime = time;
+      this.refreshTracks = true;
+    }
     if (!points) {
       this.hud.hidden = true;
       return;
@@ -228,7 +235,10 @@ export class AnalysisOverlay {
     if (o.angles) this.updateAngles(points);
     if (o.kickHeight) this.updateKick(points);
     if (o.centerOfMass) this.updateCom(points);
-    if (o.velocity || o.acceleration || o.trajectories) this.updateTracks(t);
+    if (this.refreshTracks && (o.velocity || o.acceleration || o.trajectories)) {
+      this.updateTracks(time ?? 0);
+      this.refreshTracks = false;
+    }
     let deviation: string | null = null;
     if (o.reference) deviation = this.updateReference(points);
     if (now - this.hudAt >= HUD_INTERVAL_MS) {
@@ -333,43 +343,35 @@ export class AnalysisOverlay {
       track.history.length = 0;
       return;
     }
-    if (track.last && track.last.distanceToSquared(p) < 1e-12) {
-      if (t - track.lastAt > STALE_SECONDS) {
-        track.vel.set(0, 0, 0);
-        track.acc.set(0, 0, 0);
-      }
-      return; // same sample as last frame
-    }
     const dt = t - track.lastAt;
-    if (track.last && dt > 1e-3 && dt < STALE_SECONDS) {
+    const distance = track.last?.distanceTo(p) ?? 0;
+    // A source reset can snap a limb to its rest position within one frame.
+    const jumped = distance > MAX_TRACK_JUMP_M && distance > MAX_TRACK_JUMP_SPEED * dt;
+    let speed = 0;
+    if (track.last && dt > 1e-3 && dt < STALE_SECONDS && !jumped) {
       const prev = track.vel.clone();
       const raw = p.clone().sub(track.last).divideScalar(dt);
+      speed = raw.length();
       track.vel.lerp(raw, 0.35);
       track.acc.lerp(track.vel.clone().sub(prev).divideScalar(dt), 0.25);
     } else {
       track.vel.set(0, 0, 0);
       track.acc.set(0, 0, 0);
+      track.history.length = 0;
     }
     track.last = (track.last ?? new Vector3()).copy(p);
     track.lastAt = t;
-    appendTrailSample(track.history, p, t, this.trailSpacing, TRAIL_CAPACITY);
+    while (track.history.length && t - track.history[0]!.t > TRAIL_SECONDS) track.history.shift();
+    const head = track.history.at(-1);
+    if (!head || head.p.distanceToSquared(p) > 1e-10) {
+      appendTrailSample(track.history, p, t, speed, this.trailSpacing, TRAIL_CAPACITY);
+    }
   }
 
   private updateTracks(t: number): void {
     let fastest: Track | null = null;
     for (const track of this.tracks) {
-      while (track.history.length && t - track.history[0]!.t > TRAIL_SECONDS) track.history.shift();
-      const pos = track.trail.geometry.getAttribute("position") as Float32BufferAttribute;
-      const col = track.trail.geometry.getAttribute("color") as Float32BufferAttribute;
-      const { r, g, b } = track.color;
-      track.history.forEach(({ p, t: at }, i) => {
-        pos.setXYZ(i, p.x, p.y, p.z);
-        col.setXYZW(i, r, g, b, trailAlpha(t - at, TRAIL_SECONDS));
-      });
-      pos.needsUpdate = true;
-      col.needsUpdate = true;
-      track.trail.geometry.setDrawRange(0, track.history.length);
-      track.trail.visible = track.history.length > 1;
+      if (this.overlays.trajectories) track.trail.update(track.history, t);
 
       const at = track.last;
       const speed = track.vel.length();

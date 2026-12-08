@@ -323,7 +323,11 @@ export class MotionViewport {
       : landmarks?.root.visible ? (name) => landmarks.avatarPoint(name) : null);
     rig?.setSolidAvatar(this.avatar.solid);
     this.analysis.setOverAvatar(this.avatar.solid);
-    this.analysis.update(heatmap ? null : points, now);
+    const samplesFromRig = rig?.root.visible;
+    const poseTime = this.poseSource ? now / 1000 : (frame?.t_us ?? 0) / 1e6;
+    const sampleTime = samplesFromRig ? (fresh ? poseTime : null) : fresh3d ? fresh3d.t_us / 1e6 : null;
+    const motionPoints = samplesFromRig ? (name: string) => rig.point(name, false) : points;
+    this.analysis.update(heatmap ? null : points, now, sampleTime, heatmap ? null : motionPoints);
     this.biomechanics?.update(
       this.mode === "biomechanics" && rig?.root.visible && fresh && !this.poseSource ? pose ?? null : null,
       frame?.joints ?? [], this.ranges,

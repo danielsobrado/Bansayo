@@ -427,6 +427,11 @@
 }
 .analysis-controls h3 .subtle { font-weight: 400; text-transform: none; margin-left: var(--space-4); }
 .analysis-swatch { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; flex-shrink: 0; }
+.trajectory-scale {
+  display: flex; align-items: center; gap: var(--space-4); margin: 0;
+  color: var(--ink-2); font-size: 11px;
+}
+.trajectory-scale i { flex: 1; height: 4px; border-radius: 2px; }
 
 .visualization-select {
   max-width: 100%;

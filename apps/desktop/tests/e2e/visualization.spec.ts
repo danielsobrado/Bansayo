@@ -72,3 +72,31 @@ test("Motion Studio switches tracking evidence without rebuilding the viewport",
   await expect(canvas).toHaveAttribute("data-original-canvas", "");
   expect(errors).toEqual([]);
 });
+
+test("Motion Studio draws velocity-colored ribbons and describes their speed scale", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /THREE|shader/i.test(message.text())) errors.push(message.text());
+  });
+  await page.goto("/#/studio");
+  const canvas = page.getByRole("img", { name: /Motion skeleton/ });
+  await expect(canvas).toBeVisible();
+  await canvas.evaluate(async (_node, path) => {
+    const { MotionRibbon } = await import(/* @vite-ignore */ path);
+    MotionRibbon.prototype.onBeforeRender = function (renderer: { domElement: HTMLCanvasElement }) {
+      const { count } = this.geometry.drawRange;
+      const styles = this.geometry.getAttribute("trailStyle");
+      if (count >= 12 && styles.getX(count / 3) > 0) renderer.domElement.setAttribute("data-speed-ribbon-drawn", "");
+    };
+  }, "/src/viewport/MotionRibbon.ts");
+
+  const trajectories = page.getByRole("checkbox", { name: "Trajectories" });
+  await trajectories.check();
+  await expect(page.locator(".trajectory-scale")).toContainText("4+ m/s");
+  await page.getByLabel("Motion", { exact: true }).selectOption("front_kick");
+  await expect(canvas).toHaveAttribute("data-speed-ribbon-drawn", "");
+  await trajectories.uncheck();
+  await expect(page.locator(".trajectory-scale")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -76,12 +76,14 @@ export function trailAlpha(ageS: number, windowS: number = RENDER.trailSeconds):
   return RENDER.trailOpacity * (1 - t) * (1 - t);
 }
 
+export type TrailSample = { p: Vector3; t: number; speed: number };
+
 /**
  * Adds a trail sample, keeping stored samples at least `spacing` seconds apart: within the
  * spacing the newest sample moves to `p` instead, so the trail head stays current.
  */
 export function appendTrailSample(
-  history: { p: Vector3; t: number }[], p: Vector3, t: number, spacing: number, capacity: number,
+  history: TrailSample[], p: Vector3, t: number, speed: number, spacing: number, capacity: number,
 ): void {
   const head = history.at(-1);
   const prior = history.at(-2);
@@ -89,7 +91,8 @@ export function appendTrailSample(
   if (head && prior && head.t - prior.t < spacing) {
     head.p.copy(p);
     head.t = t;
-  } else history.push({ p: p.clone(), t });
+    head.speed = speed;
+  } else history.push({ p: p.clone(), t, speed });
   if (history.length > capacity) history.shift();
 }
 

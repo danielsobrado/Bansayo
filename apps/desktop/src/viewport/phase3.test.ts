@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Group, Vector3 } from "three";
 import type { PoseLandmarks3D } from "@contracts";
-import { appendTrailSample } from "./visualization";
+import { MotionRibbon, TRAIL_SPEED } from "./MotionRibbon";
+import { appendTrailSample, type TrailSample } from "./visualization";
 import { ImuMarkers, segmentFromSensor } from "./ImuMarkers";
 import { allRays, TriangulationRays } from "./TriangulationRays";
 const none = { profiles: [], cameras: [] };
@@ -82,16 +83,37 @@ describe("IMU markers", () => {
 
 describe("trail sampling", () => {
   it("keeps samples at least the spacing apart while the head stays current", () => {
-    const history: { p: Vector3; t: number }[] = [];
-    for (let i = 0; i <= 10; i++) appendTrailSample(history, new Vector3(i, 0, 0), i * 0.01, 0.025, 100);
+    const history: TrailSample[] = [];
+    for (let i = 0; i <= 10; i++) appendTrailSample(history, new Vector3(i, 0, 0), i * 0.01, i, 0.025, 100);
     // 0.00, 0.03, 0.06, 0.09 kept; the head moved to the newest sample at 0.10.
     expect(history.map((h) => Math.round(h.t * 100))).toEqual([0, 3, 6, 9, 10]);
     expect(history.at(-1)!.p.x).toBe(10);
+    expect(history.at(-1)!.speed).toBe(10);
   });
 
   it("drops the oldest samples beyond capacity", () => {
-    const history: { p: Vector3; t: number }[] = [];
-    for (let i = 0; i < 10; i++) appendTrailSample(history, new Vector3(), i, 0, 4);
+    const history: TrailSample[] = [];
+    for (let i = 0; i < 10; i++) appendTrailSample(history, new Vector3(), i, 0, 0, 4);
     expect(history.map((h) => h.t)).toEqual([6, 7, 8, 9]);
+  });
+
+  it("builds a connected ribbon with bounded speed colors and age-based opacity", () => {
+    const ribbon = new MotionRibbon(4);
+    const windowEnd = 1.5;
+    ribbon.update([
+      { p: new Vector3(0, 0, 0), t: 0, speed: 0 },
+      { p: new Vector3(1, 1, 0), t: 0.75, speed: TRAIL_SPEED.maxMps / 2 },
+      { p: new Vector3(1, 2, 0), t: windowEnd, speed: TRAIL_SPEED.maxMps * 2 },
+    ], windowEnd);
+    const styles = ribbon.geometry.getAttribute("trailStyle");
+    expect(ribbon.visible).toBe(true);
+    expect(ribbon.geometry.drawRange.count).toBe(12);
+    expect([styles.getX(0), styles.getX(2), styles.getX(4)]).toEqual([0, 0.5, 1]);
+    expect(styles.getY(0)).toBe(0);
+    expect(styles.getY(2)).toBeLessThan(styles.getY(4));
+    ribbon.update([], windowEnd);
+    expect(ribbon.visible).toBe(false);
+    ribbon.geometry.dispose();
+    ribbon.material.dispose();
   });
 });
