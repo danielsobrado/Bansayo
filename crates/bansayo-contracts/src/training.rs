@@ -503,6 +503,10 @@ pub enum TrainingCommand {
     SetSide,
     End,
     AckSafety,
+    /// Manual items: one more repetition, counted by hand (14 §6).
+    CountRep,
+    /// Switch the current item between automatic and manual counting; counted reps are kept.
+    SetCounting,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
@@ -517,6 +521,10 @@ pub struct TrainingCommandArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub target_position_m: Option<Vec3>,
+    /// For `set_counting`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub counting: Option<crate::CountingMode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

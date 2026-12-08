@@ -12,7 +12,9 @@ fn plan(sets: u32, reps: u32, rest_s: u32, demo: bool) -> CompiledPlan {
     CompiledPlan {
         title: "Roundhouse kick".into(),
         level: None,
-        item: ItemPlan {
+        kind: PlanKind::Technique,
+        plan_ref: None,
+        items: vec![ItemPlan {
             item_id: "main".into(),
             title: "Roundhouse kick".into(),
             technique: "taekwondo.dollyeo_chagi@1".into(),
@@ -30,7 +32,14 @@ fn plan(sets: u32, reps: u32, rest_s: u32, demo: bool) -> CompiledPlan {
             instructions: vec!["instr.kick.clear_space".into()],
             start_stance: None,
             required: [req("left"), req("right")],
-        },
+            counting: Counting::Auto,
+            reason: None,
+            duration_s: None,
+            rest: false,
+            recognisable: true,
+            step: None,
+            round: None,
+        }],
     }
 }
 
@@ -371,7 +380,7 @@ fn repeat_and_skip_item_and_set_side() {
 #[test]
 fn strike_limit_notices() {
     let mut p = plan(1, 20, 0, false);
-    p.item.max_reps_per_set = 30;
+    p.items[0].max_reps_per_set = 30;
     let (mut e, _) = ExerciseEngine::new(
         p,
         SessionContext {
@@ -486,7 +495,7 @@ fn property_any_command_sequence_leaves_a_defined_state() {
 #[test]
 fn start_stance_gate_falls_back_to_stillness() {
     let mut p = plan(1, 2, 0, false);
-    p.item.start_stance = Some("taekwondo.gyeorugi_junbi".into());
+    p.items[0].start_stance = Some("taekwondo.gyeorugi_junbi".into());
     let mut r = Run::new(p, true).active();
     assert_eq!(r.sub(), Some(SubState::WaitingStance));
     // Moving: no arming, and movement is not counted.

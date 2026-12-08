@@ -145,7 +145,7 @@ impl Session {
             strikes_per_session: cfg.strikes_per_session,
             session_minutes: cfg.session_minutes,
             plan_problems: vec![],
-            safety_acked: setup.safety_acked.contains(&plan.item.technique),
+            safety_acked: setup.safety_acked.contains(&plan.items[0].technique),
             recording: setup.recording,
             capability_profile: setup.capability_profile,
             live_observables: vec![],
@@ -153,7 +153,7 @@ impl Session {
             tracking_config_id: setup.tracking_config_id.clone(),
             stance: setup.stance,
         };
-        let slow = plan.item.stage == PracticeStage::Slow;
+        let slow = plan.items[0].stage == PracticeStage::Slow;
         let level = crate::content::plan::coaching(&setup.plan, setup.coaching);
         let (engine, events) = ExerciseEngine::new(plan, ctx, t_us);
         let side = engine.side();

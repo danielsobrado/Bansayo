@@ -349,3 +349,198 @@ fn programs_schedule_known_workouts() {
         ["out_of_range", "unknown_workout"]
     );
 }
+
+mod runs {
+    use super::*;
+    use crate::content::plan::compile_workout_v2;
+    use crate::exercise::{ExerciseEngine, SessionContext};
+    use TrainingCommand as C;
+
+    fn ctx() -> SessionContext {
+        SessionContext {
+            session_id: SessionId::new("20261208T120000Z-abcd").unwrap(),
+            athlete_id: AthleteId::new("ana").unwrap(),
+            countdown_ms: 3000,
+            pause_after_tracking_loss_ms: 3000,
+            strikes_per_session: 400,
+            session_minutes: 90,
+            plan_problems: vec![],
+            safety_acked: true,
+            recording: RecordingFlags::default(),
+            capability_profile: CapabilityProfileId::Basic,
+            live_observables: vec![],
+            metric_availability: vec![],
+            tracking_config_id: "t".into(),
+            stance: None,
+        }
+    }
+
+    struct Run {
+        e: ExerciseEngine,
+        t: u64,
+        events: Vec<TrainingEvent>,
+    }
+
+    impl Run {
+        fn new(def: &WorkoutV2, live: bool) -> Self {
+            let (lib, ex) = (testkit::library(), exercises());
+            let catalog = Catalog {
+                library: &lib,
+                exercises: &ex,
+            };
+            let (plan, _) = compile_workout_v2(def, catalog, None, &|_| live).unwrap();
+            let (e, events) = ExerciseEngine::new(plan, ctx(), 0);
+            Self { e, t: 0, events }
+        }
+        fn secs(&mut self, s: u64) {
+            for _ in 0..s * 10 {
+                self.t += 100_000;
+                let ev = self.e.tick(self.t);
+                self.events.extend(ev);
+            }
+        }
+        fn cmd(&mut self, c: C, args: TrainingCommandArgs) -> bool {
+            self.e
+                .command(self.t, c, &args)
+                .map(|ev| self.events.extend(ev))
+                .is_ok()
+        }
+        fn count(&self, kind: &str) -> usize {
+            self.events.iter().filter(|e| e.event_type == kind).count()
+        }
+        fn state(&self) -> TrainingState {
+            self.e.state()
+        }
+    }
+
+    #[test]
+    fn nested_repeat_workout_runs_to_completed_on_the_clock_and_by_hand() {
+        let mut r = Run::new(&sample(), false);
+        assert_eq!(
+            r.state().phase,
+            SessionPhase::Ready,
+            "no technique: tracking and safety gates pass"
+        );
+        assert!(r.cmd(C::Start, Default::default()));
+        r.secs(3);
+        assert_eq!(r.state().phase, SessionPhase::Active);
+        assert_eq!(r.state().current.unwrap().counts.unit, CountUnit::Seconds);
+        assert!(
+            !r.cmd(C::CountRep, Default::default()),
+            "timed items are not counted"
+        );
+        r.secs(300);
+        for round in 0..3 {
+            for _ in 0..30 {
+                assert!(r.cmd(C::CountRep, Default::default()), "round {round}");
+            }
+            assert_eq!(r.state().phase, SessionPhase::Resting);
+            r.secs(60);
+        }
+        assert_eq!(r.state().current.unwrap().exercise.side, Some(Side::Left));
+        r.secs(60);
+        let s = r.state();
+        assert_eq!(s.phase, SessionPhase::Completed);
+        assert_eq!(r.count("item_completed"), 96);
+        assert_eq!(r.count("rep_counted"), 90);
+        assert_eq!(s.plan.kind, PlanKind::Workout);
+        assert_eq!(
+            s.plan.plan_ref.as_deref(),
+            Some("muay_thai.workout.jab_cross_teep@1")
+        );
+    }
+
+    #[test]
+    fn pause_inside_a_timed_item_keeps_its_position_and_time() {
+        let mut r = Run::new(&sample(), false);
+        r.cmd(C::Start, Default::default());
+        r.secs(3 + 100);
+        assert!(r.cmd(C::Pause, Default::default()));
+        r.secs(500);
+        assert!(r.cmd(C::Resume, Default::default()));
+        let current = r.state().current.unwrap();
+        assert_eq!(
+            (current.item_id.as_str(), current.counts.done),
+            ("warmup", 100)
+        );
+        r.secs(200);
+        assert_eq!(r.state().current.unwrap().item_id, "jab");
+        assert_eq!(r.state().position.round, Some(0));
+    }
+
+    #[test]
+    fn switching_auto_to_manual_mid_set_keeps_the_count() {
+        let mut def = sample();
+        def.steps = vec![Step::Exercise(ExerciseStep {
+            id: "kick".into(),
+            exercise: "taekwondo.ap_chagi".into(),
+            side: Some(StepSide::Right),
+            target: StepTarget::Reps { reps: 3 },
+            sets: None,
+            rest_s: None,
+            time_cap_s: None,
+            overrides: None,
+        })];
+        let mut r = Run::new(&def, true);
+        let manual = || TrainingCommandArgs {
+            counting: Some(CountingMode::Manual),
+            ..Default::default()
+        };
+        let auto = || TrainingCommandArgs {
+            counting: Some(CountingMode::Auto),
+            ..Default::default()
+        };
+        // Tracking is not fed in this test, so the auto item waits in `preparing`.
+        assert_eq!(r.state().phase, SessionPhase::Preparing);
+        let mut blind = Run::new(&def, false);
+        assert_eq!(
+            blind.state().phase,
+            SessionPhase::Ready,
+            "manual fallback needs no tracking"
+        );
+        blind.cmd(C::Start, Default::default());
+        blind.secs(3);
+        assert!(blind.cmd(C::CountRep, Default::default()));
+        assert!(
+            blind.cmd(C::SetCounting, auto()),
+            "a technique may switch to auto"
+        );
+        assert!(blind.e.recognition_context().counting);
+        assert!(
+            !blind.cmd(C::CountRep, Default::default()),
+            "auto items are not counted by hand"
+        );
+        assert!(blind.cmd(C::SetCounting, manual()));
+        assert!(blind.cmd(C::CountRep, Default::default()));
+        assert_eq!(
+            blind.state().current.unwrap().counts.done,
+            2,
+            "reps survive the switch"
+        );
+        assert!(blind.cmd(C::CountRep, Default::default()));
+        assert_eq!(blind.state().phase, SessionPhase::Completed);
+        assert!(
+            !r.cmd(C::SetCounting, manual()),
+            "not before the set is open"
+        );
+    }
+
+    #[test]
+    fn rest_items_can_be_skipped_and_cannot_be_repeated() {
+        let mut def = sample();
+        def.steps.truncate(2);
+        if let Step::Repeat(r) = &mut def.steps[1] {
+            r.count = 1;
+        }
+        let mut r = Run::new(&def, false);
+        r.cmd(C::Start, Default::default());
+        r.secs(3 + 300);
+        for _ in 0..30 {
+            r.cmd(C::CountRep, Default::default());
+        }
+        assert_eq!(r.state().phase, SessionPhase::Resting);
+        assert!(!r.cmd(C::RepeatItem, Default::default()));
+        assert!(r.cmd(C::SkipRest, Default::default()));
+        assert_eq!(r.state().phase, SessionPhase::Completed);
+    }
+}

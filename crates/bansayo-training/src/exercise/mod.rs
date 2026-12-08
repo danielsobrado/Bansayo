@@ -1,8 +1,9 @@
 //! `ExerciseEngine` (06 §2): session lifecycle and readiness (03 §1), the item machine (06 §3),
-//! commands (06 §7), events (06 §8), timers and limits (06 §9). A `technique` plan runs as a
-//! one-block, one-item workout. Pure: time is only what the inputs carry.
+//! commands (06 §7), events (06 §8), timers and limits (06 §9). A plan is a list of items run in
+//! order (14 §6); a `technique` plan is a one-item list. Pure: time is only what the inputs carry.
 use crate::evidence::reason;
 use crate::observables::ObservableFrame;
+pub use crate::workflow::Counting;
 use bansayo_contracts::*;
 use serde_json::{Value, json};
 
@@ -33,13 +34,29 @@ pub struct ItemPlan {
     pub start_stance: Option<String>,
     /// Required observables per active side `[left, right]`, as catalogue indices.
     pub required: [Vec<Option<usize>>; 2],
+    /// How the item is counted (14 W5); `timed` items end on the clock.
+    pub counting: Counting,
+    /// Why a reps item is counted by hand.
+    pub reason: Option<Reason>,
+    /// Seconds on the clock for timed items and rests.
+    pub duration_s: Option<u32>,
+    /// A rest step: runs as `resting` for `duration_s`.
+    pub rest: bool,
+    /// A technique with a recognition definition, so counting may be automatic.
+    pub recognisable: bool,
+    /// Source step id and innermost repeat iteration, for the plan position.
+    pub step: Option<String>,
+    pub round: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledPlan {
     pub title: String,
     pub level: Option<u32>,
-    pub item: ItemPlan,
+    pub kind: PlanKind,
+    pub plan_ref: Option<ContentRef>,
+    /// At least one.
+    pub items: Vec<ItemPlan>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -84,6 +101,14 @@ pub const STILL_US: u64 = 500_000;
 #[derive(Debug, Clone)]
 pub struct ExerciseEngine {
     plan: CompiledPlan,
+    /// Index of the current item.
+    item: usize,
+    /// The current item has started (its `item_started` was emitted).
+    item_open: bool,
+    /// Duration of the current rest: between sets, or a rest item.
+    rest_us: u64,
+    /// Start of the current set, for timed items; moves with pauses.
+    set_t: u64,
     ctx: SessionContext,
     phase: SessionPhase,
     sub: Option<SubState>,
@@ -127,6 +152,13 @@ fn side_index(s: Side) -> usize {
     usize::from(s == Side::Right)
 }
 
+fn first_side(i: &ItemPlan) -> Side {
+    match i.side {
+        PlanSide::Left => Side::Left,
+        PlanSide::Right | PlanSide::Alternate => Side::Right,
+    }
+}
+
 fn other(s: Side) -> Side {
     if s == Side::Left {
         Side::Right
@@ -138,13 +170,14 @@ fn other(s: Side) -> Side {
 impl ExerciseEngine {
     /// A new session in `preparing`, with its `session_started` event.
     pub fn new(plan: CompiledPlan, ctx: SessionContext, t_us: u64) -> (Self, Vec<TrainingEvent>) {
-        let side = match plan.item.side {
-            PlanSide::Left => Side::Left,
-            PlanSide::Right | PlanSide::Alternate => Side::Right,
-        };
+        let side = first_side(&plan.items[0]);
         let mut e = Self {
-            sets_target: plan.item.sets,
+            sets_target: plan.items[0].sets,
             plan,
+            item: 0,
+            item_open: false,
+            rest_us: 0,
+            set_t: t_us,
             ctx,
             phase: SessionPhase::Preparing,
             sub: None,
@@ -178,35 +211,44 @@ impl ExerciseEngine {
         let mut out = vec![e.event(
             "session_started",
             json!({
-                "plan": { "kind": "technique", "title": e.plan.title, "technique": e.plan.item.technique,
-                          "sets": e.plan.item.sets, "reps": e.target_reps(), "rest_s": e.plan.item.rest_s },
+                "plan": { "kind": e.plan.kind, "ref": e.plan.plan_ref, "title": e.plan.title,
+                          "items": e.plan.items.len(), "technique": e.it().technique,
+                          "sets": e.it().sets, "reps": e.target_reps(), "rest_s": e.it().rest_s },
                 "capability_profile": e.ctx.capability_profile,
                 "tracking_config_id": e.ctx.tracking_config_id,
             }),
         )];
-        if e.plan.item.reps > e.plan.item.max_reps_per_set {
+        if e.it().reps > e.it().max_reps_per_set {
             out.push(e.event(
                 "safety_notice",
                 json!({ "code": "reps_capped", "key": "safety.reps_capped",
-                        "limit": e.plan.item.max_reps_per_set }),
+                        "limit": e.it().max_reps_per_set }),
             ));
         }
         out.extend(e.readiness_transition());
         (e, out)
     }
 
+    fn it(&self) -> &ItemPlan {
+        &self.plan.items[self.item]
+    }
+
     fn target_reps(&self) -> u32 {
-        self.plan.item.reps.min(self.plan.item.max_reps_per_set)
+        self.it().reps.min(self.it().max_reps_per_set)
+    }
+
+    fn timed(&self) -> bool {
+        self.it().counting == Counting::Timed
     }
 
     fn position(&self) -> PlanPosition {
-        let started = self.set_index > 0;
+        let started = self.item_open;
         PlanPosition {
             block: started.then_some(0),
-            item: started.then_some(0),
+            item: started.then_some(self.item as u32),
             set: started.then_some(self.set_index),
-            round: None,
-            step: None,
+            round: started.then(|| self.it().round).flatten(),
+            step: started.then(|| self.it().step.clone()).flatten(),
         }
     }
 
@@ -236,9 +278,10 @@ impl ExerciseEngine {
 
     pub fn recognition_context(&self) -> RecognitionContext {
         RecognitionContext {
-            technique: self.plan.item.technique.clone(),
+            technique: self.it().technique.clone(),
             side: self.side,
             counting: self.phase == SessionPhase::Active
+                && self.it().counting == Counting::Auto
                 && matches!(
                     self.sub,
                     Some(SubState::Armed | SubState::InRep | SubState::BetweenReps)
@@ -298,7 +341,7 @@ impl ExerciseEngine {
             ),
             gate(
                 "tracking_minimum",
-                tracking,
+                tracking || self.it().counting != Counting::Auto,
                 true,
                 vec![reason(
                     "not_observed",
@@ -324,7 +367,7 @@ impl ExerciseEngine {
                 true,
                 vec![reason(
                     "safety_not_acknowledged",
-                    Some(&self.plan.item.technique),
+                    Some(&self.it().technique),
                     "Read and acknowledge the safety notes.",
                 )],
             ),
@@ -345,7 +388,7 @@ impl ExerciseEngine {
     }
 
     fn required(&self) -> &[Option<usize>] {
-        &self.plan.item.required[side_index(self.side)]
+        &self.it().required[side_index(self.side)]
     }
 
     /// Feeds one tick's observables.
@@ -383,7 +426,10 @@ impl ExerciseEngine {
             self.back_since = None;
             return self.resume("tracking_restored");
         }
-        if self.phase != SessionPhase::Active || !self.set_open {
+        if self.phase != SessionPhase::Active
+            || !self.set_open
+            || self.it().counting != Counting::Auto
+        {
             return vec![];
         }
         let none = !a.iter().any(|x| *x);
@@ -431,7 +477,7 @@ impl ExerciseEngine {
             Some(SubState::InRep) => {
                 if !all {
                     let since = *self.missing_since.get_or_insert(now);
-                    if now - since > self.plan.item.max_gap_us {
+                    if now - since > self.it().max_gap_us {
                         return self.lose(missing);
                     }
                 } else {
@@ -462,7 +508,7 @@ impl ExerciseEngine {
 
     /// The set's first armed state: the start-stance gate when the technique has a start stance.
     fn ready_sub(&self) -> SubState {
-        if self.plan.item.start_stance.is_some() {
+        if self.it().start_stance.is_some() {
             SubState::WaitingStance
         } else {
             SubState::Armed
@@ -479,7 +525,7 @@ impl ExerciseEngine {
                 self.set_sub(SubState::Armed);
                 vec![self.event(
                     "stance_ready",
-                    json!({ "stance": self.plan.item.start_stance, "assessed": false, "rule": "stillness" }),
+                    json!({ "stance": self.it().start_stance, "assessed": false, "rule": "stillness" }),
                 )]
             }
             _ => vec![],
@@ -523,15 +569,16 @@ impl ExerciseEngine {
         match self.phase {
             SessionPhase::Countdown if self.now - self.phase_t >= self.ctx.countdown_ms * 1000 => {
                 self.enter(SessionPhase::Active);
-                out.push(self.event("item_started", json!({ "item_id": self.plan.item.item_id, "technique": self.plan.item.technique, "target": { "reps": self.target_reps(), "sets": self.sets_target } })));
-                out.extend(self.start_set());
+                out.extend(self.start_item());
             }
-            SessionPhase::Resting
-                if self.now - self.phase_t >= u64::from(self.plan.item.rest_s) * 1_000_000 =>
-            {
+            SessionPhase::Resting if self.now - self.phase_t >= self.rest_us => {
                 out.push(self.event("rest_ended", json!({})));
                 self.enter(SessionPhase::Active);
-                out.extend(self.start_set());
+                if self.it().rest {
+                    out.extend(self.finish_item("completed"));
+                } else {
+                    out.extend(self.start_set());
+                }
             }
             SessionPhase::Active => {
                 if self.sub == Some(SubState::BetweenReps)
@@ -539,7 +586,15 @@ impl ExerciseEngine {
                 {
                     self.set_sub(SubState::Armed);
                 }
-                if let Some(cap) = self.plan.item.time_cap_s
+                if let Some(d) = self.it().duration_s
+                    && self.timed()
+                    && self.set_open
+                    && self.now - self.set_t >= u64::from(d) * 1_000_000
+                {
+                    self.recorded += 1;
+                    out.extend(self.finish_set("completed"));
+                }
+                if let Some(cap) = self.it().time_cap_s
                     && self.set_open
                     && self.now - self.phase_t >= u64::from(cap) * 1_000_000
                 {
@@ -557,8 +612,52 @@ impl ExerciseEngine {
         out
     }
 
+    /// Opens the current item: a rest item rests, any other starts its first set.
+    fn start_item(&mut self) -> Vec<TrainingEvent> {
+        let it = self.it();
+        let target = match it.duration_s {
+            Some(d) => json!({ "duration_s": d, "sets": it.sets }),
+            None => json!({ "reps": self.target_reps(), "sets": self.sets_target }),
+        };
+        let data = json!({ "item_id": it.item_id, "technique": it.technique, "target": target,
+                           "counting": it.counting, "reason": it.reason, "step": it.step });
+        let mut out = vec![self.event("item_started", data)];
+        self.item_open = true;
+        if let (true, Some(d)) = (self.it().rest, self.it().duration_s) {
+            self.rest_us = u64::from(d) * 1_000_000;
+            self.enter(SessionPhase::Resting);
+            out.push(self.event("rest_started", json!({ "duration_s": d })));
+        } else {
+            out.extend(self.start_set());
+        }
+        out
+    }
+
+    /// Closes the current item and opens the next, or completes the plan.
+    fn finish_item(&mut self, status: &str) -> Vec<TrainingEvent> {
+        self.sub = None;
+        self.set_open = false;
+        let mut out = vec![self.event(
+            "item_completed",
+            json!({ "item_id": self.it().item_id, "status": status }),
+        )];
+        if self.item + 1 < self.plan.items.len() {
+            self.item += 1;
+            self.sets_done = 0;
+            self.set_index = 0;
+            self.sets_target = self.it().sets;
+            self.side = first_side(self.it());
+            self.rev += 1;
+            out.extend(self.start_item());
+        } else {
+            out.push(self.event("block_completed", json!({ "block": 0 })));
+            out.extend(self.close(SessionPhase::Completed, "plan_finished"));
+        }
+        out
+    }
+
     fn start_set(&mut self) -> Vec<TrainingEvent> {
-        if self.plan.item.side == PlanSide::Alternate && self.set_index > 0 {
+        if self.it().side == PlanSide::Alternate && self.set_index > 0 {
             self.side = other(self.side);
         }
         self.set_index += 1;
@@ -568,16 +667,19 @@ impl ExerciseEngine {
         self.missing_since = None;
         self.lost_since = None;
         self.back_since = None;
-        self.sub = Some(if self.plan.item.has_demo && self.set_index == 1 {
-            SubState::Prompting
+        self.set_t = self.now;
+        self.sub = if self.it().counting != Counting::Auto {
+            None
+        } else if self.it().has_demo && self.set_index == 1 {
+            Some(SubState::Prompting)
         } else {
-            self.ready_sub()
-        });
+            Some(self.ready_sub())
+        };
         self.sub_t = self.now;
         vec![self.event(
             "set_started",
             json!({ "set_index": self.set_index, "side": self.side, "target": { "reps": self.target_reps() },
-                    "technique": self.plan.item.technique, "stage": self.plan.item.stage }),
+                    "technique": self.it().technique, "stage": self.it().stage }),
         )]
     }
 
@@ -598,17 +700,16 @@ impl ExerciseEngine {
             return out;
         }
         if self.sets_done >= self.sets_target || status == "skipped" {
+            out.extend(self.finish_item(if status == "skipped" {
+                "skipped"
+            } else {
+                "completed"
+            }));
+        } else if self.it().rest_s > 0 {
             self.sub = None;
-            out.push(self.event("item_completed", json!({ "item_id": self.plan.item.item_id, "status": if status == "skipped" { "skipped" } else { "completed" } })));
-            out.push(self.event("block_completed", json!({ "block": 0 })));
-            out.extend(self.close(SessionPhase::Completed, "plan_finished"));
-        } else if self.plan.item.rest_s > 0 {
-            self.sub = None;
+            self.rest_us = u64::from(self.it().rest_s) * 1_000_000;
             self.enter(SessionPhase::Resting);
-            out.push(self.event(
-                "rest_started",
-                json!({ "duration_s": self.plan.item.rest_s }),
-            ));
+            out.push(self.event("rest_started", json!({ "duration_s": self.it().rest_s })));
         } else {
             out.extend(self.start_set());
         }
@@ -637,6 +738,8 @@ impl ExerciseEngine {
     fn resume(&mut self, cause: &str) -> Vec<TrainingEvent> {
         let (back, elapsed) = self.paused_from.take().unwrap_or((SessionPhase::Active, 0));
         self.paused_by_loss = false;
+        // Timed sets do not run while paused.
+        self.set_t += self.now - self.phase_t;
         self.enter(back);
         // Timers continue where they stopped.
         self.phase_t = self.now - elapsed.min(self.now);
@@ -702,7 +805,7 @@ impl ExerciseEngine {
 
     /// Whether a repetition result would be counted now.
     pub fn accepts_results(&self) -> bool {
-        self.phase == SessionPhase::Active && self.set_open
+        self.phase == SessionPhase::Active && self.set_open && self.it().counting == Counting::Auto
     }
 
     pub(crate) fn in_phase(&self, id: &str) -> bool {
@@ -748,8 +851,8 @@ impl ExerciseEngine {
                         "reached_phase": r.repetition.reached_phase, "result": r }),
             )
         }];
-        let strike_family = self.plan.item.family.starts_with("kick.")
-            || self.plan.item.family.starts_with("knee.");
+        let strike_family =
+            self.it().family.starts_with("kick.") || self.it().family.starts_with("knee.");
         if counted && strike_family {
             self.strikes += 1;
             let limit = self.ctx.strikes_per_session;
@@ -762,7 +865,7 @@ impl ExerciseEngine {
         }
         self.phase_id = None;
         if self.done >= self.target_reps() {
-            let status = if self.plan.item.reps > self.plan.item.max_reps_per_set {
+            let status = if self.it().reps > self.it().max_reps_per_set {
                 "capped"
             } else {
                 "completed"
@@ -801,22 +904,41 @@ impl ExerciseEngine {
             C::Pause => matches!(p, P::Active | P::Resting),
             C::Resume => p == P::Paused,
             C::SkipRest => p == P::Resting,
-            C::SkipItem | C::RepeatItem => matches!(p, P::Active | P::Resting),
+            C::SkipItem => matches!(p, P::Active | P::Resting),
+            C::RepeatItem => matches!(p, P::Active | P::Resting) && !self.it().rest,
             C::SkipDemo => p == P::Active && self.sub == Some(SubState::Prompting),
             C::SetSide => {
                 p == P::Active
                     && matches!(self.sub, Some(SubState::Armed | SubState::BetweenReps))
                     && args
                         .side
-                        .is_some_and(|s| self.plan.item.sides_allowed.contains(&s))
+                        .is_some_and(|s| self.it().sides_allowed.contains(&s))
             }
             C::End => !self.finished(),
+            // Every technique the plan recognises needs its safety notes acknowledged.
             C::AckSafety => {
                 p == P::Preparing
-                    && args
-                        .content_refs
-                        .as_ref()
-                        .is_some_and(|r| r.contains(&self.plan.item.technique))
+                    && args.content_refs.as_ref().is_some_and(|r| {
+                        self.plan
+                            .items
+                            .iter()
+                            .filter(|i| i.recognisable)
+                            .all(|i| r.contains(&i.technique))
+                    })
+            }
+            C::CountRep => {
+                p == P::Active && self.set_open && self.it().counting == Counting::Manual
+            }
+            C::SetCounting => {
+                p == P::Active
+                    && self.set_open
+                    && match args.counting {
+                        Some(CountingMode::Manual) => self.it().counting == Counting::Auto,
+                        Some(CountingMode::Auto) => {
+                            self.it().counting == Counting::Manual && self.it().recognisable
+                        }
+                        None => false,
+                    }
             }
         };
         if !valid {
@@ -835,6 +957,11 @@ impl ExerciseEngine {
             }
             C::Pause => out.extend(self.pause("command")),
             C::Resume => out.extend(self.resume("command")),
+            C::SkipRest | C::SkipItem if self.it().rest => {
+                out.push(self.event("rest_ended", json!({ "skipped": true })));
+                self.enter(P::Active);
+                out.extend(self.finish_item("skipped"));
+            }
             C::SkipRest => {
                 out.push(self.event("rest_ended", json!({ "skipped": true })));
                 self.enter(P::Active);
@@ -868,6 +995,38 @@ impl ExerciseEngine {
                 self.ctx.safety_acked = true;
                 out.extend(self.readiness_transition());
             }
+            C::CountRep => {
+                self.done += 1;
+                self.recorded += 1;
+                out.push(self.event(
+                    "rep_counted",
+                    json!({ "origin": "manual", "count": self.done, "side": self.side }),
+                ));
+                if self.done >= self.target_reps() {
+                    out.extend(self.finish_set("completed"));
+                }
+            }
+            C::SetCounting => {
+                let auto = args.counting == Some(CountingMode::Auto);
+                let item = &mut self.plan.items[self.item];
+                item.counting = if auto {
+                    Counting::Auto
+                } else {
+                    Counting::Manual
+                };
+                item.reason = (!auto)
+                    .then(|| reason("manual_requested", None, "Counted by hand, as you asked."));
+                self.lost_since = None;
+                self.missing_since = None;
+                self.phase_id = None;
+                self.sub = auto.then_some(SubState::Armed);
+                self.sub_t = self.now;
+                self.rev += 1;
+                out.push(self.event(
+                    "counting_changed",
+                    json!({ "counting": self.it().counting, "count": self.done }),
+                ));
+            }
         }
         Ok(out)
     }
@@ -884,13 +1043,19 @@ impl ExerciseEngine {
             SessionPhase::Resting => Some(Timer {
                 kind: TimerKind::Rest,
                 started_t_us: self.phase_t,
-                duration_ms: Some(u64::from(self.plan.item.rest_s) * 1000),
+                duration_ms: Some(self.rest_us / 1000),
                 elapsed_ms: elapsed,
+            }),
+            SessionPhase::Active if self.timed() => Some(Timer {
+                kind: TimerKind::Item,
+                started_t_us: self.set_t,
+                duration_ms: self.it().duration_s.map(|d| u64::from(d) * 1000),
+                elapsed_ms: (self.now - self.set_t) / 1000,
             }),
             SessionPhase::Active => Some(Timer {
                 kind: TimerKind::Item,
                 started_t_us: self.phase_t,
-                duration_ms: self.plan.item.time_cap_s.map(|c| u64::from(c) * 1000),
+                duration_ms: self.it().time_cap_s.map(|c| u64::from(c) * 1000),
                 elapsed_ms: elapsed,
             }),
             _ => None,
@@ -902,7 +1067,26 @@ impl ExerciseEngine {
     }
 
     pub fn state(&self) -> TrainingState {
-        let started = self.set_index > 0;
+        let started = self.item_open;
+        let it = self.it();
+        let counts = if let Some(d) = it.duration_s.filter(|_| it.counting == Counting::Timed) {
+            let elapsed = match self.phase {
+                SessionPhase::Resting => self.now - self.phase_t,
+                SessionPhase::Active => self.now - self.set_t,
+                _ => 0,
+            };
+            Counts {
+                done: ((elapsed / 1_000_000) as u32).min(d),
+                target: Some(d),
+                unit: CountUnit::Seconds,
+            }
+        } else {
+            Counts {
+                done: self.done,
+                target: Some(self.target_reps()),
+                unit: CountUnit::Reps,
+            }
+        };
         TrainingState {
             session_id: self.ctx.session_id.clone(),
             athlete_id: self.ctx.athlete_id.clone(),
@@ -910,8 +1094,8 @@ impl ExerciseEngine {
             last_event_seq: self.seq,
             phase: self.phase,
             plan: PlanSummary {
-                kind: PlanKind::Technique,
-                plan_ref: None,
+                kind: self.plan.kind,
+                plan_ref: self.plan.plan_ref.clone(),
                 title: self.plan.title.clone(),
                 level: self.plan.level,
             },
@@ -924,13 +1108,17 @@ impl ExerciseEngine {
                     SessionPhase::Countdown | SessionPhase::Ready | SessionPhase::Preparing
                 ))
             .then(|| CurrentItem {
-                item_id: self.plan.item.item_id.clone(),
-                title: self.plan.item.title.clone(),
+                item_id: it.item_id.clone(),
+                title: it.title.clone(),
                 exercise: ExerciseSummary {
-                    kind: PlanKind::Technique,
-                    exercise_ref: self.plan.item.technique.clone(),
+                    kind: if it.recognisable {
+                        PlanKind::Technique
+                    } else {
+                        PlanKind::Free
+                    },
+                    exercise_ref: it.technique.clone(),
                     side: Some(self.side),
-                    stage: Some(self.plan.item.stage),
+                    stage: Some(it.stage),
                     stance: self.ctx.stance,
                 },
                 sub_state: if self.phase == SessionPhase::Active {
@@ -939,11 +1127,7 @@ impl ExerciseEngine {
                     None
                 },
                 phase_id: self.phase_id.clone(),
-                counts: Counts {
-                    done: self.done,
-                    target: Some(self.target_reps()),
-                    unit: CountUnit::Reps,
-                },
+                counts,
                 sets: SetCounts {
                     done: self.sets_done,
                     target: self.sets_target,
@@ -953,9 +1137,7 @@ impl ExerciseEngine {
                 targets: vec![],
                 expected_steps: vec![],
                 reference_id: None,
-                instructions: self
-                    .plan
-                    .item
+                instructions: it
                     .instructions
                     .iter()
                     .map(|k| TextRef {

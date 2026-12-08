@@ -69,7 +69,8 @@ pub fn overlay(defaults: &StepDefaults, own: Option<&StepDefaults>) -> StepDefau
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Counting {
     Auto,
     Manual,

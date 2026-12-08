@@ -1,13 +1,17 @@
 //! The one execution path (06 §1): a technique plan becomes a one-block, one-item workout,
 //! which compiles into the exercise engine's plan.
 use super::compile::{CompiledTechnique, compile_technique, resolve};
+use super::types::TechniqueDef;
 use super::types::{Names, Status};
 use super::validate::{Library, problem};
-use crate::exercise::{CompiledPlan, ItemPlan};
+use crate::exercise::{CompiledPlan, Counting, ItemPlan};
+use crate::workflow::{Catalog, Resolved, expand, validate_workout};
 use bansayo_contracts::{
-    CoachingLevel, ContentProblem, Plan, PlanSide, PracticeStage, Side, Stance, TechniquePlan,
+    CoachingLevel, ContentProblem, ContentRef, Plan, PlanKind, PlanSide, PracticeStage, Side,
+    Stance, StepSide, StepTarget, TechniquePlan, WorkoutV2,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub const WORKOUT_SCHEMA: &str = "bansayo.workout/v1";
@@ -169,21 +173,8 @@ pub fn compile_workout(
         lib.techniques.insert(d.id.clone(), d);
     }
     let def = &lib.techniques[&p.technique];
-    let mut sides: [Option<Arc<CompiledTechnique>>; 2] = [None, None];
-    let mut distractors: [Vec<Arc<CompiledTechnique>>; 2] = [vec![], vec![]];
-    for s in [Side::Left, Side::Right] {
-        if def.sides.contains(&s) {
-            sides[side_index(s)] = Some(Arc::new(compile_technique(def, s, stance, &lib)?));
-            for c in &def.confusable_with {
-                if let Some(other) = lib.techniques.get(c)
-                    && other.sides.contains(&s)
-                    && let Ok(t) = compile_technique(other, s, stance, &lib)
-                {
-                    distractors[side_index(s)].push(Arc::new(t));
-                }
-            }
-        }
-    }
+    let techniques = plan_techniques(def, &lib, stance)?;
+    let sides = &techniques.sides;
     let wanted = match p.side {
         PlanSide::Left => vec![Side::Left],
         PlanSide::Right => vec![Side::Right],
@@ -213,12 +204,6 @@ pub fn compile_workout(
             "a plan needs slow or normal practice",
         )]);
     };
-    let required = |s: Side| {
-        def.required_observables
-            .iter()
-            .map(|o| resolve(o, None, s, stance, def.mirror_signed).index)
-            .collect::<Vec<_>>()
-    };
     let item_plan = ItemPlan {
         item_id: item.id.clone(),
         title: def.names.display.clone(),
@@ -236,15 +221,151 @@ pub fn compile_workout(
         max_gap_us: u64::from(def.max_gap_ms.unwrap_or(80)) * 1000,
         instructions: def.instructions.clone(),
         start_stance: def.start_stance.clone(),
-        required: [required(Side::Left), required(Side::Right)],
+        required: required(def, stance),
+        counting: Counting::Auto,
+        reason: None,
+        duration_s: None,
+        rest: false,
+        recognisable: true,
+        step: None,
+        round: None,
     };
     Ok((
         CompiledPlan {
             title: w.names.display.clone(),
             level: None,
-            item: item_plan,
+            kind: PlanKind::Technique,
+            plan_ref: None,
+            items: vec![item_plan],
         },
-        PlanTechniques { sides, distractors },
+        techniques,
+    ))
+}
+
+/// A technique compiled for each side it allows, with its `confusable_with` distractors.
+fn plan_techniques(
+    def: &TechniqueDef,
+    lib: &Library,
+    stance: Option<Stance>,
+) -> Result<PlanTechniques, Vec<ContentProblem>> {
+    let mut sides: [Option<Arc<CompiledTechnique>>; 2] = [None, None];
+    let mut distractors: [Vec<Arc<CompiledTechnique>>; 2] = [vec![], vec![]];
+    for s in [Side::Left, Side::Right] {
+        if def.sides.contains(&s) {
+            sides[side_index(s)] = Some(Arc::new(compile_technique(def, s, stance, lib)?));
+            for c in &def.confusable_with {
+                if let Some(other) = lib.techniques.get(c)
+                    && other.sides.contains(&s)
+                    && let Ok(t) = compile_technique(other, s, stance, lib)
+                {
+                    distractors[side_index(s)].push(Arc::new(t));
+                }
+            }
+        }
+    }
+    Ok(PlanTechniques { sides, distractors })
+}
+
+/// Required observables per active side `[left, right]`, as catalogue indices.
+fn required(def: &TechniqueDef, stance: Option<Stance>) -> [Vec<Option<usize>>; 2] {
+    [Side::Left, Side::Right].map(|s| {
+        def.required_observables
+            .iter()
+            .map(|o| resolve(o, None, s, stance, def.mirror_signed).index)
+            .collect()
+    })
+}
+
+/// Compiles a `bansayo.workout/v2` workout (14 §5): one item per expanded station, techniques
+/// compiled once each, keyed by `id@version`. `live` says which observables the rig provides now.
+pub fn compile_workout_v2(
+    w: &WorkoutV2,
+    catalog: Catalog,
+    stance: Option<Stance>,
+    live: &dyn Fn(&str) -> bool,
+) -> Result<(CompiledPlan, BTreeMap<ContentRef, PlanTechniques>), Vec<ContentProblem>> {
+    let problems = validate_workout(w, catalog);
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    let stations = expand(w, catalog, live).map_err(|p| vec![p])?;
+    let mut techniques = BTreeMap::new();
+    let mut items = Vec::with_capacity(stations.len());
+    for st in stations {
+        let resolved = st.exercise.as_deref().and_then(|e| catalog.resolve(e));
+        let (title, technique, family, sides_allowed) = match resolved {
+            Some(Resolved::Technique(t)) => {
+                let r = CompiledTechnique::content_ref(t);
+                if !techniques.contains_key(&r) {
+                    techniques.insert(r.clone(), plan_techniques(t, catalog.library, stance)?);
+                }
+                (
+                    t.names.display.clone(),
+                    r,
+                    t.family.clone(),
+                    t.sides.clone(),
+                )
+            }
+            Some(Resolved::Exercise(e)) => (
+                e.names.display.clone(),
+                format!("{}@{}", e.id, e.version),
+                format!("exercise.{:?}", e.kind).to_lowercase(),
+                e.sides.clone(),
+            ),
+            None => ("Rest".into(), "rest".into(), "rest".into(), vec![]),
+        };
+        let technique_def = match resolved {
+            Some(Resolved::Technique(t)) => Some(t),
+            _ => None,
+        };
+        let (reps, duration_s) = match st.target {
+            StepTarget::Reps { reps } => (reps, None),
+            StepTarget::Duration { duration_s } => (0, Some(duration_s)),
+        };
+        items.push(ItemPlan {
+            item_id: st.step.clone(),
+            title,
+            technique,
+            family,
+            side: match st.side {
+                Some(StepSide::Left) => PlanSide::Left,
+                Some(StepSide::Alternate) => PlanSide::Alternate,
+                _ => PlanSide::Right,
+            },
+            sides_allowed,
+            stage: PracticeStage::Normal,
+            has_demo: technique_def.is_some() && st.settings.demo == Some(true),
+            sets: st.sets,
+            reps,
+            rest_s: st.rest_s,
+            time_cap_s: st.time_cap_s,
+            max_reps_per_set: technique_def.map_or(1000, |t| t.safety.max_reps_per_set),
+            max_gap_us: u64::from(technique_def.and_then(|t| t.max_gap_ms).unwrap_or(80)) * 1000,
+            instructions: technique_def
+                .map(|t| t.instructions.clone())
+                .unwrap_or_default(),
+            start_stance: technique_def.and_then(|t| t.start_stance.clone()),
+            required: technique_def
+                .map(|t| required(t, stance))
+                .unwrap_or_default(),
+            counting: st.counting,
+            reason: st.reason,
+            duration_s,
+            rest: st.exercise.is_none(),
+            recognisable: technique_def.is_some(),
+            step: Some(st.step),
+            round: st.rounds.last().copied(),
+        });
+    }
+    Ok((
+        CompiledPlan {
+            title: w.names.display.clone(),
+            level: None,
+            kind: PlanKind::Workout,
+            plan_ref: Some(format!("{}@{}", w.id, w.version)),
+            items,
+        },
+        techniques,
     ))
 }
 
