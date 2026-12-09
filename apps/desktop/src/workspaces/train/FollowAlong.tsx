@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShortcuts } from "../../lib/shortcuts";
 import type { ExerciseDef, TrainingState, WorkoutV2 } from "@contracts";
 import { useAction, useConnection } from "../../engine/hooks";
 import { contentCache, useQuery } from "../../engine/queries";
@@ -41,6 +42,38 @@ export function FollowAlong({ training }: { training: TrainingState }) {
   const finished = phase === "completed" || phase === "aborted";
   const previewMs = ((current?.beat?.period_us ?? 500_000) * 8) / 1000;
   const starting = phase === "ready" || phase === "countdown";
+  const coach = useRef<HTMLElement>(null);
+  const [bigScreen, setBigScreen] = useState(false);
+  const [voice, setVoice] = useState(true);
+  const send = (c: "start" | "pause" | "resume" | "count_rep") => {
+    if (connected && !status.pending) void command(training.session_id, { command: c });
+  };
+  // From across the room: P starts, pauses or resumes, Enter counts a manual rep, F is big screen.
+  // Space stays with the transport bar (simulation pause).
+  useShortcuts({
+    p: () => {
+      if (phase === "active") send("pause");
+      else if (phase === "paused") send("resume");
+      else if (phase === "ready" && definition.data) send("start");
+    },
+    Enter: () => manual && send("count_rep"),
+    f: () => toggleBigScreen(),
+  });
+
+  const toggleBigScreen = () => void (bigScreen ? document.exitFullscreen() : coach.current?.requestFullscreen());
+  useEffect(() => {
+    const sync = () => setBigScreen(document.fullscreenElement === coach.current && coach.current !== null);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  // Basic spoken cues: the item title when it changes. The phone and engine stay silent here.
+  const cue = phase === "countdown" ? "Get ready" : phase === "active" ? itemTitle : phase === "resting" ? "Rest" : phase === "completed" ? "Class complete" : null;
+  useEffect(() => {
+    if (!voice || !cue || typeof speechSynthesis === "undefined") return;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(cue));
+  }, [voice, cue, index]);
 
   useEffect(() => {
     const track = audio.current;
@@ -82,9 +115,9 @@ export function FollowAlong({ training }: { training: TrainingState }) {
         </>
       ) : (
         <div className={styles.grid}>
-          <section className={`${styles.card} ${styles.followAlong}`} aria-label="Current movement">
+          <section ref={coach} className={`${styles.card} ${styles.followAlong} ${bigScreen ? styles.bigScreen : ""}`} aria-label="Current movement">
             <div aria-live="polite" aria-atomic="true">
-              <h2>{station?.group ?? "Follow along"}</h2>
+              <h2>{station?.group ?? "Follow along"}{station?.round && <span data-testid="class-round"> · Round {station.round.n} of {station.round.of}</span>}</h2>
               <h3>{phase === "countdown" ? "Get ready" : itemTitle}</h3>
               <p>{starting ? "Clear space around you and keep a stable wall within reach." : station && !station.exercise ? "Breathe and get into position for the next move." : exercise?.instruction}</p>
               {exercise?.easier && station?.exercise && !starting && <p className={styles.muted}>Easier option · {exercise.easier}</p>}
@@ -106,16 +139,19 @@ export function FollowAlong({ training }: { training: TrainingState }) {
               {phase === "countdown" && itemTitle ? `First · ${itemTitle}` : null}
               {phase === "active" && (durationMs === 0 || remainingMs <= previewMs) && next ? `Next · ${next}` : null}
             </p>
+            {list.length > 0 && <progress aria-label="Workout progress" max={list.length} value={index} />}
             <div className={styles.transport}>
-              {phase === "ready" && <Button variant="primary" disabled={!connected || status.pending || !definition.data} onClick={() => void command(training.session_id, { command: "start" })}>Start class</Button>}
-              {manual && <Button variant="primary" disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "count_rep" })}>Count rep</Button>}
-              {phase === "active" && <Button disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "pause" })}>Pause class</Button>}
-              {phase === "paused" && <Button variant="primary" disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "resume" })}>Resume class</Button>}
+              {phase === "ready" && <Button variant="primary" aria-keyshortcuts="P" disabled={!connected || status.pending || !definition.data} onClick={() => void command(training.session_id, { command: "start" })}>Start class</Button>}
+              {manual && <Button variant="primary" aria-keyshortcuts="Enter" disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "count_rep" })}>Count rep</Button>}
+              {phase === "active" && <Button aria-keyshortcuts="P" disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "pause" })}>Pause class</Button>}
+              {phase === "paused" && <Button variant="primary" aria-keyshortcuts="P" disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "resume" })}>Resume class</Button>}
               <Button onClick={() => {
                 if (connected && !music && phase === "active") void audio.current?.play().catch(() => {});
                 setMusic(!music);
               }}>{music ? "Mute music" : "Play music"}</Button>
               <Button disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "end" })}>End class</Button>
+              <Button onClick={() => setVoice(!voice)}>{voice ? "Mute voice" : "Voice cues"}</Button>
+              <Button aria-keyshortcuts="F" onClick={toggleBigScreen}>{bigScreen ? "Leave big screen" : "Big screen"}</Button>
             </div>
             {phase === "paused" && <p role="status">Paused</p>}
             {(status.error || definition.error) && <p className="error" role="alert">{status.error ?? definition.error}</p>}

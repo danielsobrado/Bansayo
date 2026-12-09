@@ -10,6 +10,9 @@ describe("workout stations", () => {
     expect(list.map((s) => [s.step, s.exercise])).toEqual(expected.map((row) => [row[0], row[1]]));
     expect(list.filter((s) => s.exercise === null)).toHaveLength(3);
     expect(outline(list)).toEqual([]);
+    expect(list[0]!.round).toBeNull();
+    expect(list[1]!.round).toEqual({ n: 1, of: 3 });
+    expect(list[93]!.round).toEqual({ n: 3, of: 3 });
   });
 
   it("lists group titles once, in run order", () => {

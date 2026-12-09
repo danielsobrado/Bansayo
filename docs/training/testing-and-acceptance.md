@@ -61,3 +61,9 @@ the `too deep` fixture is refused by the editor check.
 stretches. A squat with sets and rest becomes manual items with a rest between them, and an
 alternating teep becomes left, right, left. `WorkoutRunTest`: timed items end on their clock,
 manual items end on Next.
+
+## Full-screen coach tests
+
+The e2e follow-along journey pauses and resumes with P, enters big screen (the coach card becomes
+the full-screen element) and leaves it. `workoutStations.test.ts` checks round numbering against
+the shared fixture.

@@ -52,3 +52,10 @@ Decisions taken in slice F:
   engine. Hardware acceptance: import `jab_cross_teep.json` on a phone, then check that the march
   timer runs 5 minutes, that jab, cross and teep advance on detected strikes, that the rest runs
   60 s, and that both stretch sides run 30 s each.
+- Full-screen coach (phase 3, desktop): the follow-along card has a Big screen mode, a browser
+  full-screen view with very large timer, rep count and next-move text. It also shows the round
+  ("Round 2 of 3", from the outermost repeat), overall workout progress, and spoken item cues
+  (browser speech, Mute voice). Keys: P starts, pauses and resumes; Enter counts a manual rep;
+  F toggles big screen. Space stays with the transport bar. Not done: mobile, instructor and
+  audio-only presentation modes, recording status on the coach, and demonstrations (pending).
+  Hardware acceptance: on a TV at 3 m, check that the timer, rep count and next move are readable.

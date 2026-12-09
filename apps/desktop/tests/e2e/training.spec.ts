@@ -121,6 +121,15 @@ test("run and save a follow-along class from Train", async ({ page, request }) =
   await expect(timer).toHaveText(frozen);
   await page.getByRole("button", { name: "Resume class", exact: true }).click();
   await expect(timer).not.toHaveText(frozen);
+  await page.getByRole("heading", { level: 1 }).click();
+  await page.keyboard.press("p");
+  await expect(page.getByRole("status").filter({ hasText: "Paused" })).toBeVisible();
+  await page.keyboard.press("p");
+  await expect(page.getByRole("button", { name: "Pause class", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Big screen" }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("aria-label"))).toBe("Current movement");
+  await page.getByRole("button", { name: "Leave big screen" }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
   await page.getByRole("button", { name: "End class" }).click();
   await page.getByRole("link", { name: "Open the session summary" }).click();
   await expect(page.getByRole("heading", { name: "Class ended early" })).toBeVisible();

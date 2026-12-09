@@ -25,6 +25,14 @@
 .classTimer { font: 500 clamp(3rem, 8vw, 6rem) / 1 var(--font-mono); }
 .followAlong progress { width: 100%; accent-color: currentColor; }
 .nextMove { min-height: 1.5em; font-weight: 600; }
+/* Big screen: readable from several metres; the outline and secondary text step aside. */
+.bigScreen { display: grid; align-content: center; min-height: 100vh; padding: 4vh 5vw; background: var(--surface-0); color: var(--ink-1); }
+.bigScreen h2 { font-size: clamp(1.5rem, 3vw, 3rem); }
+.bigScreen h3 { font-size: clamp(3rem, 8vw, 8rem); }
+.bigScreen p { font-size: clamp(1.25rem, 2.5vw, 2.5rem); }
+.bigScreen .classTimer { font-size: clamp(6rem, 22vh, 18rem); }
+.bigScreen .nextMove { font-size: clamp(1.5rem, 3.5vw, 3.5rem); color: var(--accent); }
+.bigScreen .muted { display: none; }
 .classOutline { display: grid; gap: var(--space-12); margin: var(--space-8) 0; padding-inline-start: 1.5em; }
 .classOutline [aria-current] { font-weight: 700; }
 .phaseGuide { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); margin: 0; padding-inline-start: 1.5em; }
