@@ -97,6 +97,10 @@ pub const RESTORE_US: u64 = 500_000;
 /// Stillness that replaces the start-stance gate (06 §3).
 pub const STILL_US: u64 = 500_000;
 
+/// Spec §16 limits: athlete-requested recovery adds 30 s to a rest, at most 3 times.
+const REST_EXTENSION_US: u64 = 30_000_000;
+const MAX_REST_EXTENSIONS: u8 = 3;
+
 #[derive(Debug, Clone)]
 pub struct ExerciseEngine {
     plan: CompiledPlan,
@@ -106,6 +110,8 @@ pub struct ExerciseEngine {
     item_open: bool,
     /// Duration of the current rest: between sets, or a rest item.
     rest_us: u64,
+    /// Times the athlete extended the current rest.
+    rest_extended: u8,
     /// Start of the current set, for timed items; moves with pauses.
     set_t: u64,
     ctx: SessionContext,
@@ -176,6 +182,7 @@ impl ExerciseEngine {
             item: 0,
             item_open: false,
             rest_us: 0,
+            rest_extended: 0,
             set_t: t_us,
             ctx,
             phase: SessionPhase::Preparing,
@@ -624,6 +631,7 @@ impl ExerciseEngine {
         self.item_open = true;
         if let (true, Some(d)) = (self.it().rest, self.it().duration_s) {
             self.rest_us = u64::from(d) * 1_000_000;
+            self.rest_extended = 0;
             self.enter(SessionPhase::Resting);
             out.push(self.event("rest_started", json!({ "duration_s": d })));
         } else {
@@ -707,6 +715,7 @@ impl ExerciseEngine {
         } else if self.it().rest_s > 0 {
             self.sub = None;
             self.rest_us = u64::from(self.it().rest_s) * 1_000_000;
+            self.rest_extended = 0;
             self.enter(SessionPhase::Resting);
             out.push(self.event("rest_started", json!({ "duration_s": self.it().rest_s })));
         } else {
@@ -939,6 +948,8 @@ impl ExerciseEngine {
                         None => false,
                     }
             }
+            C::ExtendRest => p == P::Resting && self.rest_extended < MAX_REST_EXTENSIONS,
+            C::ReportPain => matches!(p, P::Active | P::Resting | P::Paused),
         };
         if !valid {
             return Err(rejected(
@@ -993,6 +1004,27 @@ impl ExerciseEngine {
             C::AckSafety => {
                 self.ctx.safety_acked = true;
                 out.extend(self.readiness_transition());
+            }
+            C::ExtendRest => {
+                self.rest_extended += 1;
+                self.rest_us += REST_EXTENSION_US;
+                out.push(self.event("adaptation", json!({
+                    "rule": "recovery_requested", "change": "rest_extended",
+                    "seconds": REST_EXTENSION_US / 1_000_000, "count": self.rest_extended,
+                    "reason": "The athlete asked for more rest.",
+                })));
+            }
+            C::ReportPain => {
+                // Reported, never inferred from pose data; nothing here is a diagnosis.
+                out.push(self.event("adaptation", json!({
+                    "rule": "pain_reported", "change": "exercise_stopped",
+                    "reason": "The athlete reported pain, so the exercise stopped. Continue only if it is safe.",
+                })));
+                self.enter(P::Active);
+                out.extend(self.finish_item("stopped"));
+                if !self.finished() {
+                    out.extend(self.pause("pain_reported"));
+                }
             }
             C::CountRep => {
                 self.done += 1;

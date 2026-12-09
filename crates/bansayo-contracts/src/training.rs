@@ -515,6 +515,10 @@ pub enum TrainingCommand {
     CountRep,
     /// Switch the current item between automatic and manual counting; counted reps are kept.
     SetCounting,
+    /// The athlete asks for recovery: the current rest gets 30 s more, at most 3 times (spec §16).
+    ExtendRest,
+    /// The athlete reports pain: the current exercise stops and the session pauses (spec §16).
+    ReportPain,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]

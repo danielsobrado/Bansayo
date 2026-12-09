@@ -144,6 +144,9 @@ test("run and save a follow-along class from Train", async ({ page, request }) =
   await expect.poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("aria-label"))).toBe("Current movement");
   await page.getByRole("button", { name: "Leave big screen" }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+  await page.getByRole("button", { name: "Pain: stop exercise" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Paused" })).toBeVisible();
+  await expect(page.getByTestId("adaptation")).toContainText("reported pain");
   await page.getByRole("button", { name: "End class" }).click();
   await page.getByRole("link", { name: "Open the session summary" }).click();
   await expect(page.getByRole("heading", { name: "Class ended early" })).toBeVisible();

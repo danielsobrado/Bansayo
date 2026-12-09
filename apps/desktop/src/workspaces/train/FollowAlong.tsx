@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { trainingEvents } from "../../engine/training";
 import { useShortcuts } from "../../lib/shortcuts";
 import type { ExerciseDef, TrainingState, WorkoutReadiness, WorkoutV2 } from "@contracts";
 import { useAction, useConnection } from "../../engine/hooks";
@@ -49,6 +50,9 @@ export function FollowAlong({ training }: { training: TrainingState }) {
   const coach = useRef<HTMLElement>(null);
   const [bigScreen, setBigScreen] = useState(false);
   const [voice, setVoice] = useState(true);
+  const events = useSyncExternalStore(trainingEvents.store.subscribe, trainingEvents.store.get);
+  // Spec §16: every adaptation says why; show the latest one.
+  const adaptation = [...events].reverse().find((e) => e.type === "adaptation")?.data as { rule?: string; reason?: string } | undefined;
   const send = (c: "start" | "pause" | "resume" | "count_rep") => {
     if (connected && !status.pending) void command(training.session_id, { command: c });
   };
@@ -159,11 +163,14 @@ export function FollowAlong({ training }: { training: TrainingState }) {
                 if (connected && !music && phase === "active") void audio.current?.play().catch(() => {});
                 setMusic(!music);
               }}>{music ? "Mute music" : "Play music"}</Button>
+              {phase === "resting" && <Button disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "extend_rest" })}>More rest (+30 s)</Button>}
+              {(phase === "active" || phase === "resting" || phase === "paused") && <Button disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "report_pain" })}>Pain: stop exercise</Button>}
               <Button disabled={!connected || status.pending} onClick={() => void command(training.session_id, { command: "end" })}>End class</Button>
               <Button onClick={() => setVoice(!voice)}>{voice ? "Mute voice" : "Voice cues"}</Button>
               <Button aria-keyshortcuts="F" onClick={toggleBigScreen}>{bigScreen ? "Leave big screen" : "Big screen"}</Button>
             </div>
             {phase === "paused" && <p role="status">Paused</p>}
+            {adaptation?.reason && <p className={styles.muted} data-testid="adaptation">{adaptation.reason}</p>}
             {(status.error || definition.error) && <p className="error" role="alert">{status.error ?? definition.error}</p>}
           </section>
           <section className={styles.card} aria-label="Class outline">

@@ -102,3 +102,16 @@ Decisions taken in slice F:
     it is measured. Technique progress stays in the Progress workspace.
   - Not done: progression rules across weeks, editing programs in the studio, and a month
     calendar (pending).
+- Adaptive coaching (phase 10), deterministic rules with written limits:
+  - Already in place: tracking unavailable falls back to manual counting
+    (`observables_unavailable`), and tracking loss pauses the session.
+  - New `extend_rest`: the athlete asks for recovery, and the rest gets 30 s more, at most 3
+    times per rest.
+  - New `report_pain`: the current exercise stops (`item_completed` status `stopped`), then the
+    session pauses if anything is left.
+  - Each change emits an `adaptation` event with `rule`, `change` and a written `reason`, and
+    the coach card shows the latest one. Pain is only ever reported by the athlete, never
+    inferred from pose data.
+  - Not done: rules from performance (repeated errors, then a demonstration; consistent
+    performance, then a harder option), repositioning prompts from confidence, and the optional
+    LLM planning assistant (pending; the deterministic base comes first, as the spec says).

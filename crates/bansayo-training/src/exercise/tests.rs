@@ -416,6 +416,43 @@ fn lcg(s: &mut u64) -> u64 {
 }
 
 #[test]
+fn athlete_requested_rest_and_reported_pain_are_bounded_and_recorded() {
+    let mut r = Run::new(plan(2, 1, 3, false), true).active();
+    r.rep(RepOutcome::Completed);
+    assert_eq!(r.e.phase(), SessionPhase::Resting);
+    for _ in 0..3 {
+        assert!(r.cmd(TrainingCommand::ExtendRest));
+    }
+    assert!(!r.cmd(TrainingCommand::ExtendRest), "at most three extensions");
+    r.wait(3100, true);
+    assert_eq!(r.e.phase(), SessionPhase::Resting, "the 3 s rest is now 93 s");
+    r.wait(90_000, true);
+    assert_eq!(r.e.phase(), SessionPhase::Active);
+    assert!(!r.cmd(TrainingCommand::ExtendRest), "only while resting");
+    // Pain stops the exercise; with more to come, the session pauses for the athlete to decide.
+    let mut two = plan(1, 5, 0, false);
+    let mut next = two.items[0].clone();
+    next.item_id = "next".into();
+    two.items.push(next);
+    let mut p = Run::new(two, true).active();
+    assert!(p.cmd(TrainingCommand::ReportPain));
+    assert_eq!(p.e.phase(), SessionPhase::Paused);
+    assert_eq!(p.e.state().position.item, Some(1));
+    let stopped = p.events.iter().rfind(|e| e.event_type == "item_completed").unwrap();
+    assert_eq!(stopped.data["status"], "stopped");
+    assert!(r.cmd(TrainingCommand::ReportPain));
+    assert_eq!(r.e.phase(), SessionPhase::Completed, "the last item stopped");
+    let rules: Vec<_> = r
+        .events
+        .iter()
+        .chain(&p.events)
+        .filter(|e| e.event_type == "adaptation")
+        .map(|e| e.data["rule"].as_str().unwrap())
+        .collect();
+    assert_eq!(rules, ["recovery_requested", "recovery_requested", "recovery_requested", "pain_reported", "pain_reported"]);
+}
+
+#[test]
 fn property_any_command_sequence_leaves_a_defined_state() {
     use TrainingCommand as C;
     let all = [
@@ -429,6 +466,8 @@ fn property_any_command_sequence_leaves_a_defined_state() {
         C::SetSide,
         C::End,
         C::AckSafety,
+        C::ExtendRest,
+        C::ReportPain,
     ];
     for seed in 0..300u64 {
         let mut s = seed;
