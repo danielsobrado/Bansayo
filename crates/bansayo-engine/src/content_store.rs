@@ -710,6 +710,11 @@ mod tests {
         unknown["steps"][0]["exercise"] = "general.nope".into();
         assert!(content.save_workout(&unknown).is_err());
         assert_eq!(content.get().rev, 3);
+        // A new editor draft has no id yet.
+        let mut draft = serde_json::to_value(&v1).unwrap();
+        draft["id"] = "".into();
+        draft["names"]["display"] = "Second".into();
+        assert_eq!(content.save_workout(&draft).unwrap().id, "user.workout.second");
         // A desktop builder graph is converted on save.
         let graph = json!({ "kind": "bansayo.workout", "version": 1, "name": "Two jabs",
             "nodes": [{ "id": "s", "type": "start" }, { "id": "j", "type": "movement", "data": { "move": "jab" } }, { "id": "f", "type": "finish" }],

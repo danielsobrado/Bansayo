@@ -14,6 +14,7 @@ import type {
   TrainingSessionDetail,
   TrainingSessionSummary,
   TrainingState,
+  WorkoutV2,
 } from "@contracts";
 import { request, seg } from "./http";
 
@@ -55,6 +56,8 @@ export const trainingActions = {
   state: (): R<TrainingState | null> => request("GET", "/training/state"),
   events: (id: string, afterSeq: number): R<TrainingEvent[]> =>
     request("GET", `/training/sessions/${seg(id)}/events${qs({ after_seq: afterSeq, limit: 1000 })}`),
+  /** Saves as the next version; returns the workout with its assigned id and version. */
+  saveWorkout: (body: WorkoutV2): R<WorkoutV2> => request("POST", "/content/workouts", body),
   createSession: (body: CreateSessionRequest): R<TrainingState> =>
     request("POST", "/training/sessions", body),
   command: (sessionId: string, body: Omit<TrainingCommandRequest, "session_id">): R<TrainingState> =>

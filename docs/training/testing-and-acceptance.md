@@ -41,3 +41,11 @@ fixture `jab_cross_teep.stations.json`.
 history, refusals, builder graph accepted). Engine `tests/training.rs::a_saved_workout_runs_and_saving_again_keeps_the_first_version`:
 saved over HTTP, started, its session's provenance lists `user.workout.evening_combo@1` and the
 exercises; saving again is version 2 and version 1 is still served.
+
+## Slice E tests
+
+`workoutFlow.test.ts`: the shared v1 graph fixture converts to the v2 example with the same
+moves; the shared v2 fixture, a grouped tree and the example round-trip through the graph
+view; insert/move/remove; editor validation messages. E2E `workout-training.spec.ts` (simulator
+training rig): new workout → squat 40 s + rest 20 s → graph view → save v1, save v2 → Train now
+→ follow-along shows Squat → end.

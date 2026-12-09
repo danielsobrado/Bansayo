@@ -6,7 +6,7 @@
 | 1 Foundation | Done as 14 slices A+B: contracts, 17 exercise definitions, v2 sample workout, fixtures, validation, expansion with counting decision, legacy graph migration, content store loading. Not wired to the runtime |
 | 3 Runtime (14 slice C) | Done: C1 multi-item engine with manual and timed items, `count_rep`, `set_counting`; C2 engine runs v2 workouts through `Session` (recogniser per item), `full_body_in_20` on v2, `TimedWorkout` removed, FollowAlong reads v2 and exercise definitions |
 | 2 Studio, slice D | Done: `POST /content/workouts` validates, assigns `user.workout.<name>` and the next version, moves the previous version to `content/history/`, rescans |
-| 2 Studio, slice E | In progress |
+| 2 Studio, slice E | Done: the builder edits a `WorkoutV2`. Sequence view (indented list, up/down reorder, property panel), graph view drawn from the same tree, exercise picker from the content index, v1 graph files and drafts converted on open, Save / Train now, Export JSON (v2) and Export for phone (legacy strike list while Android reads only that) |
 | 4–10 | Not started |
 
 Decisions taken in Phase 1:
@@ -31,3 +31,12 @@ Decisions taken in slice D:
   (not scanned); `GET /content/workouts/{id}?version=n` serves them, then session snapshots.
 - A saved workout keeps its `user.` id; anything else gets `user.workout.<slug of name>`.
   Files are written as YAML, through a temp file and rename.
+
+Decisions taken in slice E:
+- The tree is the only editor state; the graph view is derived and read-only (select a node to
+  edit its step). `fromGraph(toGraph(steps))` returns the same steps, and reads first-builder
+  graphs too, so v1 import and the graph view share one walker.
+- Reordering is by up/down buttons, not drag: keyboard-accessible and enough for now.
+- Phone export keeps the old `{kind, version: 1, name, steps}` file and is offered only when the
+  workout is plain strikes; slice F moves Android to v2.
+- New drafts have no id; the engine assigns `user.workout.<name>` on first save.
