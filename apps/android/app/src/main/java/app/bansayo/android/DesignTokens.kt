@@ -50,6 +50,7 @@ object DesignTokens {
         val PREDICTED = 0xFFB6C2CF.toInt()
         val ANNOTATION = 0xFFE6EDF3.toInt()
         val VELOCITY = 0xFF80ADD8.toInt()
+        val TRAIL_FAST = 0xFFC1DCFF.toInt()
         val ACCELERATION = 0xFFE89A50.toInt()
         val AXIS_X = 0xFFE07A7A.toInt()
         val AXIS_Y = 0xFF6BBF8E.toInt()

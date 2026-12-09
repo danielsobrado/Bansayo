@@ -98,6 +98,7 @@ viz:
   predicted: "#B6C2CF"      # always drawn translucent and dashed
   annotation: "#E6EDF3"     # measurement labels, angle arcs, centre of mass
   velocity: "#80ADD8"
+  trail-fast: "#C1DCFF"     # bright end of the trajectory speed scale
   acceleration: "#E89A50"
   axis-x: "#E07A7A"         # sensor and world axes keep the X/Y/Z = red/green/blue convention
   axis-y: "#6BBF8E"

@@ -4,7 +4,7 @@ import {
 import { VIZ } from "../styles/tokens";
 import { trailAlpha, type TrailSample } from "./visualization";
 
-export const TRAIL_SPEED = { slow: VIZ.reference, fast: VIZ.fused, maxMps: 4 } as const;
+export const TRAIL_SPEED = { slow: VIZ.velocity, fast: VIZ.trailFast, maxMps: 4 } as const;
 
 const vertexShader = /* glsl */ `
   attribute vec3 previousPoint;

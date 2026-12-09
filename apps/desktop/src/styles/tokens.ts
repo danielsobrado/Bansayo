@@ -48,6 +48,7 @@ export const VIZ = {
   predicted: "#B6C2CF",
   annotation: "#E6EDF3",
   velocity: "#80ADD8",
+  trailFast: "#C1DCFF",
   acceleration: "#E89A50",
   axisX: "#E07A7A",
   axisY: "#6BBF8E",

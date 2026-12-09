@@ -45,6 +45,7 @@
     <color name="bansayo_viz_predicted">#FFB6C2CF</color>
     <color name="bansayo_viz_annotation">#FFE6EDF3</color>
     <color name="bansayo_viz_velocity">#FF80ADD8</color>
+    <color name="bansayo_viz_trail_fast">#FFC1DCFF</color>
     <color name="bansayo_viz_acceleration">#FFE89A50</color>
     <color name="bansayo_viz_axis_x">#FFE07A7A</color>
     <color name="bansayo_viz_axis_y">#FF6BBF8E</color>
