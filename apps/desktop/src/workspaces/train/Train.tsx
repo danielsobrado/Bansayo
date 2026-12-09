@@ -28,6 +28,7 @@ import { ViewportCanvas } from "../../viewport/ViewportCanvas";
 import { formatUtc, nameOf, SESSION_ID, useContentIndex, useTexts } from "./common";
 import { FollowAlong, WorkoutResults } from "./FollowAlong";
 import { SetComparison } from "./SetComparison";
+import { sessionTimeline } from "./workoutStations";
 import styles from "./train.module.css";
 
 const WorkoutBuilder = lazy(() => import("./WorkoutBuilder").then(module => ({ default: module.WorkoutBuilder })));
@@ -547,7 +548,10 @@ function Summary({ id, state, training }: { id: string; state: SystemState | nul
   const live = training?.session_id === id && training.plan.kind === "workout" ? training : null;
   const workout = s?.plan_kind === "workout" || live !== null;
   const reps = useQuery<import("@contracts").RepetitionResult[]>(workout ? null : paths.reps(id));
+  const events = useQuery<import("@contracts").TrainingEvent[]>(workout && s ? paths.events(id) : null);
   if (workout) {
+    const timeline = sessionTimeline(events.data ?? []);
+    const t0 = timeline[0]?.start_us ?? 0;
     const totals = detail.data?.summary?.totals as { active_ms?: number } | undefined;
     const blocks = detail.data?.summary?.blocks_completed;
     const completed = (live?.phase ?? s?.status) === "completed";
@@ -562,6 +566,22 @@ function Summary({ id, state, training }: { id: string; state: SystemState | nul
             blocks={typeof blocks === "number" ? blocks : null}
             completed={completed}
           />}
+          {!running && timeline.length > 0 && (
+            <table className={styles.table} aria-label="Timeline">
+              <thead><tr><th>Start</th><th>Item</th><th>Duration</th><th>Counting</th><th>Result</th></tr></thead>
+              <tbody>
+                {timeline.map((r, i) => (
+                  <tr key={i}>
+                    <td className="mono">{formatDurationUs(r.start_us - t0)}</td>
+                    <td>{r.exercise ? nameOf(index, r.exercise) : "Rest"}</td>
+                    <td className="mono">{r.end_us === null ? "—" : formatDurationUs(r.end_us - r.start_us)}</td>
+                    <td>{r.counting ?? "timed"}</td>
+                    <td>{r.status ?? "not finished"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           <a className="link-button" href="#/train"><Icon name="back" size={14} /> Back to Train</a>
         </div>
       </div>

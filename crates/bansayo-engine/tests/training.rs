@@ -446,6 +446,23 @@ async fn series(addr: std::net::SocketAddr, q: &str, done: impl Fn(&Value) -> bo
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn readiness_shows_how_each_station_runs_before_starting() {
+    let _guard = TRAINING_TEST.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(&rig(dir.path(), "")).await;
+    let addr = engine.bound_addr();
+    let r = ok(addr, "GET", "training/readiness?workout=muay_thai.workout.jab_cross_teep", Value::Null).await;
+    let stations = r["stations"].as_array().unwrap();
+    assert_eq!((stations.len(), &r["version"]), (96, &json!(1)));
+    assert_eq!(stations[0]["step"], "warmup");
+    assert!(stations[0].get("counting").is_none(), "timed items have no counting");
+    // The jab is an exercise without a recognition definition: counted by hand, with the reason.
+    assert_eq!((&stations[1]["counting"], &stations[1]["reason"]["code"]), (&json!("manual"), &json!("no_recognition_definition")));
+    let (status, _) = http(addr, "GET", "training/readiness?workout=nope", Value::Null).await;
+    assert_eq!(status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_saved_workout_runs_and_saving_again_keeps_the_first_version() {
     let _guard = TRAINING_TEST.lock().await;
     let dir = tempfile::tempdir().unwrap();

@@ -94,6 +94,7 @@ pub fn typescript() -> BTreeMap<String, String> {
     c.visit::<RpeRequest>();
     c.visit::<ContentIndex>();
     c.visit::<WorkoutV2>();
+    c.visit::<WorkoutReadiness>();
     c.visit::<ExerciseDef>();
     c.visit::<ProgramDef>();
     c.visit::<SeriesResponse>();

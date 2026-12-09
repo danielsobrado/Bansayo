@@ -105,6 +105,7 @@ test("run and save a follow-along class from Train", async ({ page, request }) =
   expect(staleCommand.status()).toBe(409);
   await expect(page.getByRole("heading", { level: 1, name: "Full Body in 20" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Class outline" })).toContainText("Cooldown");
+  await expect(page.getByTestId("class-readiness")).toContainText(/\d+ timed · \d+ counted by tracking · \d+ counted by you/);
   await page.getByRole("button", { name: "Start class" }).click();
   await expect(page.getByText("Easier option", { exact: false })).toContainText("Keep the steps small");
   await page.screenshot({ path: "test-results/follow-along.png" });
@@ -134,6 +135,8 @@ test("run and save a follow-along class from Train", async ({ page, request }) =
   await page.getByRole("link", { name: "Open the session summary" }).click();
   await expect(page.getByRole("heading", { name: "Class ended early" })).toBeVisible();
   await expect(page.getByTestId("class-active-time")).not.toHaveText("0:00");
+  const timeline = page.getByRole("table", { name: "Timeline" });
+  await expect(timeline).toContainText("March");
   const elapsed = await page.getByTestId("class-active-time").innerText();
   await page.reload();
   await expect(page.getByTestId("class-active-time")).toHaveText(elapsed);

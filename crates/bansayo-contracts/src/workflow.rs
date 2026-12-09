@@ -183,3 +183,29 @@ pub struct ScheduledWorkout {
     /// Workout id, optionally `id@version`.
     pub workout: String,
 }
+
+/// How one station will run with what is live now (spec §8: capability resolver).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct StationReadiness {
+    pub step: String,
+    /// `null` for a rest.
+    pub exercise: Option<String>,
+    pub side: Option<StepSide>,
+    /// Absent for items that end on the clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub counting: Option<CountingMode>,
+    /// Why a reps item falls back to manual counting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<crate::Reason>,
+}
+
+/// `GET /training/readiness?workout=`: the workout resolved against the live capability report.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct WorkoutReadiness {
+    pub workout: String,
+    pub version: u32,
+    pub profile: crate::CapabilityProfileId,
+    pub stations: Vec<StationReadiness>,
+}

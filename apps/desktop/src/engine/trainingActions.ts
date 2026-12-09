@@ -38,6 +38,7 @@ export const paths = {
   session: (id: string) => `/training/sessions/${seg(id)}`,
   clinicReview: (id: string) => `/training/sessions/${seg(id)}/clinic-review`,
   reps: (id: string) => `/training/sessions/${seg(id)}/reps`,
+  events: (id: string) => `/training/sessions/${seg(id)}/events${qs({ limit: 10_000 })}`,
   rep: (id: string, rep: number) => `/training/reps/${seg(id)}/${rep}`,
   trace: (id: string, rep: number) => `/training/reps/${seg(id)}/${rep}/trace`,
   motion: (id: string, rep: number) => `/training/reps/${seg(id)}/${rep}/motion`,

@@ -59,3 +59,12 @@ Decisions taken in slice F:
   F toggles big screen. Space stays with the transport bar. Not done: mobile, instructor and
   audio-only presentation modes, recording status on the coach, and demonstrations (pending).
   Hardware acceptance: on a TV at 3 m, check that the timer, rep count and next move are readable.
+- Capability resolver (phase 5): `GET /training/readiness` resolves a workout against the live
+  capability report (`WorkoutReadiness`), and the follow-along card shows it before Start: timed,
+  counted by tracking, counted by you, with the fallback reasons. Manual fallback was already in
+  the runtime. Not done: provider selection between several sources of one observable, and
+  per-step optional capabilities (pending).
+- Recording and review (phase 6): the manifest is provenance plus item events
+  (docs/training/session-recording.md); the workout summary shows the session timeline.
+  Re-analysis and content snapshots were already in place. Not done: video review, and
+  regression datasets (pending).

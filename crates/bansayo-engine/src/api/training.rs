@@ -105,6 +105,60 @@ pub async fn content_get(
     }
 }
 
+#[derive(Deserialize)]
+pub struct ReadinessQuery {
+    workout: String,
+}
+
+/// `GET /training/readiness?workout=`: how each station would run with what is live now, so the
+/// athlete sees the fallbacks before starting (spec §8–9).
+pub async fn readiness(State(api): State<Api>, Query(q): Query<ReadinessQuery>) -> Response {
+    use bansayo_training::workflow::{Catalog, Counting, expand};
+    let content = api.content.get();
+    let Some(workout) = content
+        .get("workouts", &q.workout)
+        .and_then(|body| serde_json::from_value::<WorkoutV2>(body.clone()).ok())
+    else {
+        return not_found("No valid workout with this id.");
+    };
+    let ctx = match api.client.training_context().await {
+        Ok(ctx) => ctx,
+        Err(e) => return err(e),
+    };
+    let live = |id: &str| {
+        ctx.capability
+            .observables
+            .iter()
+            .any(|o| o.id == id && o.state != FeatureState::Unavailable)
+    };
+    let catalog = Catalog {
+        library: &content.library,
+        exercises: &content.exercises,
+    };
+    match expand(&workout, catalog, &live) {
+        Ok(stations) => ok(WorkoutReadiness {
+            workout: workout.id.clone(),
+            version: workout.version,
+            profile: ctx.capability.profile,
+            stations: stations
+                .into_iter()
+                .map(|s| StationReadiness {
+                    step: s.step,
+                    exercise: s.exercise,
+                    side: s.side,
+                    counting: match s.counting {
+                        Counting::Auto => Some(CountingMode::Auto),
+                        Counting::Manual => Some(CountingMode::Manual),
+                        Counting::Timed => None,
+                    },
+                    reason: s.reason,
+                })
+                .collect(),
+        }),
+        Err(p) => bad(&p.message),
+    }
+}
+
 /// `POST /content/workouts`: saves a user workout as its next version (14 §7).
 pub async fn workout_save(
     State(api): State<Api>,

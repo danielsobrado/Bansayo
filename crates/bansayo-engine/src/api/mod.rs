@@ -133,6 +133,7 @@ pub fn router(api: Api) -> Router {
             get(training::sessions).post(training::session_create),
         )
         .route("/api/v1/training/state", get(training::training_state))
+        .route("/api/v1/training/readiness", get(training::readiness))
         .route("/api/v1/training/command", post(training::training_command))
         .route(
             "/api/v1/training/sessions/{id}",

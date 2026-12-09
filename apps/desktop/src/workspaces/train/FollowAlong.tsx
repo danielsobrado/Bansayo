@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShortcuts } from "../../lib/shortcuts";
-import type { ExerciseDef, TrainingState, WorkoutV2 } from "@contracts";
+import type { ExerciseDef, TrainingState, WorkoutReadiness, WorkoutV2 } from "@contracts";
 import { useAction, useConnection } from "../../engine/hooks";
-import { contentCache, useQuery } from "../../engine/queries";
+import { contentCache, createQueryCache, useQuery } from "../../engine/queries";
 import { trainingActions } from "../../engine/trainingActions";
 import { formatDurationUs } from "../../lib/format";
 import { Button } from "../../ui/Button";
 import backingLoop from "./full-body-loop.wav";
 import styles from "./train.module.css";
-import { outline, stations } from "./workoutStations";
+import { outline, readinessSummary, stations } from "./workoutStations";
 
 function useExercise(id: string | null | undefined) {
   return useQuery<ExerciseDef>(id ? `/content/exercises/${encodeURIComponent(id)}` : null, contentCache).data;
@@ -42,6 +42,10 @@ export function FollowAlong({ training }: { training: TrainingState }) {
   const finished = phase === "completed" || phase === "aborted";
   const previewMs = ((current?.beat?.period_us ?? 500_000) * 8) / 1000;
   const starting = phase === "ready" || phase === "countdown";
+  // Live capability, so never shared: one fresh read while the class waits to start.
+  const readinessCache = useMemo(() => createQueryCache(), []);
+  const readiness = useQuery<WorkoutReadiness>(phase === "ready" && id ? `/training/readiness?workout=${encodeURIComponent(id)}` : null, readinessCache).data;
+  const plan = readiness ? readinessSummary(readiness) : null;
   const coach = useRef<HTMLElement>(null);
   const [bigScreen, setBigScreen] = useState(false);
   const [voice, setVoice] = useState(true);
@@ -134,6 +138,12 @@ export function FollowAlong({ training }: { training: TrainingState }) {
                 </div>
                 <progress aria-label="Current timer progress" max={durationMs || 1} value={durationMs - remainingMs} />
               </>
+            )}
+            {plan && (
+              <div aria-label="How this class runs" data-testid="class-readiness">
+                <p>{plan.timed} timed · {plan.auto} counted by tracking · {plan.manual} counted by you</p>
+                {plan.reasons.map((r) => <p key={r} className={styles.muted}>{r}</p>)}
+              </div>
             )}
             <p className={styles.nextMove} aria-live="polite">
               {phase === "countdown" && itemTitle ? `First · ${itemTitle}` : null}
