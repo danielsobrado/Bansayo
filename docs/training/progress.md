@@ -7,7 +7,8 @@
 | 3 Runtime (14 slice C) | Done: C1 multi-item engine with manual and timed items, `count_rep`, `set_counting`; C2 engine runs v2 workouts through `Session` (recogniser per item), `full_body_in_20` on v2, `TimedWorkout` removed, FollowAlong reads v2 and exercise definitions |
 | 2 Studio, slice D | Done: `POST /content/workouts` validates, assigns `user.workout.<name>` and the next version, moves the previous version to `content/history/`, rescans |
 | 2 Studio, slice E | Done: the builder edits a `WorkoutV2`. Sequence view (indented list, up/down reorder, property panel), graph view drawn from the same tree, exercise picker from the content index, v1 graph files and drafts converted on open, Save / Train now, Export JSON (v2) and Export for phone (legacy strike list while Android reads only that) |
-| 4–10 | Not started |
+| 4 Android (14 slice F) | Done: `WorkoutTree` checks and expands v2 files with the tree rules; the importer accepts v2 strike workouts (reps × sets per strike, sides incl. `both`) and still reads first-builder files. Not done: timed, rest and manual stations on the phone (refused with the step named) |
+| 5–10 | Not started |
 
 Decisions taken in Phase 1:
 - The user chose doc 14's tree over a graph schema.
@@ -40,3 +41,9 @@ Decisions taken in slice E:
 - Phone export keeps the old `{kind, version: 1, name, steps}` file and is offered only when the
   workout is plain strikes; slice F moves Android to v2.
 - New drafts have no id; the engine assigns `user.workout.<name>` on first save.
+
+Decisions taken in slice F:
+- The phone checks structure and limits only (it has no content library); exercise ids and sides
+  are checked by whether the phone can run them.
+- Unit tests use the real `org.json` (test dependency): android.jar only has stubs.
+- Fixed with F: the desktop editor allowed one nesting level more than the engine.

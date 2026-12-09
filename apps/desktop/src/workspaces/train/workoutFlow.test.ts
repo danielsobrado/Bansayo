@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Step, WorkoutV2 } from "@contracts";
 import legacy from "../../../../../contracts/examples/workouts/legacy_graph_v1.json";
 import shared from "../../../../../contracts/examples/workouts/jab_cross_teep.json";
+import invalid from "../../../../../contracts/examples/workouts/invalid.json";
 import {
   checkWorkout, exampleWorkout, findStep, freshId, fromGraph, insertStep, moveStep, phoneSteps, readWorkout, removeStep, toGraph,
 } from "./workoutFlow";
@@ -57,5 +58,8 @@ describe("workout editor model", () => {
     expect(checkWorkout({ ...w, steps: [{ type: "repeat", id: "r", count: 0, steps: grouped }] })).toMatch("1–100");
     expect(checkWorkout({ ...w, steps: [{ type: "repeat", id: "r", count: 100, steps: [{ type: "repeat", id: "s", count: 100, steps: [{ type: "rest", id: "x", duration_s: 1 }] }] }] }))
       .toMatch("1000 stations");
+    const tooDeep = invalid.find((c) => c.name === "too deep")!.workout as unknown as WorkoutV2;
+    expect(checkWorkout(tooDeep)).toMatch("3 levels");
+    expect(checkWorkout({ ...tooDeep, steps: [(tooDeep.steps[0] as { steps: Step[] }).steps[0]!] })).toBeNull();
   });
 });

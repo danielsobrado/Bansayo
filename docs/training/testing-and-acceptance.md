@@ -49,3 +49,11 @@ moves; the shared v2 fixture, a grouped tree and the example round-trip through 
 view; insert/move/remove; editor validation messages. E2E `workout-training.spec.ts` (simulator
 training rig): new workout → squat 40 s + rest 20 s → graph view → save v1, save v2 → Train now
 → follow-along shows Squat → end.
+
+## Slice F tests
+
+Kotlin `WorkoutTreeTest`: the shared `jab_cross_teep.json` expands to the same rows as
+`jab_cross_teep.stations.json` (step, exercise, side, counting); every `invalid.json` case is
+refused; a v2 strike workout imports to the same moves as the legacy graph fixture; `both` with
+sets expands left then right; an unrunnable workout names its first unrunnable step. Desktop:
+the `too deep` fixture is refused by the editor check.

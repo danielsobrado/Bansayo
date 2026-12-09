@@ -103,7 +103,7 @@ export function checkWorkout(w: WorkoutV2): string | null {
       } else if (s.type === "rest") {
         if (!Number.isInteger(s.duration_s) || s.duration_s < 1) return "Give each rest at least 1 second.";
       } else {
-        if (depth >= MAX_DEPTH) return `Nest repeats and groups at most ${MAX_DEPTH} deep.`;
+        if (depth + 1 > MAX_DEPTH) return `Nest steps at most ${MAX_DEPTH} levels deep.`;
         if (s.type === "repeat" && (!Number.isInteger(s.count) || s.count < 1 || s.count > MAX_REPEATS)) {
           return `Set each repeat to 1–${MAX_REPEATS} times.`;
         }
@@ -113,7 +113,7 @@ export function checkWorkout(w: WorkoutV2): string | null {
     }
     return null;
   }
-  return level(w.steps, 0) ?? (stations(w).length > MAX_STATIONS ? `Use at most ${MAX_STATIONS} stations per workout.` : null);
+  return level(w.steps, 1) ?? (stations(w).length > MAX_STATIONS ? `Use at most ${MAX_STATIONS} stations per workout.` : null);
 }
 
 /** The phone's current importer takes a plain strike list; `null` when the workout needs more. */

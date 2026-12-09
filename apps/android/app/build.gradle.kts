@@ -49,4 +49,6 @@ dependencies {
     implementation("org.yaml:snakeyaml:2.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
+    // The real org.json: android.jar only has stubs in local unit tests.
+    testImplementation("org.json:json:20240303")
 }

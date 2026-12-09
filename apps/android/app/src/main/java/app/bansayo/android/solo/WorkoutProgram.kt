@@ -6,11 +6,114 @@ import org.json.JSONTokener
 import java.io.InputStream
 import java.io.ByteArrayOutputStream
 
-internal enum class WorkoutMove(val id: String, val label: String) {
-    JAB("jab", "Jab"),
-    CROSS("cross", "Cross"),
-    LEFT_TEEP("left_teep", "Left teep"),
-    RIGHT_TEEP("right_teep", "Right teep"),
+/** The phone's strikes and the exercise each is in shared content (docs/14-workout-model.md §8). */
+internal enum class WorkoutMove(val id: String, val label: String, val exercise: String, val side: String? = null) {
+    JAB("jab", "Jab", "muay_thai.jab"),
+    CROSS("cross", "Cross", "muay_thai.cross"),
+    LEFT_TEEP("left_teep", "Left teep", "muay_thai.teep", "left"),
+    RIGHT_TEEP("right_teep", "Right teep", "muay_thai.teep", "right"),
+}
+
+/** One entry of the flat list a v2 workout runs as; mirrors `bansayo_training::workflow::Station`. */
+internal data class Station(
+    val step: String,
+    /** `null` for a rest. */
+    val exercise: String?,
+    /** `both` is expanded; `alternate` stays. */
+    val side: String?,
+    val reps: Int?,
+    val seconds: Int?,
+    val sets: Int,
+    val restS: Int,
+    val group: String?,
+) {
+    /** Without technique definitions the phone counts reps by hand or by its own pose source. */
+    val counting get() = if (reps == null) "timed" else "manual"
+}
+
+/**
+ * The `bansayo.workout/v2` tree rules the phone can check without the content library (14 §5):
+ * structure and limits. Exercise ids and sides are checked by what the phone can run.
+ */
+internal object WorkoutTree {
+    const val SCHEMA = "bansayo.workout/v2"
+    private const val MAX_STEPS_PER_LEVEL = 100
+    private const val MAX_DEPTH = 3
+    private const val MAX_REPEATS = 100
+    private const val MAX_STATIONS = 1000
+    private val ID = Regex("[A-Za-z0-9_-]{1,100}")
+
+    fun stations(workout: JSONObject): List<Station> {
+        require(workout.opt("schema") == SCHEMA) { "This is not a Bansayo v2 workout." }
+        val steps = workout.optJSONArray("steps") ?: error("The workout has no steps.")
+        val ids = HashSet<String>()
+        check(steps, 1, ids)
+        val out = ArrayList<Station>()
+        expand(steps, null, out)
+        return out
+    }
+
+    private fun int(o: JSONObject, key: String): Int? = (o.opt(key) as? Number)?.toInt()
+    private fun range(o: JSONObject, key: String, lo: Int, hi: Int, required: Boolean) {
+        val v = int(o, key)
+        require(if (v == null) !required && !o.has(key) else v in lo..hi) { "\"$key\" must be $lo–$hi." }
+    }
+
+    private fun check(steps: JSONArray, depth: Int, ids: MutableSet<String>) {
+        require(steps.length() in 1..MAX_STEPS_PER_LEVEL) { "Each level holds 1–$MAX_STEPS_PER_LEVEL steps." }
+        for (i in 0 until steps.length()) {
+            val s = steps.optJSONObject(i) ?: error("Step ${i + 1} is not an object.")
+            val id = s.opt("id") as? String
+            require(id != null && ID.matches(id)) { "Step ids are 1–100 letters, digits, _ or -." }
+            require(ids.add(id)) { "Step id \"$id\" is used twice." }
+            when (s.opt("type")) {
+                "rest" -> range(s, "duration_s", 1, 600, true)
+                "exercise" -> {
+                    require(s.opt("exercise") is String) { "Step \"$id\" needs an exercise." }
+                    val target = s.optJSONObject("target") ?: error("Step \"$id\" needs a target.")
+                    if (target.has("reps")) range(target, "reps", 1, 1000, true) else {
+                        range(target, "duration_s", 1, 3600, true)
+                        require(!s.has("time_cap_s")) { "A time cap applies to reps targets only." }
+                    }
+                    range(s, "sets", 1, 20, false)
+                    range(s, "rest_s", 0, 600, false)
+                    range(s, "time_cap_s", 1, 3600, false)
+                    require(s.opt("side") in listOf(null, "left", "right", "alternate", "both")) { "Unknown side in step \"$id\"." }
+                }
+                "repeat", "group" -> {
+                    if (s.opt("type") == "repeat") range(s, "count", 1, MAX_REPEATS, true)
+                    else require((s.opt("title") as? String)?.isNotBlank() == true) { "Give group \"$id\" a title." }
+                    require(depth + 1 <= MAX_DEPTH) { "Nest repeats and groups at most $MAX_DEPTH levels." }
+                    check(s.optJSONArray("steps") ?: error("Step \"$id\" has no steps."), depth + 1, ids)
+                }
+                else -> error("Step \"$id\" has an unknown type.")
+            }
+        }
+    }
+
+    private fun expand(steps: JSONArray, group: String?, out: MutableList<Station>) {
+        fun push(s: Station) {
+            require(out.size < MAX_STATIONS) { "Use at most $MAX_STATIONS stations after expansion." }
+            out.add(s)
+        }
+        for (i in 0 until steps.length()) {
+            val s = steps.getJSONObject(i)
+            val id = s.getString("id")
+            when (s.getString("type")) {
+                "rest" -> push(Station(id, null, null, null, s.getInt("duration_s"), 1, 0, group))
+                "exercise" -> {
+                    val target = s.getJSONObject("target")
+                    val side = s.opt("side") as? String
+                    for (one in if (side == "both") listOf("left", "right") else listOf(side)) {
+                        push(Station(id, s.getString("exercise"), one, int(target, "reps"), int(target, "duration_s"),
+                            int(s, "sets") ?: 1, int(s, "rest_s") ?: 0, group))
+                    }
+                }
+                "repeat" -> repeat(s.getInt("count")) { expand(s.getJSONArray("steps"), group, out) }
+                "group" -> expand(s.getJSONArray("steps"), s.getString("title"), out)
+            }
+        }
+    }
 }
 
 internal data class WorkoutProgram(val name: String, val steps: List<WorkoutMove>) {
@@ -33,7 +136,9 @@ internal data class WorkoutProgram(val name: String, val steps: List<WorkoutMove
         fun parse(text: String): WorkoutProgram {
             val tokens = JSONTokener(text)
             val json = tokens.nextValue() as? JSONObject
-            require(json != null && tokens.nextClean() == '\u0000' && json.opt("kind") == "bansayo.workout" && json.opt("version") == 1) {
+            require(json != null && tokens.nextClean() == '\u0000') { "Choose a Bansayo workout exported from the desktop editor." }
+            if (json.opt("schema") == WorkoutTree.SCHEMA) return fromStations(json)
+            require(json.opt("kind") == "bansayo.workout" && json.opt("version") == 1) {
                 "Choose a Bansayo workout exported from the desktop editor."
             }
             val name = (json.opt("name") as? String)?.trim().orEmpty()
@@ -44,6 +149,26 @@ internal data class WorkoutProgram(val name: String, val steps: List<WorkoutMove
                 val id = steps.opt(index)
                 WorkoutMove.entries.firstOrNull { it.id == id } ?: error("Unsupported movement at step ${index + 1}.")
             })
+        }
+
+        /**
+         * A `bansayo.workout/v2` file the phone can run: strikes only, each rep one expected move.
+         * shortcut: timed, rest and non-strike stations are refused until the phone has manual and
+         * timed items (desktop runs those).
+         */
+        private fun fromStations(json: JSONObject): WorkoutProgram {
+            val name = json.optJSONObject("names")?.opt("display").let { it as? String }?.trim().orEmpty()
+            require(name.length in 1..80) { "The workout needs a name of up to 80 characters." }
+            val runs = WorkoutTree.stations(json).map { station ->
+                val move = WorkoutMove.entries.firstOrNull { it.exercise == station.exercise && it.side == station.side }
+                require(move != null && station.reps != null && (station.sets == 1 || station.restS == 0)) {
+                    "This phone runs strike combinations only; step \"${station.step}\" needs the desktop."
+                }
+                move to station.reps * station.sets
+            }
+            require(runs.sumOf { it.second } in 1..MAX_STEPS) { "The workout must contain 1–$MAX_STEPS movements." }
+            val moves = runs.flatMap { (move, n) -> List(n) { move } }
+            return WorkoutProgram(name, moves)
         }
     }
 
