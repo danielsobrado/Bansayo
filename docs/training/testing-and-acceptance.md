@@ -57,3 +57,7 @@ Kotlin `WorkoutTreeTest`: the shared `jab_cross_teep.json` expands to the same r
 refused; a v2 strike workout imports to the same moves as the legacy graph fixture; `both` with
 sets expands left then right; an unrunnable workout names its first unrunnable step. Desktop:
 the `too deep` fixture is refused by the editor check.
+`WorkoutTreeTest` also runs the shared workout on the phone as 96 items: timers, strikes and
+stretches. A squat with sets and rest becomes manual items with a rest between them, and an
+alternating teep becomes left, right, left. `WorkoutRunTest`: timed items end on their clock,
+manual items end on Next.

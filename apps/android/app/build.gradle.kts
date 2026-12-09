@@ -30,6 +30,9 @@ android {
             isMinifyEnabled = false
         }
     }
+    // The shared exercise library: the phone checks workouts and names exercises from it.
+    sourceSets.getByName("main").assets.srcDirs("src/main/assets", "../../../content")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

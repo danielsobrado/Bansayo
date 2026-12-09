@@ -22,4 +22,17 @@ class WorkoutRunTest {
         assertNull(run.expected)
         assertFalse(run.accept(stance, listOf(Hand.RIGHT), Leg.RIGHT))
     }
+
+    @Test fun `timed items finish on their clock and manual items on Next`() {
+        val run = WorkoutRun(WorkoutProgram("Mixed", listOf(Timed("Plank", 30), Manual("Squat", 10), WorkoutMove.JAB)))
+        assertEquals(30, run.remaining(1_000))
+        assertEquals(1, run.remaining(30_000))
+        assertEquals(0, run.remaining(31_000))
+        assertFalse(run.accept(Stance.ORTHODOX, listOf(Hand.LEFT, Hand.RIGHT), null))
+        assertTrue(run.next())
+        assertNull(run.remaining(40_000))
+        assertTrue(run.next())
+        assertTrue(run.accept(Stance.ORTHODOX, listOf(Hand.LEFT), null))
+        assertFalse(run.next())
+    }
 }

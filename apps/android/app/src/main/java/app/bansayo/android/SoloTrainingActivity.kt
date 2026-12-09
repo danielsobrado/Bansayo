@@ -90,6 +90,16 @@ class SoloTrainingActivity : ComponentActivity() {
     private val workoutName by lazy { label() }
     private val workoutPrompt by lazy { title("", 26f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE } }
     private val workoutProgress by lazy { label() }
+    private val catalog by lazy { ExerciseCatalog.load(assets) }
+    private val workoutNext by lazy { button("Next") { workoutRun?.let { if (it.next()) advanceWorkout() } } }
+    private val workoutTick = object : Runnable {
+        override fun run() {
+            val run = workoutRun ?: return
+            if (!active) return
+            if (run.remaining(SystemClock.elapsedRealtime()) == 0 && run.next()) advanceWorkout() else showWorkout()
+            handler.postDelayed(this, 250)
+        }
+    }
     private val useWorkout by lazy { CheckBox(this).apply {
         text = "Use imported workout"
         setTextColor(Palette.TEXT)
@@ -109,8 +119,9 @@ class SoloTrainingActivity : ComponentActivity() {
             worker.execute {
                 val result = runCatching {
                     val input = requireNotNull(contentResolver.openInputStream(uri)) { "The file could not be opened." }
-                    val program = input.use { WorkoutProgram.parse(WorkoutProgram.readFile(it)) }
-                    check(prefs.edit().putString(WORKOUT_JSON, program.savedJson()).putBoolean(USE_WORKOUT, true).commit()) {
+                    val text = input.use { WorkoutProgram.readFile(it) }
+                    val program = WorkoutProgram.parse(text, catalog)
+                    check(prefs.edit().putString(WORKOUT_JSON, text).putBoolean(USE_WORKOUT, true).commit()) {
                         "The workout could not be saved."
                     }
                     program
@@ -273,12 +284,12 @@ class SoloTrainingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A screen timeout stops the activity and with it the session; the athlete is away from the phone.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        workoutProgram = prefs.getString(WORKOUT_JSON, null)?.let { runCatching { WorkoutProgram.parse(it) }.getOrNull() }
+        workoutProgram = prefs.getString(WORKOUT_JSON, null)?.let { runCatching { WorkoutProgram.parse(it, catalog) }.getOrNull() }
         useWorkout.isChecked = workoutProgram != null && prefs.getBoolean(USE_WORKOUT, true)
         showWorkout()
         val controls = column(
             eyebrow("Offline · teeps, knees and straight punches"),
-            card(eyebrow("Workout"), workoutName, workoutPrompt, workoutProgress, row(action, importWorkout), useWorkout),
+            card(eyebrow("Workout"), workoutName, workoutPrompt, workoutProgress, row(action, importWorkout, workoutNext), useWorkout),
             total,
             row(card(eyebrow("Left teep"), left), card(eyebrow("Right teep"), right)),
             row(card(eyebrow("Left knee"), kneeLeft), card(eyebrow("Right knee"), kneeRight)),
@@ -444,10 +455,7 @@ class SoloTrainingActivity : ComponentActivity() {
         }
         val run = workoutRun
         if (run != null) {
-            if (run.accept(stance, punch.completed, update.completed)) {
-                if (run.expected == null) stopSession() else showWorkout()
-                speakWorkoutCue()
-            }
+            if (run.accept(stance, punch.completed, update.completed)) advanceWorkout()
         } else if (update.completed != null && voiceReady) {
             // Short call-out, no count: kicks can follow each other fast and QUEUE_FLUSH cuts the previous one.
             tts?.speak("${update.completed.name.lowercase()} teep", TextToSpeech.QUEUE_FLUSH, null, "rep-${update.counts.total}")
@@ -534,9 +542,14 @@ class SoloTrainingActivity : ComponentActivity() {
         workoutProgress.text = when {
             importingWorkout -> "Importing workout…"
             program == null || !enabled -> "Free counting"
-            run != null -> "${run.completed} of ${run.program.steps.size} movements complete"
-            else -> "${program.steps.size} movements · First: ${program.steps.first().label}"
+            run != null -> "${run.completed} of ${run.program.steps.size} complete" + when (val item = run.expected) {
+                is Timed -> " · ${run.remaining(SystemClock.elapsedRealtime())} s left"
+                is Manual -> " · ${item.reps} reps, tap Next when done"
+                else -> ""
+            }
+            else -> "${program.steps.size} items · First: ${program.steps.first().label}"
         }
+        workoutNext.visibility = if (active && run?.expected != null) View.VISIBLE else View.GONE
         action.text = when {
             voiceStartPending -> "Cancel start"
             active && enabled -> "Stop workout"
@@ -544,6 +557,11 @@ class SoloTrainingActivity : ComponentActivity() {
             enabled -> "Start workout"
             else -> "Start counting"
         }
+    }
+
+    private fun advanceWorkout() {
+        if (workoutRun?.expected == null) stopSession() else showWorkout()
+        speakWorkoutCue()
     }
 
     private fun speakWorkoutCue() {
@@ -598,6 +616,7 @@ class SoloTrainingActivity : ComponentActivity() {
                 imuStatus.text = "IMU input unavailable: ${error.message} · camera continues"
             }
         } else imuStatus.text = "IMU input disabled"
+        handler.post(workoutTick)
         showWorkout()
         speakWorkoutCue()
     }
@@ -621,6 +640,7 @@ class SoloTrainingActivity : ComponentActivity() {
         liveDetails.text = "Start counting to inspect recognition"
         if (wasActive) usbStatus.text = "USB trace stopped · $usbOversize oversized poses omitted"
         handler.removeCallbacks(imuTick)
+        handler.removeCallbacks(workoutTick)
         imuInput?.close()
         imuInput = null
         imuEnabled.isEnabled = true
