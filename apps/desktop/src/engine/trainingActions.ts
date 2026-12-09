@@ -33,6 +33,7 @@ export const paths = {
   contentIndex: "/content/index",
   i18n: (lang: string) => `/content/i18n/${seg(lang)}`,
   athletes: "/athletes",
+  athlete: (id: string) => `/athletes/${seg(id)}`,
   sessions: (athleteId: string, limit?: number) =>
     `/training/sessions${qs({ athlete_id: athleteId, limit })}`,
   session: (id: string) => `/training/sessions/${seg(id)}`,
@@ -70,6 +71,7 @@ export const trainingActions = {
   }): R<AthleteProfile> => request("POST", "/athletes", body),
   consent: (id: string, motionData: boolean): R<AthleteProfile> =>
     request("POST", `/athletes/${seg(id)}/consent`, { motion_data: motionData }),
+  updateAthlete: (p: AthleteProfile): R<AthleteProfile> => request("PUT", `/athletes/${seg(p.id)}`, p),
   setActive: (id: string): R<unknown> =>
     request("PUT", "/athletes/active", { athlete_id: id }),
 } as const;

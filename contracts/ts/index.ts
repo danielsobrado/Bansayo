@@ -11,6 +11,7 @@ export type { AthleteDiscipline } from "./AthleteDiscipline";
 export type { AthleteGoal } from "./AthleteGoal";
 export type { AthleteId } from "./AthleteId";
 export type { AthleteProfile } from "./AthleteProfile";
+export type { AthleteProgram } from "./AthleteProgram";
 export type { AthleteRef } from "./AthleteRef";
 export type { AthleteTracking } from "./AthleteTracking";
 export type { Baseline } from "./Baseline";

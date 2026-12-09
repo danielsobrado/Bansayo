@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.shadowboxing
+version: 1
+names: { display: "Shadowboxing" }
+kind: striking
+instruction: "Move on the balls of your feet and throw relaxed straight punches at head height, hands back to your guard."
+easier: "Stay in place and punch at a slower pace."

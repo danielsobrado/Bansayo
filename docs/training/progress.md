@@ -68,3 +68,37 @@ Decisions taken in slice F:
   (docs/training/session-recording.md); the workout summary shows the session timeline.
   Re-analysis and content snapshots were already in place. Not done: video review, and
   regression datasets (pending).
+- Reference workflows (spec §24): shipped as `content/workouts/*.yaml`, with 11 new exercises in
+  `content/exercises/general/`. Each file says it is an example, not a clinically validated
+  prescription.
+  - 1 `muay_thai.workout.jab_cross_teep`
+  - 2 `taekwondo.workout.alternating_front_kicks`: recognised technique, alternate sides, sets
+    with rest
+  - 3 `general.workout.boxing_intervals`
+  - 4 `general.workout.strength_circuit`: manual reps
+  - 5 `general.workout.static_stretching`: groups
+  - 6 `general.workout.split_flexibility`
+  - 7 `general.workout.hip_mobility`
+  - 8 `general.workout.single_leg_balance`: timed holds only; no balance score is claimed
+  - 10 `general.workout.shadowboxing_rounds`
+  - 11 `taekwondo.workout.roundhouse_assessment`: auto counting, detailed coaching, assessment
+    then correction sets
+  - 12 `general.workout.recovery_breathing`
+  - 14 `general.workout.camera_free`: never needs tracking
+
+  `reference_workouts_expand_with_and_without_tracking` expands all of them with nothing live
+  (all reps manual) and with everything live (only technique steps tracked).
+  - Blocked: 9 randomized reaction drill. The v2 tree has no random or conditional step, and
+    adding one changes doc 14, which only the user should decide.
+  - Blocked: 13 VR target practice. It needs VR targets in the training runtime (phase 9).
+- Planner and analytics (phase 8):
+  - Programs are a new content kind, `content/programs/*.yaml` (`bansayo.program/v1`, the
+    existing `ProgramDef`). Weeks are 1–52, days 1–7 (Monday first), and each workout must be
+    valid. The example is `general.program.foundations_four_weeks`.
+  - `AthleteProfile.program` (optional: program id and start date) is set from the Train home
+    Program card. The card shows the current week's sessions, with done, missed, today or
+    planned against stored completed sessions, and Start for today's.
+  - Adherence ("x of y planned sessions done so far") is the only plan analytic shown, because
+    it is measured. Technique progress stays in the Progress workspace.
+  - Not done: progression rules across weeks, editing programs in the studio, and a month
+    calendar (pending).

@@ -1,0 +1,8 @@
+schema: bansayo.exercise/v1
+id: general.calf_stretch
+version: 1
+names: { display: "Calf stretch" }
+kind: stretch
+sides: [left, right]
+instruction: "Hands on a wall, step one foot back, keep the back heel down and lean in."
+easier: "Take a shorter step back."

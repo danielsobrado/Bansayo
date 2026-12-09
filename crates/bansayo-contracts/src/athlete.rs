@@ -87,6 +87,19 @@ pub struct AthleteProfile {
     pub retention: Option<RetentionDays>,
     /// ContentRef → UTC of acknowledgement.
     pub safety_ack: BTreeMap<String, String>,
+    /// The program the athlete follows (spec §17); absent in older profiles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub program: Option<AthleteProgram>,
+}
+
+/// A program and the local date its week 1, day 1 falls on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct AthleteProgram {
+    /// Program id.
+    pub program: String,
+    /// `YYYY-MM-DD`.
+    pub start_date: String,
 }
 
 /// `POST /athletes`: identity and height are required; the rest take defaults.

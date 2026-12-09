@@ -1,0 +1,10 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+schema: bansayo.workout/v2
+id: general.workout.recovery_breathing
+version: 1
+names: { display: "Recovery and Breathing" }
+steps:
+  - { type: exercise, id: walk, exercise: general.easy_walk, target: { duration_s: 180 } }
+  - { type: exercise, id: breathe, exercise: general.box_breathing, target: { duration_s: 240 } }
+  - { type: exercise, id: hamstrings, exercise: general.hamstring_stretch, side: both, target: { duration_s: 30 } }
+  - { type: exercise, id: chest, exercise: general.chest_stretch, target: { duration_s: 30 } }

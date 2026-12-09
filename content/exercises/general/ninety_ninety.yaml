@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.ninety_ninety
+version: 1
+names: { display: "90/90 switches" }
+kind: mobility
+instruction: "Sit with both knees bent at 90 degrees to one side, then rotate both knees to the other side."
+easier: "Lean back on your hands."

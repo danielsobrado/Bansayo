@@ -1,0 +1,18 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+schema: bansayo.workout/v2
+id: general.workout.static_stretching
+version: 1
+names: { display: "Static Stretching" }
+steps:
+  - type: group
+    id: legs
+    title: Legs
+    steps:
+      - { type: exercise, id: hamstrings, exercise: general.hamstring_stretch, side: both, target: { duration_s: 30 } }
+      - { type: exercise, id: quads, exercise: general.quad_stretch, side: both, target: { duration_s: 30 } }
+      - { type: exercise, id: calves, exercise: general.calf_stretch, side: both, target: { duration_s: 30 } }
+  - type: group
+    id: upper
+    title: Upper body
+    steps:
+      - { type: exercise, id: chest, exercise: general.chest_stretch, target: { duration_s: 30 } }

@@ -3,6 +3,7 @@ import type { AthleteCoaching } from "./AthleteCoaching";
 import type { AthleteDiscipline } from "./AthleteDiscipline";
 import type { AthleteGoal } from "./AthleteGoal";
 import type { AthleteId } from "./AthleteId";
+import type { AthleteProgram } from "./AthleteProgram";
 import type { AthleteTracking } from "./AthleteTracking";
 import type { Consent } from "./Consent";
 import type { DominantSide } from "./DominantSide";
@@ -25,4 +26,8 @@ retention: RetentionDays | null,
 /**
  * ContentRef → UTC of acknowledgement.
  */
-safety_ack: { [key in string]: string }, };
+safety_ack: { [key in string]: string },
+/**
+ * The program the athlete follows (spec §17); absent in older profiles.
+ */
+program?: AthleteProgram, };

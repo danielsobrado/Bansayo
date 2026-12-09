@@ -1,0 +1,20 @@
+# Example program (spec §17, §24): demonstrates scheduling; not a clinically validated prescription.
+schema: bansayo.program/v1
+id: general.program.foundations_four_weeks
+version: 1
+names: { display: "Foundations: Four Weeks" }
+schedule:
+  weeks: 4
+  sessions:
+    - { week: 1, day: 1, workout: general.workout.camera_free }
+    - { week: 1, day: 3, workout: general.workout.static_stretching }
+    - { week: 1, day: 5, workout: general.workout.full_body_in_20 }
+    - { week: 2, day: 1, workout: general.workout.strength_circuit }
+    - { week: 2, day: 3, workout: general.workout.hip_mobility }
+    - { week: 2, day: 5, workout: general.workout.boxing_intervals }
+    - { week: 3, day: 1, workout: general.workout.strength_circuit }
+    - { week: 3, day: 3, workout: general.workout.split_flexibility }
+    - { week: 3, day: 5, workout: general.workout.shadowboxing_rounds }
+    - { week: 4, day: 1, workout: general.workout.strength_circuit }
+    - { week: 4, day: 3, workout: general.workout.single_leg_balance }
+    - { week: 4, day: 5, workout: general.workout.recovery_breathing }

@@ -87,6 +87,19 @@ async function activateAthlete(request: APIRequestContext, id: string, displayNa
   }
 }
 
+test("follow a program and see this week's sessions", async ({ page, request }) => {
+  await activateAthlete(request, "pat", "Pat");
+  await page.goto("/#/train");
+  const card = page.getByRole("region", { name: "Program", exact: true });
+  await expect(card.getByLabel("Program")).toHaveValue("general.program.foundations_four_weeks");
+  await card.getByRole("button", { name: "Follow program" }).click();
+  await expect(card).toContainText("Week 1 of 4");
+  await expect(card.getByRole("list", { name: "This week" })).toContainText("Mon");
+  await expect(card).toContainText(/\d+ of \d+ planned sessions done so far/);
+  await card.getByRole("button", { name: "Stop program" }).click();
+  await expect(card.getByRole("button", { name: "Follow program" })).toBeVisible();
+});
+
 test("run and save a follow-along class from Train", async ({ page, request }) => {
   await activateAthlete(request, "robin", "Robin");
   const staleAthlete = await request.post(`${API}/training/sessions`, {

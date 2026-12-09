@@ -1,0 +1,8 @@
+schema: bansayo.exercise/v1
+id: general.hip_circles
+version: 1
+names: { display: "Hip circles" }
+kind: mobility
+sides: [left, right]
+instruction: "Stand tall holding a wall, lift one knee and draw slow, large circles with it."
+easier: "Make smaller circles."

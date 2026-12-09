@@ -1,0 +1,8 @@
+schema: bansayo.exercise/v1
+id: general.single_leg_balance
+version: 1
+names: { display: "Single-leg balance" }
+kind: balance
+sides: [left, right]
+instruction: "Stand on one foot near a wall, soft knee, eyes on a fixed point; touch down whenever you need to."
+easier: "Keep a fingertip on the wall."

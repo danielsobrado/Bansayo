@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.box_breathing
+version: 1
+names: { display: "Box breathing" }
+kind: recovery
+instruction: "Breathe in for four counts, hold for four, out for four, hold for four, and repeat."
+easier: "Shorten each count to three."

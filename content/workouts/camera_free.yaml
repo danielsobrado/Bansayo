@@ -1,0 +1,18 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+# Needs no camera or sensor: everything is timed or counted by the athlete.
+schema: bansayo.workout/v2
+id: general.workout.camera_free
+version: 1
+names: { display: "No-Equipment Guided Workout" }
+defaults: { counting: manual }
+steps:
+  - { type: exercise, id: march, exercise: general.march, target: { duration_s: 90 } }
+  - type: repeat
+    id: rounds
+    count: 2
+    steps:
+      - { type: exercise, id: squat, exercise: general.squat, target: { reps: 10 } }
+      - { type: exercise, id: steps, exercise: general.side_steps, target: { duration_s: 45 } }
+      - { type: exercise, id: push_up, exercise: general.wall_push_up, target: { reps: 8 } }
+      - { type: rest, id: breather, duration_s: 30 }
+  - { type: exercise, id: calves, exercise: general.calf_stretch, side: both, target: { duration_s: 30 } }

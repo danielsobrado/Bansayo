@@ -2,7 +2,7 @@
 //! index and snapshot. Rescans happen at start and after the engine saves a user workout.
 use bansayo_contracts::{
     ContentIndex, ContentIndexEntry, ContentNames, ContentProblem, ContentSource, ExerciseDef,
-    Side, Step, WorkoutV2,
+    ProgramDef, Side, Step, WorkoutV2,
 };
 use bansayo_training::content::compile::compile_technique;
 use bansayo_training::content::types::{DisciplineDef, ScoringModel, TechniqueDef};
@@ -27,6 +27,7 @@ pub const KINDS: &[&str] = &[
     "scoring",
     "exercises",
     "workouts",
+    "programs",
 ];
 
 #[derive(Debug, Clone)]
@@ -473,6 +474,18 @@ impl ContentStore {
                 ));
             }
         }
+        // Programs name workouts: checked once every workout has been checked.
+        let workout_ok: std::collections::BTreeSet<String> = loaded
+            .iter()
+            .filter(|l| l.kind == "workouts" && l.problems.is_empty())
+            .map(|l| l.id.clone())
+            .collect();
+        for l in loaded.iter_mut().filter(|l| l.kind == "programs" && l.problems.is_empty()) {
+            match typed::<ProgramDef>(&l.body) {
+                Ok(p) => l.problems.extend(validate_program(&p, &workout_ok)),
+                Err(e) => l.problems.push(e),
+            }
+        }
         // Invalid definitions are reported and not offered (13 §11).
         for l in loaded.iter().filter(|l| !l.problems.is_empty()) {
             let removed = match l.kind {
@@ -667,6 +680,32 @@ impl ContentStore {
     }
 }
 
+/// A program's schedule: weeks 1–52, days 1–7 within its weeks, known workouts.
+fn validate_program(p: &ProgramDef, workouts: &std::collections::BTreeSet<String>) -> Vec<ContentProblem> {
+    let mut out = vec![];
+    if p.schema != "bansayo.program/v1" {
+        out.push(problem("schema", "unknown_schema", "expected bansayo.program/v1"));
+    }
+    if !(1..=52).contains(&p.schedule.weeks) || p.schedule.sessions.is_empty() {
+        out.push(problem("schedule", "out_of_range", "1–52 weeks with at least one session"));
+    }
+    for (i, s) in p.schedule.sessions.iter().enumerate() {
+        let path = format!("schedule.sessions[{i}]");
+        if !(1..=p.schedule.weeks).contains(&s.week) || !(1..=7).contains(&s.day) {
+            out.push(problem(&path, "out_of_range", "week within the program, day 1–7"));
+        }
+        let id = s.workout.split('@').next().unwrap_or_default();
+        if !workouts.contains(id) {
+            out.push(problem(
+                format!("{path}.workout"),
+                "unknown_workout",
+                format!("\"{}\" is not a valid workout", s.workout),
+            ));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -837,6 +876,56 @@ mod tests {
                 .and_then(Value::as_str),
             Some("kick.roundhouse")
         );
+    }
+
+    /// Spec §24 reference workflows: each loads and expands; with nothing live every reps item
+    /// falls back to manual, and with everything live only technique steps are tracked.
+    #[test]
+    fn reference_workouts_expand_with_and_without_tracking() {
+        use bansayo_contracts::CountingMode;
+        use bansayo_training::workflow::{Counting, expand};
+        let store = ContentStore::load(&[shipped()], Path::new("/nonexistent"), 1);
+        let catalog = Catalog {
+            library: &store.library,
+            exercises: &store.exercises,
+        };
+        let ids = [
+            "muay_thai.workout.jab_cross_teep",
+            "taekwondo.workout.alternating_front_kicks",
+            "general.workout.boxing_intervals",
+            "general.workout.strength_circuit",
+            "general.workout.static_stretching",
+            "general.workout.split_flexibility",
+            "general.workout.hip_mobility",
+            "general.workout.single_leg_balance",
+            "general.workout.shadowboxing_rounds",
+            "taekwondo.workout.roundhouse_assessment",
+            "general.workout.recovery_breathing",
+            "general.workout.camera_free",
+        ];
+        for id in ids {
+            let body = store.get("workouts", id).unwrap_or_else(|| panic!("{id} missing or invalid"));
+            let w: WorkoutV2 = serde_json::from_value(body.clone()).unwrap();
+            let none = expand(&w, catalog, &|_| false).unwrap();
+            assert!(none.iter().all(|s| s.counting != Counting::Auto), "{id}");
+            let all = expand(&w, catalog, &|_| true).unwrap();
+            for s in &all {
+                let technique = s.exercise.as_deref().is_some_and(|e| store.library.techniques.contains_key(e));
+                assert_eq!(s.counting == Counting::Auto, technique && w.defaults.as_ref().and_then(|d| d.counting) != Some(CountingMode::Manual), "{id} {}", s.step);
+            }
+        }
+        let program = store.get("programs", "general.program.foundations_four_weeks").expect("example program loads");
+        assert_eq!(program["schedule"]["weeks"], 4);
+        let mut bad: ProgramDef = serde_json::from_value(program.clone()).unwrap();
+        bad.schedule.sessions[0].workout = "general.workout.nope".into();
+        bad.schedule.sessions[1].day = 8;
+        let ok: std::collections::BTreeSet<String> =
+            ids.iter().chain(&["general.workout.full_body_in_20"]).map(|s| (*s).to_owned()).collect();
+        let codes: Vec<_> = validate_program(&bad, &ok).into_iter().map(|p| p.code).collect();
+        assert_eq!(codes, ["unknown_workout", "out_of_range"]);
+        // The camera-free workout never needs tracking.
+        let free: WorkoutV2 = serde_json::from_value(store.get("workouts", "general.workout.camera_free").unwrap().clone()).unwrap();
+        assert!(expand(&free, catalog, &|_| true).unwrap().iter().all(|s| s.counting != Counting::Auto));
     }
 
     #[test]

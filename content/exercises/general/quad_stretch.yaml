@@ -1,0 +1,8 @@
+schema: bansayo.exercise/v1
+id: general.quad_stretch
+version: 1
+names: { display: "Quad stretch" }
+kind: stretch
+sides: [left, right]
+instruction: "Hold a wall, take one ankle behind you and draw the heel toward your seat with knees together."
+easier: "Hold the trouser leg or use a strap instead of the ankle."

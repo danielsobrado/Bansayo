@@ -1,0 +1,18 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+schema: bansayo.workout/v2
+id: general.workout.shadowboxing_rounds
+version: 1
+names: { display: "Shadowboxing Rounds" }
+steps:
+  - { type: exercise, id: warmup, exercise: general.shoulder_circles, target: { duration_s: 60 } }
+  - type: repeat
+    id: rounds
+    count: 5
+    steps:
+      - type: group
+        id: round
+        title: Round
+        steps:
+          - { type: exercise, id: box, exercise: general.shadowboxing, target: { duration_s: 180 } }
+      - { type: rest, id: corner, duration_s: 60 }
+  - { type: exercise, id: breathe, exercise: general.box_breathing, target: { duration_s: 120 } }

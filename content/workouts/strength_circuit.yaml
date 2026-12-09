@@ -1,0 +1,18 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+# Reps without recognition: the athlete counts them (manual), with rest between sets.
+schema: bansayo.workout/v2
+id: general.workout.strength_circuit
+version: 1
+names: { display: "Full-Body Strength Circuit" }
+defaults: { counting: manual }
+steps:
+  - { type: exercise, id: warmup, exercise: general.march, target: { duration_s: 120 } }
+  - type: repeat
+    id: circuit
+    count: 3
+    steps:
+      - { type: exercise, id: squat, exercise: general.squat, target: { reps: 12 } }
+      - { type: exercise, id: push_up, exercise: general.wall_push_up, target: { reps: 10 } }
+      - { type: exercise, id: hinge, exercise: general.hip_hinge, target: { reps: 12 } }
+      - { type: exercise, id: calves, exercise: general.calf_raises, target: { reps: 15 } }
+      - { type: rest, id: circuit_rest, duration_s: 60 }

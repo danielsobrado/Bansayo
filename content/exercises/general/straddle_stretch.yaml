@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.straddle_stretch
+version: 1
+names: { display: "Straddle stretch" }
+kind: stretch
+instruction: "Sit with legs wide and straight, toes up, and walk the hands forward with a long back."
+easier: "Bend the knees slightly and sit on a cushion."

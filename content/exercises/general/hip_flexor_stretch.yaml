@@ -1,0 +1,8 @@
+schema: bansayo.exercise/v1
+id: general.hip_flexor_stretch
+version: 1
+names: { display: "Hip flexor stretch" }
+kind: stretch
+sides: [left, right]
+instruction: "Kneel on one knee, tuck the pelvis and shift forward until the front of the back hip stretches."
+easier: "Put a cushion under the knee and shift less."

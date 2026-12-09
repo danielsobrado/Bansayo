@@ -1,6 +1,7 @@
 //! Athlete profiles (martial-arts 12 §1): `<data_dir>/athletes/<id>/profile.json`, written
 //! atomically; the active athlete in `<data_dir>/state/active_athlete`.
 use bansayo_contracts::*;
+use bansayo_training::content::validate::valid_id;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -58,6 +59,16 @@ pub fn validate(p: &AthleteProfile) -> Result<(), AthleteError> {
         return Err(AthleteError::Invalid(
             "Tolerance scale must be greater than 0 and at most 10.".into(),
         ));
+    }
+    if let Some(pr) = &p.program {
+        let d = pr.start_date.as_bytes();
+        let date = d.len() == 10
+            && d.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() });
+        if !date || !valid_id(&pr.program) {
+            return Err(AthleteError::Invalid(
+                "A program needs a valid id and a start date as YYYY-MM-DD.".into(),
+            ));
+        }
     }
     Ok(())
 }
@@ -140,6 +151,7 @@ impl Athletes {
             consent: Consent::default(),
             retention: None,
             safety_ack: Default::default(),
+            program: None,
         };
         self.save(&p)?;
         Ok(p)
@@ -233,6 +245,18 @@ mod tests {
             disciplines: None,
             preferred_discipline: Some("taekwondo".into()),
         }
+    }
+
+    #[test]
+    fn a_program_is_kept_with_a_valid_start_date() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = Athletes::new(dir.path());
+        let mut p = a.create(req("bo"), "2026-12-01T10:00:00Z", RecordingFlags::default()).unwrap();
+        p.program = Some(AthleteProgram { program: "general.program.foundations_four_weeks".into(), start_date: "2026-12-07".into() });
+        assert_eq!(a.update(&p.id.clone(), p.clone()).unwrap().program, p.program);
+        assert_eq!(a.get(&p.id).unwrap().program, p.program);
+        p.program.as_mut().unwrap().start_date = "7 Dec".into();
+        assert!(matches!(a.update(&p.id.clone(), p), Err(AthleteError::Invalid(_))));
     }
 
     #[test]

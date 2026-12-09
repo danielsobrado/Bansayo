@@ -1,0 +1,22 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+schema: bansayo.workout/v2
+id: general.workout.split_flexibility
+version: 1
+names: { display: "Front and Side Split Flexibility" }
+steps:
+  - { type: exercise, id: warmup, exercise: general.hip_circles, side: both, target: { duration_s: 45 } }
+  - type: group
+    id: front
+    title: Front split
+    steps:
+      - type: repeat
+        id: front_rounds
+        count: 2
+        steps:
+          - { type: exercise, id: hip_flexor, exercise: general.hip_flexor_stretch, side: both, target: { duration_s: 30 } }
+          - { type: exercise, id: half_split, exercise: general.half_split, side: both, target: { duration_s: 30 } }
+  - type: group
+    id: side
+    title: Side split
+    steps:
+      - { type: exercise, id: straddle, exercise: general.straddle_stretch, target: { duration_s: 60 }, sets: 2, rest_s: 20 }

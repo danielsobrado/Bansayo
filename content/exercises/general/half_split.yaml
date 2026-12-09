@@ -1,0 +1,8 @@
+schema: bansayo.exercise/v1
+id: general.half_split
+version: 1
+names: { display: "Half split" }
+kind: stretch
+sides: [left, right]
+instruction: "From a kneel, straighten the front leg, flex the foot and hinge forward with a long back."
+easier: "Keep a bend in the front knee and hands on blocks."

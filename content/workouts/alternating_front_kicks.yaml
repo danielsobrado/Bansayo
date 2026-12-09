@@ -1,0 +1,11 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+# Recognised technique: counted by tracking when its observables are live, otherwise by hand.
+schema: bansayo.workout/v2
+id: taekwondo.workout.alternating_front_kicks
+version: 1
+names: { display: "Alternating Front Kicks" }
+defaults: { counting: auto, demo: true }
+steps:
+  - { type: exercise, id: warmup, exercise: general.knee_lifts, target: { duration_s: 120 } }
+  - { type: exercise, id: kicks, exercise: taekwondo.ap_chagi, side: alternate, target: { reps: 10 }, sets: 3, rest_s: 45 }
+  - { type: exercise, id: hamstrings, exercise: general.hamstring_stretch, side: both, target: { duration_s: 30 } }

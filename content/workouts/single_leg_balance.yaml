@@ -1,0 +1,13 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+# Timed holds. Nothing is scored: the app records duration only, no balance measurement.
+schema: bansayo.workout/v2
+id: general.workout.single_leg_balance
+version: 1
+names: { display: "Single-Leg Balance Check" }
+steps:
+  - type: repeat
+    id: trials
+    count: 3
+    steps:
+      - { type: exercise, id: hold, exercise: general.single_leg_balance, side: both, target: { duration_s: 30 } }
+      - { type: rest, id: shake_out, duration_s: 20 }

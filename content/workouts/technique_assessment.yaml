@@ -1,0 +1,20 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+# Recognised technique with full coaching: each set is counted and graded where tracking allows.
+schema: bansayo.workout/v2
+id: taekwondo.workout.roundhouse_assessment
+version: 1
+names: { display: "Roundhouse Kick Assessment" }
+defaults: { counting: auto, coaching: detailed, demo: true }
+steps:
+  - { type: exercise, id: warmup, exercise: general.hip_circles, side: both, target: { duration_s: 45 } }
+  - type: group
+    id: assess
+    title: Assessment
+    steps:
+      - { type: exercise, id: baseline, exercise: taekwondo.dollyeo_chagi, side: both, target: { reps: 5 } }
+  - { type: rest, id: review, duration_s: 60 }
+  - type: group
+    id: correct
+    title: Correction sets
+    steps:
+      - { type: exercise, id: practice, exercise: taekwondo.dollyeo_chagi, side: both, target: { reps: 8 }, sets: 2, rest_s: 45 }

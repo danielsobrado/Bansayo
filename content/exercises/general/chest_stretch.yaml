@@ -1,0 +1,7 @@
+schema: bansayo.exercise/v1
+id: general.chest_stretch
+version: 1
+names: { display: "Chest stretch" }
+kind: stretch
+instruction: "Clasp your hands behind you, lift the chest and draw the shoulders gently back."
+easier: "Hold a towel between your hands."

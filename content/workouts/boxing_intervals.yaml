@@ -1,0 +1,14 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+schema: bansayo.workout/v2
+id: general.workout.boxing_intervals
+version: 1
+names: { display: "Boxing Intervals" }
+steps:
+  - { type: exercise, id: warmup, exercise: general.march, target: { duration_s: 120 } }
+  - type: repeat
+    id: intervals
+    count: 6
+    steps:
+      - { type: exercise, id: fast, exercise: general.shadowboxing, target: { duration_s: 30 } }
+      - { type: rest, id: easy, duration_s: 30 }
+  - { type: exercise, id: cooldown, exercise: general.easy_walk, target: { duration_s: 120 } }

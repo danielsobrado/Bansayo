@@ -36,3 +36,19 @@ levels (program → workout → workflow) attach when programs and reusable work
 
 The TypeScript migration the editor needs (14 slice E) must match the Rust one; the fixture
 `legacy_graph_v1.json` is the shared check.
+
+## Programs (`bansayo.program/v1`)
+
+```yaml
+schema: bansayo.program/v1
+id: general.program.foundations_four_weeks
+version: 1
+names: { display: "Foundations: Four Weeks" }
+schedule:
+  weeks: 4            # 1–52
+  sessions:
+    - { week: 1, day: 1, workout: general.workout.camera_free }   # day 1 = Monday
+```
+
+An athlete follows one program from a start date: week 1 begins on the Monday on or before that
+date. A session counts as done when a completed session of that workout started on that day.

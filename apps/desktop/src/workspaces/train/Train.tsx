@@ -27,6 +27,7 @@ import { Select } from "../../ui/Select";
 import { ViewportCanvas } from "../../viewport/ViewportCanvas";
 import { formatUtc, nameOf, SESSION_ID, useContentIndex, useTexts } from "./common";
 import { FollowAlong, WorkoutResults } from "./FollowAlong";
+import { ProgramCard } from "./ProgramCard";
 import { SetComparison } from "./SetComparison";
 import { sessionTimeline } from "./workoutStations";
 import styles from "./train.module.css";
@@ -100,7 +101,7 @@ function Dashboard({ state, training }: { state: SystemState | null; training: T
               <a className="link-button primary" href="#/train/live">Open the live session</a>
             </section>
           ) : (
-            athlete && <PlanPicker athleteId={athlete.id} />
+            athlete && <><ProgramCard athleteId={athlete.id} /><PlanPicker athleteId={athlete.id} /></>
           )}
         </div>
         <div className={styles.stack}>{athlete && <RecentSessions athleteId={athlete.id} />}</div>

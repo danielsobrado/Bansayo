@@ -1,0 +1,11 @@
+# Example workout (spec §24): demonstrates the workout model; not a clinically validated prescription.
+schema: bansayo.workout/v2
+id: general.workout.hip_mobility
+version: 1
+names: { display: "Hip Mobility" }
+defaults: { counting: manual }
+steps:
+  - { type: exercise, id: circles, exercise: general.hip_circles, side: both, target: { reps: 8 } }
+  - { type: exercise, id: switches, exercise: general.ninety_ninety, target: { reps: 10 }, sets: 2, rest_s: 30 }
+  - { type: exercise, id: knees, exercise: general.knee_lifts, target: { duration_s: 45 } }
+  - { type: exercise, id: hip_flexor, exercise: general.hip_flexor_stretch, side: both, target: { duration_s: 30 } }
