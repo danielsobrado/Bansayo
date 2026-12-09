@@ -255,7 +255,7 @@ class SensorPairingActivity : ComponentActivity() {
     }
 
     private fun connect() {
-        if (sending || connecting) return
+        if (!hasSensorCode || sending || connecting) return
         val manualIp = manualReceiver?.takeIf { it.first == ssid.text.toString() }?.second
         val manual = manualIp?.let { setupNetwork() }
         val ip = validateTrainingNetwork(if (manual == null) trainingAddress() else manualIp) ?: return

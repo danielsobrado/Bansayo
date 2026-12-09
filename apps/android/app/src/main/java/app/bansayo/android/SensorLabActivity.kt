@@ -8,10 +8,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import app.bansayo.android.sensors.ImuRegistry
@@ -43,7 +45,7 @@ class SensorLabActivity : ComponentActivity() {
     private val positions = listOf("Unassigned", "Right shin", "Left shin", "Right thigh", "Left thigh",
         "Right wrist", "Left wrist", "Right forearm", "Left forearm", "Right upper arm", "Left upper arm", "Torso")
     private val placement by lazy { spinner(positions) }
-    private val calibrate by lazy { primaryButton("Capture reference") { capture() } }
+    private val calibrate by lazy { primaryButton("Capture reference") { capture() }.apply { isEnabled = false } }
     private val reuse by lazy { button("Reuse saved reference") { reuseReference() } }
     private val referenceHint by lazy { label() }
     private var step = -1
@@ -99,9 +101,20 @@ class SensorLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen(scroll(column(securityNotice, home, wizard,
-            button("Show / hide advanced diagnostics") { advanced = !advanced; render() },
+            button("Show / hide advanced diagnostics") {
+                advanced = !advanced
+                render()
+                if (advanced) refresh()
+            },
             diagnostics)), title = "Sensor Lab", settingsAction = false)
-        if (!handleGuidedIntent(intent)) render()
+        if (!handleGuidedIntent(intent)) {
+            if (savedInstanceState != null) {
+                expectedId = savedInstanceState.getString(EXTRA_SENSOR_ID)
+                step = if (savedInstanceState.getBoolean(STATE_IN_SETUP)) 0 else -1
+                advanced = savedInstanceState.getBoolean(STATE_ADVANCED)
+            }
+            render()
+        }
         devices.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -126,6 +139,13 @@ class SensorLabActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleGuidedIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_IN_SETUP, step >= 0)
+        outState.putString(EXTRA_SENSOR_ID, expectedId)
+        outState.putBoolean(STATE_ADVANCED, advanced)
     }
 
     private fun handleGuidedIntent(intent: Intent): Boolean {
@@ -211,7 +231,7 @@ class SensorLabActivity : ComponentActivity() {
         next.visibility = if (step == 2 || (step == 0 && guided)) View.GONE else View.VISIBLE
         if (step in 0..2) {
             val stages = if (guided) SENSOR_SETUP_STAGES else SENSOR_CALIBRATION_STAGES
-            setupProgress.show(stages, if (guided) step.coerceAtLeast(1) + 1 else step)
+            setupProgress.show(stages, if (guided) step + 1 else step)
         }
         stepTitle.text = when (step) {
             0 -> if (guided) "Connecting to your sensor" else "Find your sensor"
@@ -227,7 +247,10 @@ class SensorLabActivity : ComponentActivity() {
         updateWizard()
     }
 
-    private fun updateWizard() {
+    private fun updateWizard(
+        now: Long = SystemClock.elapsedRealtime(),
+        snapshots: List<ImuSnapshot> = registry?.snapshots(now).orEmpty(),
+    ) {
         if (step < 0) return
         if (!::config.isInitialized) {
             next.isEnabled = false
@@ -235,9 +258,8 @@ class SensorLabActivity : ComponentActivity() {
             guidance.text = "Sensor configuration unavailable."
             return
         }
-        val now = SystemClock.elapsedRealtime()
         val id = if (step == 0) devices.selected() else selectedId
-        val sensor = registry?.snapshots(now)?.firstOrNull { it.packet.id == id }
+        val sensor = snapshots.firstOrNull { it.packet.id == id }
         val live = sensor != null && now - sensor.receivedMs <= config.staleMs && errorMessage == null
         if (step == 0 && expectedId != null && id == expectedId && live && sensor?.packet?.authenticated == true) {
             selectedId = id
@@ -266,7 +288,7 @@ class SensorLabActivity : ComponentActivity() {
             }
             else -> ""
         }
-        if (guidance.text != message) guidance.text = message
+        guidance.showText(message)
     }
 
     private fun advance() {
@@ -390,25 +412,16 @@ class SensorLabActivity : ComponentActivity() {
     private fun refresh() {
         if (!::config.isInitialized) return
         val now = SystemClock.elapsedRealtime()
-        if (lastAddressCheck == Long.MIN_VALUE || now - lastAddressCheck >= 2000L) {
-            lastAddressCheck = now
-            localAddresses = runCatching {
-            Collections.list(NetworkInterface.getNetworkInterfaces()).filter { it.isUp && !it.isLoopback }
-                .flatMap { network -> Collections.list(network.inetAddresses).filterIsInstance<Inet4Address>()
-                    .mapNotNull { ip -> ip.hostAddress?.let { "$it (${network.name})" } } }
-                .distinct().sorted()
-            }.getOrDefault(emptyList())
-        }
-        val ips = localAddresses
-        address.text = if (ips.isEmpty()) "No local IPv4 detected · UDP ${config.port}"
-            else ips.joinToString("\n") { "$it · UDP ${config.port}" }
         val snapshots = registry?.snapshots(now).orEmpty()
-        val liveIds = snapshots.filter { now - it.receivedMs <= config.staleMs }.map { it.packet.id }.toSet()
-        val assignments = prefs.all.entries.filter { it.value is String && it.value != "Unassigned" }
-            .sortedBy { it.value.toString() }
-        savedDevices.text = if (assignments.isEmpty()) "No saved mounting locations"
-            else assignments.joinToString("\n") { "${it.value} · ${if (it.key in liveIds) "Online" else "Offline"}" }
-        val keys = snapshots.filter { now - it.receivedMs <= config.staleMs &&
+        val liveSensors = snapshots.filter { now - it.receivedMs <= config.staleMs }
+        if (step < 0) {
+            val liveIds = liveSensors.map { it.packet.id }.toSet()
+            val assignments = prefs.all.entries.filter { it.value is String && it.value != "Unassigned" }
+                .sortedBy { it.value.toString() }
+            savedDevices.showText(if (assignments.isEmpty()) "No saved mounting locations"
+                else assignments.joinToString("\n") { "${it.value} · ${if (it.key in liveIds) "Online" else "Offline"}" })
+        }
+        val keys = liveSensors.filter {
             (expectedId == null || it.packet.id == expectedId) }.map { it.packet.id }.sorted()
         if (known != keys) {
             val previous = if (step > 0) selectedId else expectedId ?: devices.selected()
@@ -419,7 +432,13 @@ class SensorLabActivity : ComponentActivity() {
         val selected = snapshots.firstOrNull { it.packet.id == devices.selected() }
         val live = selected != null && now - selected.receivedMs <= config.staleMs && errorMessage == null
         val assigned = selected?.let { prefs.getString(it.packet.id, "Unassigned") != "Unassigned" } == true
-        if (step >= 0 && selectedId != null && selectedId != devices.selected()) next.isEnabled = false
+        if (step == 2) refreshReference(selected, live, assigned, now)
+        if (advanced) refreshDiagnostics(selected, live, assigned, now)
+        if (step > 0 && selectedId != devices.selected()) { selectedId = null; step = 0; render() }
+        updateWizard(now, snapshots)
+    }
+
+    private fun refreshReference(selected: ImuSnapshot?, live: Boolean, assigned: Boolean, now: Long) {
         calibrate.isEnabled = step == 2 && selectedId == devices.selected() && live && assigned && selected?.stationary == true
         calibrate.alpha = if (calibrate.isEnabled) 1f else 0.55f
         val profile = selectedId?.let(profiles::get)
@@ -431,24 +450,42 @@ class SensorLabActivity : ComponentActivity() {
             registry?.canRestoreProfile(requireNotNull(profile), requireNotNull(location), now) == true
         reuse.alpha = if (reuse.isEnabled) 1f else 0.55f
         referenceHint.visibility = if (profile == null) View.GONE else View.VISIBLE
-        referenceHint.text = when {
+        referenceHint.showText(when {
             profile == null -> ""
             !eligible -> "Saved reference invalidated by sensor or mounting change. Capture a new one."
             reuse.isEnabled -> "Saved reference matches the live neutral pose; reuse only if mounting is unchanged."
             else -> "Hold the original neutral pose or capture a new reference."
+        })
+    }
+
+    private fun refreshDiagnostics(selected: ImuSnapshot?, live: Boolean, assigned: Boolean, now: Long) {
+        if (lastAddressCheck == Long.MIN_VALUE || now - lastAddressCheck >= 2000L) {
+            lastAddressCheck = now
+            localAddresses = runCatching {
+                Collections.list(NetworkInterface.getNetworkInterfaces()).filter { it.isUp && !it.isLoopback }
+                    .flatMap { network ->
+                        Collections.list(network.inetAddresses).filterIsInstance<Inet4Address>()
+                            .mapNotNull { ip -> ip.hostAddress?.let { "$it (${network.name})" } }
+                    }
+                    .distinct().sorted()
+            }.getOrDefault(emptyList())
+            address.showText(if (localAddresses.isEmpty()) "No local IPv4 detected · UDP ${config.port}"
+                else localAddresses.joinToString("\n") { "$it · UDP ${config.port}" })
         }
         fun step(ok: Boolean, text: String) = (if (ok) "Done" else "Pending") + " — " + text
-        checklist.text = listOf(
-            step(ips.isNotEmpty(), "Local IPv4 available"),
+        checklist.showText(listOf(
+            step(localAddresses.isNotEmpty(), "Local IPv4 available"),
             step(receiver != null && errorMessage == null, "UDP receiver listening"),
             step(live, "Live sensor packets"),
             step(assigned, "Body location saved"),
             step(live && selected?.referencePose != null, "Stationary reference captured"),
-        ).joinToString("\n")
-        details.text = errorMessage?.let { "Receiver error: $it" } ?: selected?.let { describe(it, live) }
-            ?: "Waiting for paired sensors on port ${config.port}."
-        if (step > 0 && selectedId != devices.selected()) { selectedId = null; step = 0; render() }
-        updateWizard()
+        ).joinToString("\n"))
+        details.showText(errorMessage?.let { "Receiver error: $it" } ?: selected?.let { describe(it, live) }
+            ?: "Waiting for paired sensors on port ${config.port}.")
+    }
+
+    private fun TextView.showText(message: String) {
+        if (!TextUtils.equals(text, message)) text = message
     }
 
     private fun describe(s: ImuSnapshot, live: Boolean): String {
@@ -471,6 +508,8 @@ class SensorLabActivity : ComponentActivity() {
     companion object {
         const val EXTRA_GUIDED = "sensor_setup_guided"
         const val EXTRA_SENSOR_ID = "sensor_setup_id"
+        private const val STATE_IN_SETUP = "in_sensor_setup"
+        private const val STATE_ADVANCED = "sensor_diagnostics_open"
         private const val TAG = "BansayoSensorLab"
     }
 }
