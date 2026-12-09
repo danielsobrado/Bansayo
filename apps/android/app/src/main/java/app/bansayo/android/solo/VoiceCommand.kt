@@ -11,12 +11,12 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 
-enum class Voice { START, STOP }
+enum class Voice { START, STOP, NEXT }
 
 /** The spoken command in a recognised phrase, matched as a whole word in any case; the last one said wins. */
 fun heardCommand(phrase: String): Voice? =
-    Regex("""\b(start|stop)\b""", RegexOption.IGNORE_CASE).findAll(phrase).lastOrNull()
-        ?.let { if (it.value.equals("stop", ignoreCase = true)) Voice.STOP else Voice.START }
+    Regex("""\b(start|stop|next|done)\b""", RegexOption.IGNORE_CASE).findAll(phrase).lastOrNull()
+        ?.let { when (it.value.lowercase()) { "stop" -> Voice.STOP; "start" -> Voice.START; else -> Voice.NEXT } }
 
 /**
  * Listens for "start" and "stop" until [stop]. SpeechRecognizer is one-shot, so it restarts after every result
@@ -57,7 +57,7 @@ class VoiceCommand(private val context: Context, private val onCommand: (Voice) 
 
     private fun listen() {
         if (!listening) return
-        onState("Listening · say “start” or “stop”")
+        onState("Listening · say “start”, “next” or “stop”")
         recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             // Use the phone's own English variant (en-GB, en-IN…): only its model is usually installed.

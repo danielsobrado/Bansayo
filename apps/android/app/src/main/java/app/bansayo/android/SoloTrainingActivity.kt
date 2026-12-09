@@ -241,6 +241,8 @@ class SoloTrainingActivity : ComponentActivity() {
         VoiceCommand(this, onCommand = { command ->
             when (command) {
                 Voice.START -> startByVoice()
+                // Hands-free Next: finishes a hand-counted or timed item, or skips a missed strike.
+                Voice.NEXT -> if (active) workoutRun?.let { if (it.next()) advanceWorkout() }
                 Voice.STOP -> {
                     val wasActive = active
                     if (wasActive || voiceStartPending) stopSession()
@@ -254,7 +256,7 @@ class SoloTrainingActivity : ComponentActivity() {
     }
     private val voiceToggle: CheckBox by lazy {
         CheckBox(this).apply {
-            text = "Voice: say “start” or “stop”"
+            text = "Voice: say “start”, “next” or “stop”"
             setTextColor(Palette.TEXT)
             isChecked = prefs.getBoolean("voice_start", false)
             setOnCheckedChangeListener { _, on ->

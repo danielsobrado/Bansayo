@@ -115,3 +115,13 @@ Decisions taken in slice F:
   - Not done: rules from performance (repeated errors, then a demonstration; consistent
     performance, then a harder option), repositioning prompts from confidence, and the optional
     LLM planning assistant (pending; the deterministic base comes first, as the spec says).
+- Voice (phase 7):
+  - Phone: the recognizer (on-device where Android has one) now hears "start", "next"/"done"
+    and "stop". "next" finishes a hand-counted or timed item hands-free. Spoken cues already
+    announce every item.
+  - Desktop: spoken cues (browser speech synthesis) are in place.
+  - Blocked: desktop voice commands. Tauri on Windows uses WebView2, which has no speech
+    recognition, so this needs an offline recognizer in the engine (for example whisper.cpp or
+    Vosk plus a model download). The user must decide on that dependency.
+  - Hardware acceptance: on a phone, start a workout, say "next" during a timed item and check
+    that it advances, then say "stop".

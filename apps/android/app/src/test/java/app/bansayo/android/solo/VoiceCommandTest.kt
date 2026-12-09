@@ -11,6 +11,8 @@ class VoiceCommandTest {
         assertEquals(Voice.START, heardCommand("ok Start now"))
         assertEquals(Voice.STOP, heardCommand("Stop"))
         assertEquals(Voice.STOP, heardCommand("start no stop"))
+        assertEquals(Voice.NEXT, heardCommand("Next"))
+        assertEquals(Voice.NEXT, heardCommand("ok done"))
     }
 
     @Test
@@ -18,6 +20,7 @@ class VoiceCommandTest {
         assertNull(heardCommand("restart"))
         assertNull(heardCommand("started"))
         assertNull(heardCommand("stopwatch"))
+        assertNull(heardCommand("nextdoor"))
         assertNull(heardCommand(""))
     }
 }
