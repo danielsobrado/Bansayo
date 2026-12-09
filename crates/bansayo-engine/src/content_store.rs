@@ -1,5 +1,5 @@
 //! Content store (martial-arts 13 §2, §11–12): scan, parse, resolve, validate, compile-check,
-//! index and snapshot. Rescans happen at start (and after engine writes, a later phase).
+//! index and snapshot. Rescans happen at start and after the engine saves a user workout.
 use bansayo_contracts::{
     ContentIndex, ContentIndexEntry, ContentNames, ContentProblem, ContentSource, ExerciseDef,
     Side, Step, WorkoutV2,
@@ -11,10 +11,13 @@ use bansayo_training::content::validate::{
     validate_discipline, validate_metric, validate_scoring,
 };
 use bansayo_training::hash::sha256;
-use bansayo_training::workflow::{Catalog, validate_exercise, validate_workout};
+use bansayo_training::workflow::{
+    Catalog, read_workout, user_workout_id, validate_exercise, validate_workout,
+};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 
 /// Kinds served by `GET /content/{kind}/{id}` that this phase loads.
 pub const KINDS: &[&str] = &[
@@ -55,6 +58,105 @@ pub struct ContentStore {
     pub index: Vec<ContentIndexEntry>,
     pub i18n: BTreeMap<String, BTreeMap<String, String>>,
     bodies: BTreeMap<(String, String), Value>,
+}
+
+fn to_yaml<T: serde::Serialize>(v: &T) -> Result<String, Vec<ContentProblem>> {
+    serde_saphyr::to_string(v).map_err(|e| vec![problem("", "write_failed", e.to_string())])
+}
+
+/// The content the engine serves. A save replaces the whole store, so readers holding the
+/// previous `Arc` keep a consistent view (a running session keeps its definitions).
+pub struct Content {
+    dirs: Vec<PathBuf>,
+    user_dir: PathBuf,
+    /// Superseded user workouts, `workouts/<id>@<version>.yaml`; not scanned.
+    history_dir: PathBuf,
+    store: RwLock<Arc<ContentStore>>,
+    saving: Mutex<()>,
+}
+
+impl Content {
+    /// `data_dir/content/user` is scanned as user content; `data_dir/content/history` is not.
+    pub fn load(dirs: Vec<PathBuf>, data_dir: &Path) -> Self {
+        let user_dir = data_dir.join("content/user");
+        let store = ContentStore::load(&dirs, &user_dir, 1);
+        Self {
+            dirs,
+            user_dir,
+            history_dir: data_dir.join("content/history"),
+            store: RwLock::new(Arc::new(store)),
+            saving: Mutex::new(()),
+        }
+    }
+
+    pub fn get(&self) -> Arc<ContentStore> {
+        self.store
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// A superseded version of a saved user workout.
+    pub fn history(&self, kind: &str, id: &str, version: u32) -> Option<Value> {
+        parse_yaml(&self.history_dir.join(kind).join(format!("{id}@{version}.yaml"))).ok()
+    }
+
+    /// Saves a workout as user content (14 §7): v2 or a desktop builder graph, validated against
+    /// the current library. A workout without a `user.` id gets one from its name; the version is
+    /// the next one for that id. The previous version moves to the history, then content rescans.
+    pub fn save_workout(&self, body: &Value) -> Result<WorkoutV2, Vec<ContentProblem>> {
+        let _one_at_a_time = self
+            .saving
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let current = self.get();
+        let mut w = read_workout(body).map_err(|p| vec![p])?;
+        if !w.id.starts_with("user.") || !valid_id(&w.id) {
+            w.id = user_workout_id(&w.names.display);
+        }
+        let previous = current.get("workouts", &w.id).cloned();
+        if previous.is_some() && !current.is_user("workouts", &w.id) {
+            return Err(vec![problem(
+                "id",
+                "duplicate_id",
+                format!("\"{}\" is shipped content", w.id),
+            )]);
+        }
+        let old_version = previous
+            .as_ref()
+            .and_then(|v| v.get("version"))
+            .and_then(Value::as_u64)
+            .map_or(0, |v| v as u32);
+        w.schema = bansayo_contracts::WORKOUT_V2_SCHEMA.into();
+        w.version = old_version + 1;
+        let problems = validate_workout(
+            &w,
+            Catalog {
+                library: &current.library,
+                exercises: &current.exercises,
+            },
+        );
+        if !problems.is_empty() {
+            return Err(problems);
+        }
+        let io = |e: std::io::Error| vec![problem("", "write_failed", e.to_string())];
+        let file = self.user_dir.join("workouts").join(format!("{}.yaml", w.id));
+        if let Some(old) = &previous {
+            let dir = self.history_dir.join("workouts");
+            std::fs::create_dir_all(&dir).map_err(io)?;
+            std::fs::write(dir.join(format!("{}@{old_version}.yaml", w.id)), to_yaml(old)?).map_err(io)?;
+        }
+        std::fs::create_dir_all(file.parent().unwrap_or(&self.user_dir)).map_err(io)?;
+        let tmp = file.with_extension("yaml.tmp");
+        std::fs::write(&tmp, to_yaml(&w)?).map_err(io)?;
+        std::fs::rename(&tmp, &file).map_err(io)?;
+        let next = ContentStore::load(&self.dirs, &self.user_dir, current.rev + 1);
+        *self
+            .store
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(next);
+        Ok(w)
+    }
 }
 
 /// JSON with lexically sorted object keys: the canonical form hashed for snapshots.
@@ -455,6 +557,12 @@ impl ContentStore {
     }
 
     /// The resolved definition as JSON (after `extends`).
+    fn is_user(&self, kind: &str, id: &str) -> bool {
+        self.index
+            .iter()
+            .any(|e| e.kind == kind && e.id == id && e.source == ContentSource::User)
+    }
+
     pub fn get(&self, kind: &str, id: &str) -> Option<&Value> {
         self.bodies.get(&(kind.to_owned(), id.to_owned()))
     }
@@ -562,9 +670,53 @@ impl ContentStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn shipped() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    }
+
+    #[test]
+    fn saving_a_workout_assigns_a_user_id_and_versions_it() {
+        let data = tempfile::tempdir().unwrap();
+        let content = Content::load(vec![shipped()], data.path());
+        let mut body = serde_json::to_value(
+            content
+                .get()
+                .get("workouts", "muay_thai.workout.jab_cross_teep")
+                .unwrap(),
+        )
+        .unwrap();
+        body["names"]["display"] = "My Combo".into();
+        let v1 = content.save_workout(&body).unwrap();
+        assert_eq!((v1.id.as_str(), v1.version), ("user.workout.my_combo", 1));
+        let store = content.get();
+        assert_eq!(store.rev, 2);
+        assert!(store.is_user("workouts", &v1.id));
+        assert!(store.index.iter().all(|e| e.valid), "the saved file loads");
+        // Saving again (now with the user id) is version 2; version 1 moves to the history.
+        let mut again = serde_json::to_value(&v1).unwrap();
+        again["steps"].as_array_mut().unwrap().pop();
+        let v2 = content.save_workout(&again).unwrap();
+        assert_eq!((v2.id.as_str(), v2.version), ("user.workout.my_combo", 2));
+        assert_eq!(content.get().get("workouts", &v1.id).unwrap()["version"], 2);
+        let old = content.history("workouts", &v1.id, 1).unwrap();
+        assert_eq!(serde_json::from_value::<WorkoutV2>(old).unwrap(), v1);
+        // Invalid workouts are refused and nothing changes.
+        again["steps"] = json!([]);
+        assert!(content.save_workout(&again).is_err());
+        let mut unknown = serde_json::to_value(&v1).unwrap();
+        unknown["id"] = "user.workout.x".into();
+        unknown["steps"][0]["exercise"] = "general.nope".into();
+        assert!(content.save_workout(&unknown).is_err());
+        assert_eq!(content.get().rev, 3);
+        // A desktop builder graph is converted on save.
+        let graph = json!({ "kind": "bansayo.workout", "version": 1, "name": "Two jabs",
+            "nodes": [{ "id": "s", "type": "start" }, { "id": "j", "type": "movement", "data": { "move": "jab" } }, { "id": "f", "type": "finish" }],
+            "edges": [{ "source": "s", "sourceHandle": "next", "target": "j", "targetHandle": "in" },
+                      { "source": "j", "sourceHandle": "next", "target": "f", "targetHandle": "in" }] });
+        let saved = content.save_workout(&graph);
+        assert!(saved.is_ok(), "{saved:?}");
     }
 
     #[test]

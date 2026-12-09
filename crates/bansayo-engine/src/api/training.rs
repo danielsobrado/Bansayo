@@ -58,7 +58,7 @@ async fn query<T: Send + 'static>(
 // ---- content -------------------------------------------------------------
 
 pub async fn content_index(State(api): State<Api>) -> Response {
-    ok(api.content.index())
+    ok(api.content.get().index())
 }
 
 #[derive(Deserialize)]
@@ -74,16 +74,19 @@ pub async fn content_get(
     if !crate::content_store::KINDS.contains(&kind.as_str()) {
         return not_found("Unknown content kind.");
     }
-    let current = api.content.get(&kind, &id).filter(|v| {
+    let current = api.content.get().get(&kind, &id).cloned().filter(|v| {
         q.version
             .is_none_or(|ver| v["version"].as_u64() == Some(u64::from(ver)))
     });
     if let Some(v) = current {
-        return ok(v.clone());
+        return ok(v);
     }
     let Some(version) = q.version else {
         return not_found("No valid definition with this id.");
     };
+    if let Some(v) = api.content.history(&kind, &id, version) {
+        return ok(v);
+    }
     // An older version is served from the snapshot stored with the sessions that used it (I3).
     match query(&api, move |c| {
         c.query_row(
@@ -102,8 +105,29 @@ pub async fn content_get(
     }
 }
 
+/// `POST /content/workouts`: saves a user workout as its next version (14 §7).
+pub async fn workout_save(
+    State(api): State<Api>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    let Ok(Json(body)) = body else {
+        return bad("Send the workout as JSON.");
+    };
+    let content = api.content.clone();
+    match tokio::task::spawn_blocking(move || content.save_workout(&body)).await {
+        Ok(Ok(w)) => ok(w),
+        Ok(Err(problems)) => bad(&problems
+            .iter()
+            .take(3)
+            .map(|p| if p.path.is_empty() { p.message.clone() } else { format!("{}: {}", p.path, p.message) })
+            .collect::<Vec<_>>()
+            .join("; ")),
+        Err(_) => failure(ApiErrorCode::Internal, "The workout could not be saved."),
+    }
+}
+
 pub async fn i18n(State(api): State<Api>, Path(lang): Path<String>) -> Response {
-    match api.content.i18n.get(&lang) {
+    match api.content.get().i18n.get(&lang) {
         Some(m) => ok(m.clone()),
         None => not_found("No texts in this language."),
     }
@@ -439,6 +463,7 @@ pub struct SeriesParams {
 
 fn direction(api: &Api, metric: &str) -> String {
     api.content
+        .get()
         .library
         .metrics
         .get(metric)
@@ -495,6 +520,7 @@ pub async fn progress_summary(State(api): State<Api>, Query(p): Query<SummaryPar
     };
     let directions: std::collections::BTreeMap<String, String> = api
         .content
+        .get()
         .library
         .metrics
         .keys()

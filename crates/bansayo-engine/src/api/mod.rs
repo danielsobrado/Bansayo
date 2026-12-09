@@ -45,7 +45,7 @@ pub struct Api {
     pub diagnostics: tokio::sync::watch::Receiver<Option<Arc<crate::pipeline::encoded::Encoded>>>,
     pub training: crate::training::TrainingClient,
     pub training_streams: crate::training::TrainingStreams,
-    pub content: Arc<crate::content_store::ContentStore>,
+    pub content: Arc<crate::content_store::Content>,
     pub store: Option<crate::store::Writer>,
     pub data_dir: std::path::PathBuf,
     pub progress: crate::config::ProgressSection,
@@ -112,6 +112,7 @@ pub fn router(api: Api) -> Router {
         .route("/api/v1/playback", put(control::playback_update))
         .route("/api/v1/playback/stop", post(control::playback_stop))
         .route("/api/v1/content/index", get(training::content_index))
+        .route("/api/v1/content/workouts", post(training::workout_save))
         .route("/api/v1/content/i18n/{lang}", get(training::i18n))
         .route("/api/v1/content/{kind}/{id}", get(training::content_get))
         .route(

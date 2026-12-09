@@ -4,7 +4,7 @@
 pub mod athletes;
 pub mod reanalyse;
 
-use crate::content_store::ContentStore;
+use crate::content_store::Content;
 use crate::pipeline::command::{Client, ControlError, TrainingContext, TrainingSample};
 use crate::store::{SessionBegin, Write, Writer};
 use athletes::{AthleteError, Athletes};
@@ -165,7 +165,7 @@ struct Current {
 
 pub struct Runner {
     pub config: crate::config::Config,
-    pub content: Arc<ContentStore>,
+    pub content: Arc<Content>,
     pub writer: Option<Writer>,
     pub athletes: Athletes,
     pub pipeline: Client,
@@ -235,7 +235,7 @@ impl Runner {
                 display_name: p.display_name.clone(),
             }),
             training: None,
-            content_rev: self.content.rev,
+            content_rev: self.content.get().rev,
             planar_from_us: None,
             storage: StorageStatus {
                 state: if storage_reason.is_some() {
@@ -338,7 +338,7 @@ impl Actor {
                     title: c.title.clone(),
                 }
             }),
-            content_rev: self.r.content.rev,
+            content_rev: self.r.content.get().rev,
             planar_from_us: self
                 .current
                 .as_ref()
@@ -709,7 +709,8 @@ impl Actor {
         }
         let consent = profile.consent.motion_data_utc.is_some();
         let record = req.record.unwrap_or(profile.tracking.record_defaults);
-        let lib = &self.r.content.library;
+        let content = self.r.content.get();
+        let lib = &content.library;
         let invalid = |message: String| ControlError {
             code: ApiErrorCode::InvalidRequest,
             message,
@@ -747,16 +748,12 @@ impl Actor {
                     SessionPlan::Technique(plan.clone()),
                     def.names.display.clone(),
                     def.max_gap_ms,
-                    self.r
-                        .content
-                        .session_snapshots(&def.id, plan.scoring.as_deref()),
+                    content.session_snapshots(&def.id, plan.scoring.as_deref()),
                     personal,
                 )
             }
             Plan::Workout(plan) => {
-                let Some(workout) = self
-                    .r
-                    .content
+                let Some(workout) = content
                     .get("workouts", &plan.workout)
                     .and_then(|body| serde_json::from_value::<WorkoutV2>(body.clone()).ok())
                 else {
@@ -777,12 +774,12 @@ impl Actor {
                 (
                     SessionPlan::Workout(Box::new(WorkoutRun {
                         workout: workout.clone(),
-                        exercises: self.r.content.exercises.clone(),
+                        exercises: content.exercises.clone(),
                         live,
                     })),
                     workout.names.display.clone(),
                     None,
-                    self.r.content.workout_snapshots(&workout),
+                    content.workout_snapshots(&workout),
                     Default::default(),
                 )
             }

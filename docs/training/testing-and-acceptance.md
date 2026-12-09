@@ -34,3 +34,10 @@ reps; pause inside a timed item; auto ↔ manual keeps the count; rest skip and 
 `full_body_in_20` keeps the old runtime's 30 stations and 20 minutes, and runs to completion on
 the clock alone. Desktop (`workoutStations.test.ts`): the TS station list matches the shared
 fixture `jab_cross_teep.stations.json`.
+
+## Slice D tests
+
+`content_store::tests::saving_a_workout_assigns_a_user_id_and_versions_it` (ids, versions,
+history, refusals, builder graph accepted). Engine `tests/training.rs::a_saved_workout_runs_and_saving_again_keeps_the_first_version`:
+saved over HTTP, started, its session's provenance lists `user.workout.evening_combo@1` and the
+exercises; saving again is version 2 and version 1 is still served.

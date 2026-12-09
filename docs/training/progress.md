@@ -5,7 +5,9 @@
 | 0 Audit | Done: [architecture.md](architecture.md), baselines in [testing-and-acceptance.md](testing-and-acceptance.md) |
 | 1 Foundation | Done as 14 slices A+B: contracts, 17 exercise definitions, v2 sample workout, fixtures, validation, expansion with counting decision, legacy graph migration, content store loading. Not wired to the runtime |
 | 3 Runtime (14 slice C) | Done: C1 multi-item engine with manual and timed items, `count_rep`, `set_counting`; C2 engine runs v2 workouts through `Session` (recogniser per item), `full_body_in_20` on v2, `TimedWorkout` removed, FollowAlong reads v2 and exercise definitions |
-| 2, 4–10 | Not started; next is Studio (14 slices D+E) |
+| 2 Studio, slice D | Done: `POST /content/workouts` validates, assigns `user.workout.<name>` and the next version, moves the previous version to `content/history/`, rescans |
+| 2 Studio, slice E | In progress |
+| 4–10 | Not started |
 
 Decisions taken in Phase 1:
 - The user chose doc 14's tree over a graph schema.
@@ -21,3 +23,11 @@ Decisions taken in slice C:
 - Workout sessions grade against content defaults: personal targets are per technique and side.
 - `CurrentItem` gained `counting` and `counting_reason` so clients can offer a count button.
 - The stored summary no longer has `blocks_completed`; the desktop shows it only for old sessions.
+
+Decisions taken in slice D:
+- Content is reloadable: `Content` holds the store behind a lock and replaces it whole on save;
+  a running session keeps the definitions it started with.
+- Superseded user workouts live in `data_dir/content/history/workouts/<id>@<version>.yaml`
+  (not scanned); `GET /content/workouts/{id}?version=n` serves them, then session snapshots.
+- A saved workout keeps its `user.` id; anything else gets `user.workout.<slug of name>`.
+  Files are written as YAML, through a temp file and rename.

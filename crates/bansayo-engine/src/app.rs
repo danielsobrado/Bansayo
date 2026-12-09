@@ -170,14 +170,14 @@ pub async fn start(config: Validated) -> Result<EngineHandle, EngineError> {
     registry.runtime = runtime.clone();
     let data_dir = config.config.engine.data_dir.clone();
     let content_dirs = config.config.content().dirs;
-    let user_dir = data_dir.join("content/user");
+    let content_data = data_dir.clone();
     let content = Arc::new(
         tokio::task::spawn_blocking(move || {
-            crate::content_store::ContentStore::load(&content_dirs, &user_dir, 1)
+            crate::content_store::Content::load(content_dirs, &content_data)
         })
         .await?,
     );
-    for e in content.index.iter().filter(|e| !e.valid) {
+    for e in content.get().index.iter().filter(|e| !e.valid) {
         tracing::warn!(kind=%e.kind, id=%e.id, problems=?e.problems, "content definition is invalid and not offered");
     }
     let db = data_dir.join("db/bansayo.sqlite");
@@ -189,7 +189,7 @@ pub async fn start(config: Validated) -> Result<EngineHandle, EngineError> {
         }
     };
     let (status_tx, status_rx) = watch::channel(crate::training::Runner::initial_status(
-        content.rev,
+        content.get().rev,
         writer.is_some(),
     ));
     let (samples_tx, samples_rx) = mpsc::channel(crate::pipeline::command::TRAINING_CAPACITY);

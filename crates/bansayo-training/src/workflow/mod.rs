@@ -544,7 +544,8 @@ pub fn validate_program(def: &ProgramDef, workouts: &BTreeSet<String>) -> Vec<Co
     out
 }
 
-fn legacy_id(name: &str) -> String {
+/// `user.workout.<slug of name>`: the id a user workout gets when it has no `user.` id yet (14 W7).
+pub fn user_workout_id(name: &str) -> String {
     let mut slug = String::new();
     for c in name.to_lowercase().chars() {
         if c.is_ascii_alphanumeric() {
@@ -559,7 +560,6 @@ fn legacy_id(name: &str) -> String {
     } else {
         format!("w{slug}")
     };
-    // The engine assigns the final `user.` id on save (14 W7).
     format!("user.workout.{}", &slug[..slug.len().min(60)])
 }
 
@@ -681,7 +681,7 @@ pub fn read_workout(value: &Value) -> Result<WorkoutV2, ContentProblem> {
     let name = text(value, "name").trim().to_string();
     Ok(WorkoutV2 {
         schema: WORKOUT_V2_SCHEMA.into(),
-        id: legacy_id(&name),
+        id: user_workout_id(&name),
         version: 1,
         names: ContentNames {
             display: name,
