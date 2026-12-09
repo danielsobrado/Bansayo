@@ -1,4 +1,4 @@
-import type { Step, TrainingEvent, WorkoutReadiness, WorkoutV2 } from "@contracts";
+import type { RecordingFlags, Step, TrainingEvent, WorkoutReadiness, WorkoutV2 } from "@contracts";
 
 /** One entry of the flat list the engine runs a `bansayo.workout/v2` workout as (14 §3). */
 export type Station = {
@@ -71,4 +71,10 @@ export function sessionTimeline(events: TrainingEvent[]): TimelineRow[] {
     }
   }
   return rows;
+}
+
+/** What this session writes, in words; consent and athlete defaults decide it, not the workout. */
+export function recordingText(r: RecordingFlags): string {
+  const on = [r.inputs && "inputs", r.motion && "motion", r.video && "video"].filter(Boolean);
+  return on.length === 0 ? "Not recording" : `Recording ${on.join(", ")}`;
 }

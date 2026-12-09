@@ -9,7 +9,7 @@ import { formatDurationUs } from "../../lib/format";
 import { Button } from "../../ui/Button";
 import backingLoop from "./full-body-loop.wav";
 import styles from "./train.module.css";
-import { outline, readinessSummary, stations } from "./workoutStations";
+import { outline, readinessSummary, recordingText, stations } from "./workoutStations";
 
 function useExercise(id: string | null | undefined) {
   return useQuery<ExerciseDef>(id ? `/content/exercises/${encodeURIComponent(id)}` : null, contentCache).data;
@@ -145,7 +145,7 @@ export function FollowAlong({ training }: { training: TrainingState }) {
             )}
             {plan && (
               <div aria-label="How this class runs" data-testid="class-readiness">
-                <p>{plan.timed} timed · {plan.auto} counted by tracking · {plan.manual} counted by you</p>
+                <p>Tracking {readiness?.profile}: {plan.timed} timed · {plan.auto} counted by tracking · {plan.manual} counted by you</p>
                 {plan.reasons.map((r) => <p key={r} className={styles.muted}>{r}</p>)}
               </div>
             )}
@@ -170,6 +170,7 @@ export function FollowAlong({ training }: { training: TrainingState }) {
               <Button aria-keyshortcuts="F" onClick={toggleBigScreen}>{bigScreen ? "Leave big screen" : "Big screen"}</Button>
             </div>
             {phase === "paused" && <p role="status">Paused</p>}
+            <p className={styles.muted} data-testid="class-recording">{recordingText(training.recording)} · voice {voice ? "on" : "off"} · music {music ? "on" : "off"}</p>
             {adaptation?.reason && <p className={styles.muted} data-testid="adaptation">{adaptation.reason}</p>}
             {(status.error || definition.error) && <p className="error" role="alert">{status.error ?? definition.error}</p>}
           </section>

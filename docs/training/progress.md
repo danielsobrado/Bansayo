@@ -125,3 +125,21 @@ Decisions taken in slice F:
     Vosk plus a model download). The user must decide on that dependency.
   - Hardware acceptance: on a phone, start a workout, say "next" during a timed item and check
     that it advances, then say "stop".
+- Preparation (spec §9): before Start, the follow-along card shows tracking (profile, then
+  timed, tracked and manual counts with fallback reasons), recording (what this session writes,
+  decided by consent and athlete defaults), and audio (voice and music). The session's existing
+  readiness gates still decide when Start is allowed. Not done: a separate step-by-step wizard
+  that discovers devices and asks only for the calibrations the workout needs (pending).
+- Multi-device (phase 4):
+  - The engine already holds the one authoritative session. The desktop, VR room and Android
+    LAN viewer read the same state and events over the WebSocket. Session state and events are
+    stored, so a client that disconnects does not change the session.
+  - The phone's offline solo mode is a separate local runtime (now v2 workouts).
+  - Not done: phone as remote controller of an engine session, secure workflow transfer over
+    pairing (import is by file today), and a big-screen-only remote display route (pending).
+- VR (phase 9):
+  - The VR room's technique clinic (`apps/vr/scripts/clinic.gd`) already runs engine technique
+    sessions with placed targets and spatial panels. That is what covers reference workflow 13
+    today.
+  - Not done: running v2 workouts (timed, rest, manual items) in the VR room (pending). Not
+    touched in these slices, so the VR smoke tests were not rerun.

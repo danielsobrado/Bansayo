@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkoutV2 } from "@contracts";
 import workout from "../../../../../contracts/examples/workouts/jab_cross_teep.json";
 import expected from "../../../../../contracts/examples/workouts/jab_cross_teep.stations.json";
-import { outline, readinessSummary, sessionTimeline, stations } from "./workoutStations";
+import { outline, readinessSummary, recordingText, sessionTimeline, stations } from "./workoutStations";
 
 describe("workout stations", () => {
   it("expand the shared example to the engine's station list", () => {
@@ -56,5 +56,12 @@ describe("session timeline", () => {
       { step: "warmup", exercise: "general.march", counting: null, start_us: 1_000, end_us: 61_000, status: "completed" },
       { step: "jab", exercise: "muay_thai.jab", counting: "manual", start_us: 61_000, end_us: null, status: null },
     ]);
+  });
+});
+
+describe("recording text", () => {
+  it("names what is written", () => {
+    expect(recordingText({ inputs: false, motion: false, video: false })).toBe("Not recording");
+    expect(recordingText({ inputs: true, motion: true, video: false })).toBe("Recording inputs, motion");
   });
 });

@@ -119,6 +119,7 @@ test("run and save a follow-along class from Train", async ({ page, request }) =
   await expect(page.getByRole("heading", { level: 1, name: "Full Body in 20" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Class outline" })).toContainText("Cooldown");
   await expect(page.getByTestId("class-readiness")).toContainText(/\d+ timed · \d+ counted by tracking · \d+ counted by you/);
+  await expect(page.getByTestId("class-recording")).toContainText(/Recording|Not recording/);
   await page.getByRole("button", { name: "Start class" }).click();
   await expect(page.getByText("Easier option", { exact: false })).toContainText("Keep the steps small");
   await page.screenshot({ path: "test-results/follow-along.png" });
