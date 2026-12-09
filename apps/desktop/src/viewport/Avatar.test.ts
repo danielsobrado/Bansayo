@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Color, Vector3, type ShaderMaterial, type SkinnedMesh } from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { expect, it, vi } from "vitest";
 import { Avatar } from "./Avatar";
 
-it("anchors the mesh to reconstructed joint origins and hides it when a required endpoint is missing", async () => {
+function loadAsset(): Promise<GLTF> {
   const bytes = readFileSync(resolve(import.meta.dirname, "assets/ubc-male.glb"));
-  const asset = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
+  return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
+}
+
+it("anchors the mesh to reconstructed joint origins and hides it when a required endpoint is missing", async () => {
+  const asset = await loadAsset();
   const load = vi.spyOn(GLTFLoader.prototype, "load").mockImplementation((_url, onLoad) => onLoad(asset));
   const avatar = new Avatar(new Color());
   try {
@@ -29,7 +33,9 @@ it("anchors the mesh to reconstructed joint origins and hides it when a required
         foot: new Vector3(x * 0.21, 0.37, 0.58),
       })) points.set(`${side}_${name}`, position);
     }
-    const draw = () => avatar.update((name) => points.get(name) ?? null);
+    const source = vi.fn((name: string) => points.get(name) ?? null);
+    let sample = {};
+    const draw = () => avatar.update(source, sample);
     const check = () => {
       expect(avatar.root.visible).toBe(true);
       for (const [bone, point] of Object.entries({
@@ -42,6 +48,13 @@ it("anchors the mesh to reconstructed joint origins and hides it when a required
     };
     draw();
     check();
+    source.mockClear();
+    draw();
+    expect(source).not.toHaveBeenCalled();
+    avatar.update(null);
+    expect(avatar.root.visible).toBe(false);
+    draw();
+    check();
     const mesh = avatar.root.getObjectByProperty("isSkinnedMesh", true) as SkinnedMesh;
     const material = mesh.material as ShaderMaterial;
     expect(avatar.solid).toBe(true);
@@ -49,6 +62,7 @@ it("anchors the mesh to reconstructed joint origins and hides it when a required
     expect(material.depthWrite).toBe(true);
     points.get("right_shin")!.set(-0.16, 0.92, 0.55);
     points.get("right_foot")!.set(-0.18, 0.70, 0.15);
+    sample = {};
     draw();
     check();
     avatar.setOpacity(0);
@@ -69,6 +83,27 @@ it("anchors the mesh to reconstructed joint origins and hides it when a required
     expect(avatar.solid).toBe(false);
   } finally {
     avatar.dispose();
+    load.mockRestore();
+  }
+});
+
+it("disposes a skinned mesh that finishes loading after the viewport closes", async () => {
+  const asset = await loadAsset();
+  const mesh = asset.scene.getObjectByProperty("isSkinnedMesh", true) as SkinnedMesh;
+  const geometry = vi.spyOn(mesh.geometry, "dispose");
+  const skeleton = vi.spyOn(mesh.skeleton, "dispose");
+  let finishLoading!: (asset: GLTF) => void;
+  const load = vi.spyOn(GLTFLoader.prototype, "load").mockImplementation((_url, onLoad) => {
+    finishLoading = onLoad;
+  });
+  try {
+    const avatar = new Avatar(new Color());
+    avatar.dispose();
+    finishLoading(asset);
+    expect(avatar.root.children).toHaveLength(0);
+    expect(geometry).toHaveBeenCalledOnce();
+    expect(skeleton).toHaveBeenCalledOnce();
+  } finally {
     load.mockRestore();
   }
 });

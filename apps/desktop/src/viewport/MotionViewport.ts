@@ -61,6 +61,8 @@ export class MotionViewport {
   private readonly biomechanics: Biomechanics | null;
   private ranges: JointRanges = NO_JOINT_RANGES;
   private mode: VisualizationMode = "anatomical";
+  private lastRigPose: SkeletonPose | null = null;
+  private timelineRevision = frameStore.timelineRevision;
   private readonly frustums: CameraFrustums;
   private readonly avatar: Avatar;
   private readonly analysis: AnalysisOverlay;
@@ -205,11 +207,14 @@ export class MotionViewport {
   }
   setLandmarkSchema(schema: LandmarkSchema | null): void {
     this.landmarks?.dispose();
+    this.avatar.update(null);
+    this.analysis.resetMotion();
     this.landmarks = schema && new LandmarkRig(schema, readPalette());
     if (this.landmarks) this.scene.add(this.landmarks.root);
   }
   setVisualization(mode: VisualizationMode, meshOpacity: number, ranges: JointRanges): void {
     if ((mode === "reprojection") !== (this.mode === "reprojection")) this.framed = false;
+    if (mode !== this.mode) this.lastRigPose = null;
     this.mode = mode;
     this.ranges = ranges;
     this.avatar.setOpacity(MathUtils.clamp(meshOpacity / 100, 0, 1));
@@ -299,7 +304,10 @@ export class MotionViewport {
     const heatmap = this.mode === "reprojection";
     if (this.rig) {
       if (!heatmap && pose && pose.skeleton_rev === this.definition?.rev) {
-        this.rig.update(pose, this.mode);
+        if (this.poseSource || this.lastRigPose !== pose) {
+          this.rig.update(pose, this.mode);
+          this.lastRigPose = pose;
+        }
         this.rig.setDimmed(!fresh);
         this.rig.root.visible = this.skeletonVisible;
         const previous = frameStore.previous;
@@ -319,14 +327,23 @@ export class MotionViewport {
     const rig = this.rig;
     this.imu.update(rig?.root.visible && this.mode === "fusion" ? (name) => rig.bone(name) : null);
     const landmarks = this.landmarks;
-    this.avatar.update(rig?.root.visible && fresh ? (name) => rig.point(name, false)
-      : landmarks?.root.visible ? (name) => landmarks.avatarPoint(name) : null);
+    if (rig?.root.visible && fresh) {
+      this.avatar.update((name) => rig.point(name, false), this.poseSource ? undefined : pose ?? undefined);
+    } else if (landmarks?.root.visible && fresh3d) {
+      this.avatar.update((name) => landmarks.avatarPoint(name), fresh3d);
+    } else {
+      this.avatar.update(null);
+    }
     rig?.setSolidAvatar(this.avatar.solid);
     this.analysis.setOverAvatar(this.avatar.solid);
     const samplesFromRig = rig?.root.visible;
     const poseTime = this.poseSource ? now / 1000 : (frame?.t_us ?? 0) / 1e6;
     const sampleTime = samplesFromRig ? (fresh ? poseTime : null) : fresh3d ? fresh3d.t_us / 1e6 : null;
     const motionPoints = samplesFromRig ? (name: string) => rig.point(name, false) : points;
+    if (this.timelineRevision !== frameStore.timelineRevision) {
+      this.timelineRevision = frameStore.timelineRevision;
+      this.analysis.resetMotion();
+    }
     this.analysis.update(heatmap ? null : points, now, sampleTime, heatmap ? null : motionPoints);
     this.biomechanics?.update(
       this.mode === "biomechanics" && rig?.root.visible && fresh && !this.poseSource ? pose ?? null : null,

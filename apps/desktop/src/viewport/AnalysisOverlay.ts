@@ -202,6 +202,12 @@ export class AnalysisOverlay {
     this.referenceLines.material.color.copy(color);
   }
 
+  resetMotion(): void {
+    for (const track of this.tracks) this.track(track, null, 0);
+    this.sampleTime = null;
+    this.refreshTracks = true;
+  }
+
   setOverAvatar(visible: boolean): void {
     if (visible === this.overAvatar) return;
     this.overAvatar = visible;

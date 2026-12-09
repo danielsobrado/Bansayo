@@ -84,8 +84,14 @@ test("calibration, live motion, faults, recording, replay and responsive workspa
   ).toBeVisible();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Playback position" });
+  const timelineRevision = () => page.evaluate(async (path) => {
+    const { frameStore } = await import(/* @vite-ignore */ path);
+    return frameStore.timelineRevision as number;
+  }, "/src/engine/stores.ts");
+  const beforeSeek = await timelineRevision();
   await slider.focus();
   await page.keyboard.press("Home");
+  await expect.poll(timelineRevision).toBeGreaterThan(beforeSeek);
   await page
     .getByRole("button", { name: "Exit replay", exact: true })
     .click();

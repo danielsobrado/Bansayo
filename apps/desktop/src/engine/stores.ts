@@ -78,6 +78,7 @@ export const frameStore = {
   /** `performance.now()` when `frame` was applied. */
   receivedAt: 0,
   lastSeq: -1,
+  timelineRevision: 0,
 
   /** Applies a frame unless its `seq` is not greater than the last applied one. Returns whether it was applied. */
   apply(frame: FrameMessage, now: number): boolean {
@@ -98,6 +99,7 @@ export const frameStore = {
 
   /** A new timeline/definition clears readouts without weakening sequence ordering. */
   invalidate(): void {
+    this.timelineRevision++;
     this.frame = null;
     this.previous = null;
     this.receivedAt = 0;

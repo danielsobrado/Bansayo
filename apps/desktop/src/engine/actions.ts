@@ -27,6 +27,7 @@ import type {
   SystemState,
 } from "@contracts";
 import { request, seg } from "./http";
+import { frameStore } from "./stores";
 
 type R<T> = Promise<ApiResponse<T>>;
 
@@ -53,8 +54,11 @@ export const actions = {
     request("POST", "/recording/stop", {}),
   startPlayback: (body: PlaybackStartRequest): R<PlaybackState> =>
     request("POST", "/playback/start", body),
-  updatePlayback: (body: PlaybackUpdateRequest): R<PlaybackState> =>
-    request("PUT", "/playback", body),
+  updatePlayback: async (body: PlaybackUpdateRequest): R<PlaybackState> => {
+    const result = await request<PlaybackState>("PUT", "/playback", body);
+    if (result.ok && body.position_us != null) frameStore.timelineRevision++;
+    return result;
+  },
   stopPlayback: (): R<PlaybackStopResponse> =>
     request("POST", "/playback/stop", {}),
   /** Selects the room whose camera extrinsics are used. */

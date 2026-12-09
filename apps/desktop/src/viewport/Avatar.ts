@@ -119,6 +119,15 @@ interface Rest {
   localRotation: Quaternion;
 }
 
+function disposeMeshes(root: Object3D): void {
+  root.traverse((object) => {
+    if (object instanceof SkinnedMesh) {
+      object.geometry.dispose();
+      object.skeleton.dispose();
+    }
+  });
+}
+
 export class Avatar {
   readonly root = new Group();
   private readonly material: ShaderMaterial;
@@ -126,6 +135,7 @@ export class Avatar {
   private readonly ends: { bone: Object3D; name: string }[] = [];
   private restHeight = 1;
   private disposed = false;
+  private sample: object | undefined;
   private readonly a = new Vector3();
   private readonly b = new Vector3();
   private readonly lat = new Vector3();
@@ -141,8 +151,8 @@ export class Avatar {
     this.setColor(color);
     this.root.visible = false;
     new GLTFLoader().load(modelUrl, (gltf) => {
-      if (this.disposed) return;
-      this.setup(gltf.scene);
+      if (this.disposed) disposeMeshes(gltf.scene);
+      else this.setup(gltf.scene);
     }, undefined, () => {
       // Bones and landmarks still draw if the asset fails to load.
     });
@@ -153,6 +163,7 @@ export class Avatar {
   }
 
   setOpacity(opacity: number): void {
+    if (this.material.uniforms.opacity!.value !== opacity) this.sample = undefined;
     this.material.uniforms.opacity!.value = opacity;
     const transparent = opacity < 1;
     if (this.material.transparent !== transparent) {
@@ -167,7 +178,9 @@ export class Avatar {
   }
 
   /** The mesh needs both ends of every mapped body segment. */
-  update(points: PointSource | null): void {
+  update(points: PointSource | null, sample?: object): void {
+    if (points && sample !== undefined && this.sample === sample) return;
+    this.sample = points ? sample : undefined;
     const pelvisAt = points?.("pelvis");
     const head = points?.("head");
     this.root.visible = false;
@@ -212,13 +225,12 @@ export class Avatar {
   dispose(): void {
     this.disposed = true;
     this.root.removeFromParent();
-    this.root.traverse((o) => {
-      if (o instanceof SkinnedMesh) o.geometry.dispose();
-    });
+    disposeMeshes(this.root);
     this.material.dispose();
   }
 
   private setup(scene: Group): void {
+    this.sample = undefined;
     scene.traverse((o) => {
       if (o instanceof SkinnedMesh) {
         o.material = this.material;
