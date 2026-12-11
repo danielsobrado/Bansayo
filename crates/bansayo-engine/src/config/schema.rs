@@ -327,7 +327,7 @@ impl Default for QualityConfig {
 }
 
 /// Multi-camera triangulation of 2D landmarks into world points.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct TriangulationConfig {
     /// Camera views older than the newest usable view by more than this are not combined.

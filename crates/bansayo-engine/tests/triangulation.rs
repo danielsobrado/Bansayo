@@ -726,6 +726,47 @@ fn free_running_cameras_are_interpolated_to_one_instant() {
 }
 
 #[test]
+fn reused_triangulation_matches_a_fresh_one_as_inputs_change() {
+    let mut rig = rig(&RING, 0.0, false);
+    // A cloned registry starts with an empty cache, so it always computes from scratch.
+    let check = |rig: &Rig, now: u64| {
+        let reused = rig.triangulate(now);
+        let fresh = triangulate(
+            &rig.registry.clone(),
+            &rig.store,
+            now,
+            STALE_US,
+            &TriangulationConfig::default(),
+        );
+        assert_eq!(reused, fresh, "at {now}");
+        reused
+    };
+    rig.observe(Motion::FrontKick, 0.45, 1, NOW);
+    let first = check(&rig, NOW);
+    assert!(first.is_some());
+    // Solver ticks between camera frames see the same frames.
+    assert_eq!(check(&rig, NOW + 16_000), first);
+    // A new frame set replaces the result.
+    rig.observe(Motion::FrontKick, 0.483, 2, NOW + 33_000);
+    let second = check(&rig, NOW + 33_000);
+    assert_ne!(second, first);
+    assert!(
+        matches!(second, Some(PoseLandmarks3D::Triangulated { t_us, .. }) if t_us == NOW + 33_000)
+    );
+    // The older frame ageing out changes the window, not the newest instant.
+    let aged = check(&rig, NOW + STALE_US + 1_000);
+    assert!(aged.is_some());
+    // A camera whose calibration goes stale drops out.
+    let (profile, _) = rig
+        .store
+        .camera::<CameraExtrinsicsData>(CalibrationKind::CameraExtrinsics, &rig.specs[0].id)
+        .unwrap();
+    rig.store.stale.insert(profile);
+    let fewer = check(&rig, NOW + STALE_US + 1_000);
+    assert_ne!(fewer, aged);
+}
+
+#[test]
 fn future_and_disconnected_camera_frames_are_not_used() {
     let mut rig = rig(&RING[..2], 0.0, false);
     rig.observe(Motion::Standing, 0.5, 1, NOW + 1000);

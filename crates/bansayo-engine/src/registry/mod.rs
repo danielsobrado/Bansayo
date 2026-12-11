@@ -63,6 +63,8 @@ pub struct Registry {
     /// Fusion state carried between solver ticks (heading corrections, last anchor). Advanced
     /// only by live and replay ticks, so replay reproduces it.
     pub fusion: crate::pipeline::fusion::FusionState,
+    /// The last triangulation and what it read; reused while those inputs are unchanged.
+    pub triangulation: crate::pipeline::triangulate::Cache,
 }
 impl Registry {
     pub fn new(
@@ -96,6 +98,7 @@ impl Registry {
             drops,
             runtime: Default::default(),
             fusion: Default::default(),
+            triangulation: Default::default(),
         }
     }
     /// Cameras whose connected hardware is not the hardware their calibration was made with.

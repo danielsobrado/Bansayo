@@ -19,7 +19,7 @@ const UNDISTORT_RESIDUAL_PX: f64 = 0.1;
 const DLT_EPSILON: f64 = 1e-12;
 
 /// A calibrated pinhole camera with Brown-Conrady distortion.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Camera {
     pub k: CameraIntrinsicsData,
     pub q_world_from_camera: Rot,
@@ -284,31 +284,112 @@ pub fn triangulate_with_noise_floor(
     config: &TriangulationConfig,
     noise_floor_px: f64,
 ) -> Option<PoseLandmarks3D> {
-    let skew_us = config.max_skew_ms * 1000;
-    let mut views: Vec<_> = registry
+    let views: Vec<_> = registry
         .entries
         .iter()
         .filter_map(|(id, e)| {
             if !e.connected || e.failure.is_some() {
                 return None;
             }
-            let frames: Vec<&PoseLandmarks2D> = e
+            let fresh: Vec<(u64, &PoseLandmarks2D)> = e
                 .landmarks
                 .iter()
                 .filter(|o| o.t_us <= now && now - o.t_us <= stale_us)
                 .filter_map(|o| match &o.data {
-                    ObservationData::Landmarks2d { landmarks } => Some(landmarks),
+                    ObservationData::Landmarks2d { landmarks } => Some((o.seq, landmarks)),
                     _ => None,
                 })
                 .collect();
+            // Sequences may restart after a reconnect; the newest frame time disambiguates.
+            let window = (
+                fresh.first()?.0,
+                fresh.last()?.0,
+                fresh.last()?.1.frame_meta.t_us,
+            );
+            let frames: Vec<&PoseLandmarks2D> = fresh.into_iter().map(|(_, f)| f).collect();
             let latest = *frames.last()?;
             let (intrinsics, k) = store.camera(CalibrationKind::CameraIntrinsics, id)?;
             let (extrinsics, e) = store.camera(CalibrationKind::CameraExtrinsics, id)?;
             let camera = Camera::new(k, &e)
                 .filter(|c| c.k.image_size_px == latest.frame_meta.image_size_px)?;
-            Some((id, camera, frames, [intrinsics, extrinsics]))
+            Some((id, camera, frames, [intrinsics, extrinsics], window))
         })
         .collect();
+    // `now` only selects the fresh frames; the same frames, calibration and settings give the
+    // same result, so the solves between two camera frames reuse it.
+    let key = Key {
+        cameras: views
+            .iter()
+            .map(|(id, camera, frames, refs, window)| {
+                (
+                    (*id).clone(),
+                    *window,
+                    frames.len(),
+                    refs.clone(),
+                    camera.clone(),
+                )
+            })
+            .collect(),
+        config: config.clone(),
+        noise_floor_bits: noise_floor_px.to_bits(),
+    };
+    let mut cache = registry
+        .triangulation
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some((cached, result)) = cache.as_ref()
+        && *cached == key
+    {
+        return result.clone();
+    }
+    let result = aligned(
+        views
+            .into_iter()
+            .map(|(id, camera, frames, refs, _)| (id, camera, frames, refs))
+            .collect(),
+        config,
+        noise_floor_px,
+    );
+    *cache = Some((key, result.clone()));
+    result
+}
+
+/// One usable camera: its calibrated model, fresh frames oldest first, and calibration refs.
+type CameraFrames<'a> = (
+    &'a DeviceId,
+    Camera,
+    Vec<&'a PoseLandmarks2D>,
+    [ProfileId; 2],
+);
+
+type CameraKey = (DeviceId, (u64, u64, u64), usize, [ProfileId; 2], Camera);
+
+/// What a triangulation read: per camera its fresh frames (first and last sequence, newest
+/// frame time, count), calibration and model, plus the settings.
+#[derive(Debug, PartialEq)]
+pub struct Key {
+    cameras: Vec<CameraKey>,
+    config: TriangulationConfig,
+    noise_floor_bits: u64,
+}
+
+/// The last triangulation of a registry. A clone starts empty, so live, replay and inspection
+/// registries never share results.
+#[derive(Debug, Default)]
+pub struct Cache(std::sync::Mutex<Option<(Key, Option<PoseLandmarks3D>)>>);
+impl Clone for Cache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+fn aligned(
+    mut views: Vec<CameraFrames<'_>>,
+    config: &TriangulationConfig,
+    noise_floor_px: f64,
+) -> Option<PoseLandmarks3D> {
+    let skew_us = config.max_skew_ms * 1000;
     let newest_us = views
         .iter()
         .filter_map(|v| v.2.last().map(|l| l.frame_meta.t_us))
