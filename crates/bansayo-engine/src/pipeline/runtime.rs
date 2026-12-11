@@ -494,14 +494,14 @@ impl Runtime {
                             self.publish_state(&engine);
                         }
                         let started = engine.timing.on().then(std::time::Instant::now);
-                        let solved = solve(
+                        let mut solved = solve(
                             &engine.skeleton,
                             &engine.registry,
                             &engine.store,
                             now,
                             &engine.config.config,
                         );
-                        engine.registry.fusion = solved.fusion_next.clone();
+                        engine.registry.fusion = std::mem::take(&mut solved.fusion_next);
                         live_state = Some(self.decorate(engine.state_of(
                             engine.live_view(now),
                             &solved,

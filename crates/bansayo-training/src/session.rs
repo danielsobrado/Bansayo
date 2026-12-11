@@ -15,9 +15,9 @@ use crate::recognize::{
     rerun,
 };
 use crate::scoring::{PersonalTargets, score};
+use crate::workflow::Catalog;
 use bansayo_contracts::*;
 use serde_json::json;
-use crate::workflow::Catalog;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
@@ -145,8 +145,7 @@ impl Session {
                     .techniques
                     .get(&p.technique)
                     .map_or(p.technique.clone(), |t| t.names.display.clone());
-                let (plan, t) =
-                    compile_workout(&wrap(p, &display), &setup.library, setup.stance)?;
+                let (plan, t) = compile_workout(&wrap(p, &display), &setup.library, setup.stance)?;
                 let level = crate::content::plan::coaching(p, setup.coaching);
                 let r = plan.items[0].technique.clone();
                 (plan, BTreeMap::from([(r, t)]), level)
@@ -281,6 +280,11 @@ impl Session {
 
     pub fn finished(&self) -> bool {
         self.engine.finished()
+    }
+
+    /// The `rev` of [`Self::state`], without building it.
+    pub fn rev(&self) -> u64 {
+        self.engine.rev()
     }
 
     pub fn session_id(&self) -> &SessionId {

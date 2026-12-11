@@ -7,7 +7,6 @@ pub use crate::workflow::Counting;
 use bansayo_contracts::*;
 use serde_json::{Value, json};
 
-
 /// One workout item: a technique practised for `sets` × `reps`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemPlan {
@@ -280,6 +279,11 @@ impl ExerciseEngine {
 
     pub fn finished(&self) -> bool {
         matches!(self.phase, SessionPhase::Completed | SessionPhase::Aborted)
+    }
+
+    /// The `rev` of [`Self::state`], without building it.
+    pub fn rev(&self) -> u64 {
+        self.rev
     }
 
     pub fn recognition_context(&self) -> RecognitionContext {
@@ -1008,11 +1012,14 @@ impl ExerciseEngine {
             C::ExtendRest => {
                 self.rest_extended += 1;
                 self.rest_us += REST_EXTENSION_US;
-                out.push(self.event("adaptation", json!({
-                    "rule": "recovery_requested", "change": "rest_extended",
-                    "seconds": REST_EXTENSION_US / 1_000_000, "count": self.rest_extended,
-                    "reason": "The athlete asked for more rest.",
-                })));
+                out.push(self.event(
+                    "adaptation",
+                    json!({
+                        "rule": "recovery_requested", "change": "rest_extended",
+                        "seconds": REST_EXTENSION_US / 1_000_000, "count": self.rest_extended,
+                        "reason": "The athlete asked for more rest.",
+                    }),
+                ));
             }
             C::ReportPain => {
                 // Reported, never inferred from pose data; nothing here is a diagnosis.

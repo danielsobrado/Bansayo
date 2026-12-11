@@ -423,9 +423,16 @@ fn athlete_requested_rest_and_reported_pain_are_bounded_and_recorded() {
     for _ in 0..3 {
         assert!(r.cmd(TrainingCommand::ExtendRest));
     }
-    assert!(!r.cmd(TrainingCommand::ExtendRest), "at most three extensions");
+    assert!(
+        !r.cmd(TrainingCommand::ExtendRest),
+        "at most three extensions"
+    );
     r.wait(3100, true);
-    assert_eq!(r.e.phase(), SessionPhase::Resting, "the 3 s rest is now 93 s");
+    assert_eq!(
+        r.e.phase(),
+        SessionPhase::Resting,
+        "the 3 s rest is now 93 s"
+    );
     r.wait(90_000, true);
     assert_eq!(r.e.phase(), SessionPhase::Active);
     assert!(!r.cmd(TrainingCommand::ExtendRest), "only while resting");
@@ -438,10 +445,18 @@ fn athlete_requested_rest_and_reported_pain_are_bounded_and_recorded() {
     assert!(p.cmd(TrainingCommand::ReportPain));
     assert_eq!(p.e.phase(), SessionPhase::Paused);
     assert_eq!(p.e.state().position.item, Some(1));
-    let stopped = p.events.iter().rfind(|e| e.event_type == "item_completed").unwrap();
+    let stopped = p
+        .events
+        .iter()
+        .rfind(|e| e.event_type == "item_completed")
+        .unwrap();
     assert_eq!(stopped.data["status"], "stopped");
     assert!(r.cmd(TrainingCommand::ReportPain));
-    assert_eq!(r.e.phase(), SessionPhase::Completed, "the last item stopped");
+    assert_eq!(
+        r.e.phase(),
+        SessionPhase::Completed,
+        "the last item stopped"
+    );
     let rules: Vec<_> = r
         .events
         .iter()
@@ -449,7 +464,16 @@ fn athlete_requested_rest_and_reported_pain_are_bounded_and_recorded() {
         .filter(|e| e.event_type == "adaptation")
         .map(|e| e.data["rule"].as_str().unwrap())
         .collect();
-    assert_eq!(rules, ["recovery_requested", "recovery_requested", "recovery_requested", "pain_reported", "pain_reported"]);
+    assert_eq!(
+        rules,
+        [
+            "recovery_requested",
+            "recovery_requested",
+            "recovery_requested",
+            "pain_reported",
+            "pain_reported"
+        ]
+    );
 }
 
 #[test]

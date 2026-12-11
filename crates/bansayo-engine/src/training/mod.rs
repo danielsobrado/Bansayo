@@ -367,14 +367,15 @@ impl Actor {
         let now = self.now();
         let storage = !self.spill.is_empty();
         if let Some(c) = self.current.as_mut() {
-            let mut s = c.session.state();
-            if storage {
-                s.storage = StorageHealth::Degraded;
-            }
+            // Per-sample calls compare the rev only; the full state is built when it is sent.
             let due = heartbeat
-                || s.rev != c.published_rev
+                || c.session.rev() != c.published_rev
                 || now.saturating_sub(c.last_publish_us) >= 1_000_000;
             if due {
+                let mut s = c.session.state();
+                if storage {
+                    s.storage = StorageHealth::Degraded;
+                }
                 c.published_rev = s.rev;
                 c.last_publish_us = now;
                 self.out.state.send_replace(Some(Arc::new(s)));
@@ -501,7 +502,7 @@ impl Actor {
         }
     }
 
-    fn sample(&mut self, sample: &MotionSample, gap: u64) {
+    fn sample(&mut self, sample: &Arc<MotionSample>, gap: u64) {
         let Some(c) = self.current.as_mut() else {
             return;
         };
@@ -521,8 +522,8 @@ impl Actor {
             };
             events.extend(session.sample(&hole).events);
         }
-        if let Some(report) = self.r.system.borrow().capability_report.clone() {
-            session.capability(&report);
+        if let Some(report) = self.r.system.borrow().capability_report.as_ref() {
+            session.capability(report);
         }
         let started = self.r.timing.on().then(std::time::Instant::now);
         let out = session.sample(sample);
@@ -535,9 +536,7 @@ impl Actor {
                 .record(crate::diagnostics::Stage::Training, sample.t_us, d);
         }
         if let Some(m) = c.motion.as_mut() {
-            m.push(crate::recording::motion::MotionItem::Frame(Arc::new(
-                sample.clone(),
-            )));
+            m.push(crate::recording::motion::MotionItem::Frame(sample.clone()));
             if let Some(f) = &out.frame {
                 m.push(crate::recording::motion::MotionItem::Observables(
                     f.t_us,
