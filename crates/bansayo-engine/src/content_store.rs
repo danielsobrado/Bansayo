@@ -99,7 +99,13 @@ impl Content {
 
     /// A superseded version of a saved user workout.
     pub fn history(&self, kind: &str, id: &str, version: u32) -> Option<Value> {
-        parse_yaml(&self.history_dir.join(kind).join(format!("{id}@{version}.yaml"))).ok()
+        parse_yaml(
+            &self
+                .history_dir
+                .join(kind)
+                .join(format!("{id}@{version}.yaml")),
+        )
+        .ok()
     }
 
     /// Saves a workout as user content (14 §7): v2 or a desktop builder graph, validated against
@@ -141,11 +147,18 @@ impl Content {
             return Err(problems);
         }
         let io = |e: std::io::Error| vec![problem("", "write_failed", e.to_string())];
-        let file = self.user_dir.join("workouts").join(format!("{}.yaml", w.id));
+        let file = self
+            .user_dir
+            .join("workouts")
+            .join(format!("{}.yaml", w.id));
         if let Some(old) = &previous {
             let dir = self.history_dir.join("workouts");
             std::fs::create_dir_all(&dir).map_err(io)?;
-            std::fs::write(dir.join(format!("{}@{old_version}.yaml", w.id)), to_yaml(old)?).map_err(io)?;
+            std::fs::write(
+                dir.join(format!("{}@{old_version}.yaml", w.id)),
+                to_yaml(old)?,
+            )
+            .map_err(io)?;
         }
         std::fs::create_dir_all(file.parent().unwrap_or(&self.user_dir)).map_err(io)?;
         let tmp = file.with_extension("yaml.tmp");
@@ -480,7 +493,10 @@ impl ContentStore {
             .filter(|l| l.kind == "workouts" && l.problems.is_empty())
             .map(|l| l.id.clone())
             .collect();
-        for l in loaded.iter_mut().filter(|l| l.kind == "programs" && l.problems.is_empty()) {
+        for l in loaded
+            .iter_mut()
+            .filter(|l| l.kind == "programs" && l.problems.is_empty())
+        {
             match typed::<ProgramDef>(&l.body) {
                 Ok(p) => l.problems.extend(validate_program(&p, &workout_ok)),
                 Err(e) => l.problems.push(e),
@@ -681,18 +697,33 @@ impl ContentStore {
 }
 
 /// A program's schedule: weeks 1–52, days 1–7 within its weeks, known workouts.
-fn validate_program(p: &ProgramDef, workouts: &std::collections::BTreeSet<String>) -> Vec<ContentProblem> {
+fn validate_program(
+    p: &ProgramDef,
+    workouts: &std::collections::BTreeSet<String>,
+) -> Vec<ContentProblem> {
     let mut out = vec![];
     if p.schema != "bansayo.program/v1" {
-        out.push(problem("schema", "unknown_schema", "expected bansayo.program/v1"));
+        out.push(problem(
+            "schema",
+            "unknown_schema",
+            "expected bansayo.program/v1",
+        ));
     }
     if !(1..=52).contains(&p.schedule.weeks) || p.schedule.sessions.is_empty() {
-        out.push(problem("schedule", "out_of_range", "1–52 weeks with at least one session"));
+        out.push(problem(
+            "schedule",
+            "out_of_range",
+            "1–52 weeks with at least one session",
+        ));
     }
     for (i, s) in p.schedule.sessions.iter().enumerate() {
         let path = format!("schedule.sessions[{i}]");
         if !(1..=p.schedule.weeks).contains(&s.week) || !(1..=7).contains(&s.day) {
-            out.push(problem(&path, "out_of_range", "week within the program, day 1–7"));
+            out.push(problem(
+                &path,
+                "out_of_range",
+                "week within the program, day 1–7",
+            ));
         }
         let id = s.workout.split('@').next().unwrap_or_default();
         if !workouts.contains(id) {
@@ -753,7 +784,10 @@ mod tests {
         let mut draft = serde_json::to_value(&v1).unwrap();
         draft["id"] = "".into();
         draft["names"]["display"] = "Second".into();
-        assert_eq!(content.save_workout(&draft).unwrap().id, "user.workout.second");
+        assert_eq!(
+            content.save_workout(&draft).unwrap().id,
+            "user.workout.second"
+        );
         // A desktop builder graph is converted on save.
         let graph = json!({ "kind": "bansayo.workout", "version": 1, "name": "Two jabs",
             "nodes": [{ "id": "s", "type": "start" }, { "id": "j", "type": "movement", "data": { "move": "jab" } }, { "id": "f", "type": "finish" }],
@@ -904,28 +938,59 @@ mod tests {
             "general.workout.camera_free",
         ];
         for id in ids {
-            let body = store.get("workouts", id).unwrap_or_else(|| panic!("{id} missing or invalid"));
+            let body = store
+                .get("workouts", id)
+                .unwrap_or_else(|| panic!("{id} missing or invalid"));
             let w: WorkoutV2 = serde_json::from_value(body.clone()).unwrap();
             let none = expand(&w, catalog, &|_| false).unwrap();
             assert!(none.iter().all(|s| s.counting != Counting::Auto), "{id}");
             let all = expand(&w, catalog, &|_| true).unwrap();
             for s in &all {
-                let technique = s.exercise.as_deref().is_some_and(|e| store.library.techniques.contains_key(e));
-                assert_eq!(s.counting == Counting::Auto, technique && w.defaults.as_ref().and_then(|d| d.counting) != Some(CountingMode::Manual), "{id} {}", s.step);
+                let technique = s
+                    .exercise
+                    .as_deref()
+                    .is_some_and(|e| store.library.techniques.contains_key(e));
+                assert_eq!(
+                    s.counting == Counting::Auto,
+                    technique
+                        && w.defaults.as_ref().and_then(|d| d.counting)
+                            != Some(CountingMode::Manual),
+                    "{id} {}",
+                    s.step
+                );
             }
         }
-        let program = store.get("programs", "general.program.foundations_four_weeks").expect("example program loads");
+        let program = store
+            .get("programs", "general.program.foundations_four_weeks")
+            .expect("example program loads");
         assert_eq!(program["schedule"]["weeks"], 4);
         let mut bad: ProgramDef = serde_json::from_value(program.clone()).unwrap();
         bad.schedule.sessions[0].workout = "general.workout.nope".into();
         bad.schedule.sessions[1].day = 8;
-        let ok: std::collections::BTreeSet<String> =
-            ids.iter().chain(&["general.workout.full_body_in_20"]).map(|s| (*s).to_owned()).collect();
-        let codes: Vec<_> = validate_program(&bad, &ok).into_iter().map(|p| p.code).collect();
+        let ok: std::collections::BTreeSet<String> = ids
+            .iter()
+            .chain(&["general.workout.full_body_in_20"])
+            .map(|s| (*s).to_owned())
+            .collect();
+        let codes: Vec<_> = validate_program(&bad, &ok)
+            .into_iter()
+            .map(|p| p.code)
+            .collect();
         assert_eq!(codes, ["unknown_workout", "out_of_range"]);
         // The camera-free workout never needs tracking.
-        let free: WorkoutV2 = serde_json::from_value(store.get("workouts", "general.workout.camera_free").unwrap().clone()).unwrap();
-        assert!(expand(&free, catalog, &|_| true).unwrap().iter().all(|s| s.counting != Counting::Auto));
+        let free: WorkoutV2 = serde_json::from_value(
+            store
+                .get("workouts", "general.workout.camera_free")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(
+            expand(&free, catalog, &|_| true)
+                .unwrap()
+                .iter()
+                .all(|s| s.counting != Counting::Auto)
+        );
     }
 
     #[test]

@@ -3,7 +3,6 @@ use super::{
     Runner,
     capture::{Capture, profiles},
     command::{Command, ControlError},
-    features::features,
     joints::measure,
     solve::solve,
 };
@@ -105,6 +104,11 @@ impl Runtime {
         }
     }
     pub fn publish_state(&mut self, engine: &Runner) {
+        let state = self.current_state(engine);
+        self.send_state(engine, state);
+    }
+    /// Publishes an already-built state under the next rev.
+    fn send_state(&mut self, engine: &Runner, mut state: SystemState) {
         let mut active = self.replay.as_ref().map_or_else(
             || engine.skeleton.definition.clone(),
             |r| r.skeleton.definition.clone(),
@@ -116,7 +120,7 @@ impl Runtime {
             self.skeleton.send_replace(active);
         }
         self.rev += 1;
-        let state = self.current_state(engine);
+        state.rev = self.rev;
         self.state_wire.send_replace(Encoded::new(
             &ServerMessage::State {
                 state: state.clone(),
@@ -126,41 +130,45 @@ impl Runtime {
         self.state.send_replace(state);
     }
     pub fn current_state(&self, engine: &Runner) -> SystemState {
-        let mut state = engine.state(self.rev);
+        let state = match &self.replay {
+            Some(replay) => {
+                let now = replay.recording.initial.started_t_us + replay.position_us;
+                let config = &replay.recording.initial.config;
+                let solved = solve(
+                    &replay.skeleton,
+                    &replay.registry,
+                    &replay.store,
+                    now,
+                    config,
+                );
+                let mut state = engine.state_of(
+                    (
+                        &replay.skeleton,
+                        &replay.registry,
+                        &replay.store,
+                        config,
+                        now,
+                    ),
+                    &solved,
+                    self.rev,
+                );
+                state.engine.mode = EngineMode::Replay;
+                state.playback = Some(replay.state());
+                state.simulation = None;
+                state
+            }
+            None => engine.state(self.rev),
+        };
+        self.decorate(state)
+    }
+    /// Recording status and storage availability, which only the runtime knows.
+    fn decorate(&self, mut state: SystemState) -> SystemState {
         state.recording = self
             .recorder
             .as_ref()
             .map(|r| &r.state)
             .or(self.finalizing_recording.as_ref())
             .cloned();
-        if let Some(replay) = &self.replay {
-            let now = replay.recording.initial.started_t_us + replay.position_us;
-            state.engine.mode = EngineMode::Replay;
-            state.playback = Some(replay.state());
-            state.simulation = None;
-            state.devices =
-                replay
-                    .registry
-                    .status(now, replay.recording.initial.quality(), &replay.store);
-            state.calibration = replay.store.summaries();
-            let solved = solve(
-                &replay.skeleton,
-                &replay.registry,
-                &replay.store,
-                now,
-                &replay.recording.initial.config,
-            );
-            state.engine.state = solved.quality.state;
-            state.features = features(&state.devices, &solved);
-            state.capability_report = Some(super::features::capability_report(
-                &replay.skeleton,
-                &replay.registry,
-                &replay.store,
-                &solved,
-                &replay.recording.initial.config,
-                now,
-            ));
-        }
         for feature in &mut state.features {
             if matches!(feature.id, FeatureId::Recording | FeatureId::Playback) {
                 feature.state = if self.storage_unavailable {
@@ -469,6 +477,7 @@ impl Runtime {
                         self.publish_state(&engine);
                     }
                     self.finish_capture(&engine);
+                    let mut live_state = None;
                     if let Some(replay) = self.replay.as_mut() {
                         match replay.advance(elapsed) {
                             Ok(messages) => self.publish(messages),
@@ -493,6 +502,11 @@ impl Runtime {
                             &engine.config.config,
                         );
                         engine.registry.fusion = solved.fusion_next.clone();
+                        live_state = Some(self.decorate(engine.state_of(
+                            engine.live_view(now),
+                            &solved,
+                            self.rev,
+                        )));
                         let origins = engine
                             .registry
                             .entries
@@ -557,7 +571,7 @@ impl Runtime {
                                 .record(crate::diagnostics::Stage::Publish, now, d);
                         }
                     }
-                    let next = self.current_state(&engine);
+                    let next = live_state.unwrap_or_else(|| self.current_state(&engine));
                     let changed = {
                         let old = self.state.borrow();
                         old.engine.state != next.engine.state
@@ -571,7 +585,7 @@ impl Runtime {
                                 .ne(next.devices.iter().map(|d| d.state))
                     };
                     if changed || now.saturating_sub(last_state) >= 1_000_000 {
-                        self.publish_state(&engine);
+                        self.send_state(&engine, next);
                         last_state = now;
                     }
                 }

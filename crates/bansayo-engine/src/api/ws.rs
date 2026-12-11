@@ -183,6 +183,8 @@ async fn stream(
     let mut timer = (!follow_frames && (wants_frame || wants_observables))
         .then(|| crate::ticker::ticker(Duration::from_secs_f64(1.0 / rate.min(api.publish_rate))));
     let mut last_seq = None;
+    let mut landmark_gate =
+        LandmarkGate::new((rate < api.publish_rate).then(|| Duration::from_secs_f64(1.0 / rate)));
     loop {
         // Only one event exists per socket task; keeping it inline avoids an allocation.
         #[allow(clippy::large_enum_variant)]
@@ -241,10 +243,8 @@ async fn stream(
             Event::Input(_) => {}
             Event::State(Err(_)) => break,
             Event::State(Ok(())) => {
-                let state = api.streams.state.borrow_and_update().clone();
-                last_state_rev = state.rev;
-                let packet = api.streams.state_wire.borrow().clone();
-                if !send_encoded(&mut sink, &packet).await {
+                api.streams.state.borrow_and_update();
+                if !send_state_if_new(&mut sink, &api, &mut last_state_rev).await {
                     break;
                 }
             }
@@ -288,21 +288,15 @@ async fn stream(
                 {
                     break;
                 }
-                let skeleton = api.streams.skeleton.borrow().clone();
-                if skeleton.rev != last_skeleton_rev {
+                if api.streams.skeleton.borrow().rev != last_skeleton_rev {
+                    let skeleton = api.streams.skeleton.borrow().clone();
                     last_skeleton_rev = skeleton.rev;
                     if !send(&mut sink, &ServerMessage::Skeleton { skeleton }).await {
                         break;
                     }
                 }
-
-                let state = api.streams.state.borrow().clone();
-                if state.rev != last_state_rev {
-                    last_state_rev = state.rev;
-                    let packet = api.streams.state_wire.borrow().clone();
-                    if !send_encoded(&mut sink, &packet).await {
-                        break;
-                    }
+                if !send_state_if_new(&mut sink, &api, &mut last_state_rev).await {
+                    break;
                 }
 
                 let frame = api.streams.frame.borrow_and_update().clone();
@@ -321,12 +315,61 @@ async fn stream(
                 } else {
                     wants_2d
                 };
-                if wanted && !send_encoded(&mut sink, &landmarks).await {
+                if wanted
+                    && landmark_gate.allow(&landmarks.source, std::time::Instant::now())
+                    && !send_encoded(&mut sink, &landmarks).await
+                {
                     break;
                 }
             }
             Event::Landmark(Err(tokio::sync::broadcast::error::RecvError::Closed)) => break,
             Event::Landmark(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => {}
+        }
+    }
+}
+
+/// Sends the state packet unless this client already has its rev. Both the state topic and the
+/// frame path call it, so a change is sent once whichever wakes first.
+async fn send_state_if_new(
+    sink: &mut futures_util::stream::SplitSink<WebSocket, Message>,
+    api: &Api,
+    last_rev: &mut u64,
+) -> bool {
+    let packet = api.streams.state_wire.borrow().clone();
+    if packet.sequence == *last_rev {
+        return true;
+    }
+    *last_rev = packet.sequence;
+    send_encoded(sink, &packet).await
+}
+
+/// Thins landmarks to `max_rate_hz` for clients below the publish rate, per camera (3D sets
+/// share one key), keeping the average rate like the frame ticker.
+struct LandmarkGate {
+    interval: Option<Duration>,
+    next: std::collections::HashMap<Option<DeviceId>, std::time::Instant>,
+}
+impl LandmarkGate {
+    fn new(interval: Option<Duration>) -> Self {
+        Self {
+            interval,
+            next: Default::default(),
+        }
+    }
+    fn allow(&mut self, source: &Option<DeviceId>, now: std::time::Instant) -> bool {
+        let Some(interval) = self.interval else {
+            return true;
+        };
+        match self.next.get_mut(source) {
+            Some(next) if now < *next => false,
+            Some(next) => {
+                *next = (*next + interval).max(now);
+                true
+            }
+            None => {
+                self.next.insert(source.clone(), now + interval);
+                true
+            }
         }
     }
 }
@@ -372,6 +415,25 @@ async fn send_observables(
 #[cfg(test)]
 mod rate_tests {
     use super::*;
+
+    #[test]
+    fn landmark_gate_thins_each_camera_to_the_average_rate() {
+        let start = std::time::Instant::now();
+        let ms = |n: u64| start + Duration::from_millis(n);
+        let a = Some(DeviceId::new("cam-a").unwrap());
+        let b = Some(DeviceId::new("cam-b").unwrap());
+        // A 30 Hz camera through a 20 Hz gate: 20 of 30 frames over one second.
+        let mut gate = LandmarkGate::new(Some(Duration::from_millis(50)));
+        let sent = (0..30)
+            .filter(|i| gate.allow(&a, ms(i * 1000 / 30)))
+            .count();
+        assert!((19..=21).contains(&sent), "{sent}");
+        // Another camera is not starved by the first.
+        assert!(gate.allow(&b, ms(1000)));
+        // Without a limit everything passes.
+        let mut open = LandmarkGate::new(None);
+        assert!((0..30).all(|i| open.allow(&a, ms(i))));
+    }
 
     #[test]
     fn stream_rate_is_bounded_before_duration_conversion() {

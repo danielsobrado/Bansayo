@@ -451,13 +451,25 @@ async fn readiness_shows_how_each_station_runs_before_starting() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(&rig(dir.path(), "")).await;
     let addr = engine.bound_addr();
-    let r = ok(addr, "GET", "training/readiness?workout=muay_thai.workout.jab_cross_teep", Value::Null).await;
+    let r = ok(
+        addr,
+        "GET",
+        "training/readiness?workout=muay_thai.workout.jab_cross_teep",
+        Value::Null,
+    )
+    .await;
     let stations = r["stations"].as_array().unwrap();
     assert_eq!((stations.len(), &r["version"]), (96, &json!(1)));
     assert_eq!(stations[0]["step"], "warmup");
-    assert!(stations[0].get("counting").is_none(), "timed items have no counting");
+    assert!(
+        stations[0].get("counting").is_none(),
+        "timed items have no counting"
+    );
     // The jab is an exercise without a recognition definition: counted by hand, with the reason.
-    assert_eq!((&stations[1]["counting"], &stations[1]["reason"]["code"]), (&json!("manual"), &json!("no_recognition_definition")));
+    assert_eq!(
+        (&stations[1]["counting"], &stations[1]["reason"]["code"]),
+        (&json!("manual"), &json!("no_recognition_definition"))
+    );
     let (status, _) = http(addr, "GET", "training/readiness?workout=nope", Value::Null).await;
     assert_eq!(status, 404);
 }
@@ -478,8 +490,17 @@ async fn a_saved_workout_runs_and_saving_again_keeps_the_first_version() {
     body["names"]["display"] = "Evening combo".into();
     let v1 = ok(addr, "POST", "content/workouts", body).await;
     let id = v1["id"].as_str().unwrap().to_owned();
-    assert_eq!((id.as_str(), &v1["version"]), ("user.workout.evening_combo", &json!(1)));
-    let (status, _) = http(addr, "POST", "content/workouts", json!({ "schema": "bansayo.workout/v2" })).await;
+    assert_eq!(
+        (id.as_str(), &v1["version"]),
+        ("user.workout.evening_combo", &json!(1))
+    );
+    let (status, _) = http(
+        addr,
+        "POST",
+        "content/workouts",
+        json!({ "schema": "bansayo.workout/v2" }),
+    )
+    .await;
     assert_eq!(status, 400);
     // The saved version runs, and the stored session points at it.
     athlete(addr, "cy", true).await;
@@ -492,17 +513,49 @@ async fn a_saved_workout_runs_and_saving_again_keeps_the_first_version() {
     .await;
     let session = s["session_id"].as_str().unwrap().to_owned();
     assert_eq!(s["plan"]["ref"], format!("{id}@1"));
-    ok(addr, "POST", "training/command", json!({ "session_id": session, "command": "end" })).await;
+    ok(
+        addr,
+        "POST",
+        "training/command",
+        json!({ "session_id": session, "command": "end" }),
+    )
+    .await;
     stored(addr, &session).await;
-    let p = ok(addr, "GET", &format!("training/sessions/{session}/provenance"), Value::Null).await;
-    let content: Vec<&str> = p["content"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    let p = ok(
+        addr,
+        "GET",
+        &format!("training/sessions/{session}/provenance"),
+        Value::Null,
+    )
+    .await;
+    let content: Vec<&str> = p["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     assert!(content.contains(&format!("{id}@1").as_str()), "{content:?}");
     assert!(content.contains(&"muay_thai.jab@1"), "{content:?}");
     // Saving again is version 2; version 1 stays readable.
     let mut again = v1.clone();
     again["steps"].as_array_mut().unwrap().pop();
-    assert_eq!(ok(addr, "POST", "content/workouts", again).await["version"], 2);
-    assert_eq!(ok(addr, "GET", &format!("content/workouts/{id}"), Value::Null).await["version"], 2);
-    assert_eq!(ok(addr, "GET", &format!("content/workouts/{id}?version=1"), Value::Null).await, v1);
+    assert_eq!(
+        ok(addr, "POST", "content/workouts", again).await["version"],
+        2
+    );
+    assert_eq!(
+        ok(addr, "GET", &format!("content/workouts/{id}"), Value::Null).await["version"],
+        2
+    );
+    assert_eq!(
+        ok(
+            addr,
+            "GET",
+            &format!("content/workouts/{id}?version=1"),
+            Value::Null
+        )
+        .await,
+        v1
+    );
     engine.shutdown().await.unwrap();
 }

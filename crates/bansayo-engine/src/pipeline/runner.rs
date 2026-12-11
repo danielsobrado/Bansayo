@@ -2,7 +2,7 @@ use super::{
     command::{Client, ControlError},
     features::features,
     joints::measure,
-    solve::solve,
+    solve::{Solved, solve},
 };
 use crate::{
     calibration::Store,
@@ -16,6 +16,14 @@ use bansayo_contracts::*;
 use std::collections::BTreeMap;
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
+/// Skeleton, registry, store and config of the live engine or a replay, at a time.
+pub(super) type View<'a> = (
+    &'a Skeleton,
+    &'a Registry,
+    &'a Store,
+    &'a crate::config::Config,
+    u64,
+);
 #[derive(Clone)]
 pub struct Streams {
     pub state: watch::Receiver<SystemState>,
@@ -127,9 +135,6 @@ impl Runner {
     }
     pub(super) fn state(&self, rev: u64) -> SystemState {
         let now = self.clock.now_us();
-        let devices = self
-            .registry
-            .status(now, &self.config.config.quality, &self.store);
         let solved = solve(
             &self.skeleton,
             &self.registry,
@@ -137,7 +142,22 @@ impl Runner {
             now,
             &self.config.config,
         );
-        let features = features(&devices, &solved);
+        self.state_of(self.live_view(now), &solved, rev)
+    }
+    pub(super) fn live_view(&self, now: u64) -> View<'_> {
+        (
+            &self.skeleton,
+            &self.registry,
+            &self.store,
+            &self.config.config,
+            now,
+        )
+    }
+    /// The state of a live or replayed view already solved at its time, so a tick's solve is reused.
+    pub(super) fn state_of(&self, view: View<'_>, solved: &Solved, rev: u64) -> SystemState {
+        let (skeleton, registry, store, config, now) = view;
+        let devices = registry.status(now, &config.quality, store);
+        let features = features(&devices, solved);
         SystemState {
             athlete: self
                 .training_status
@@ -156,12 +176,7 @@ impl Runner {
                 .as_ref()
                 .map(|t| t.borrow().storage.clone()),
             capability_report: Some(super::features::capability_report(
-                &self.skeleton,
-                &self.registry,
-                &self.store,
-                &solved,
-                &self.config.config,
-                now,
+                skeleton, registry, store, solved, config, now,
             )),
             active_room: self.store.active_room.clone(),
             rev,
@@ -170,10 +185,10 @@ impl Runner {
                 protocol_version: PROTOCOL_VERSION,
                 mode: EngineMode::Live,
                 state: solved.quality.state,
-                uptime_s: now as f64 / 1e6,
+                uptime_s: self.clock.now_us() as f64 / 1e6,
             },
             devices,
-            calibration: self.store.summaries(),
+            calibration: store.summaries(),
             features,
             recording: None,
             playback: None,

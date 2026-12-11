@@ -173,7 +173,13 @@ pub async fn workout_save(
         Ok(Err(problems)) => bad(&problems
             .iter()
             .take(3)
-            .map(|p| if p.path.is_empty() { p.message.clone() } else { format!("{}: {}", p.path, p.message) })
+            .map(|p| {
+                if p.path.is_empty() {
+                    p.message.clone()
+                } else {
+                    format!("{}: {}", p.path, p.message)
+                }
+            })
             .collect::<Vec<_>>()
             .join("; ")),
         Err(_) => failure(ApiErrorCode::Internal, "The workout could not be saved."),
