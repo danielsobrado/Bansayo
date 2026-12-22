@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 17 November 2026 |
-| Extends | ADR-001 (modular monolith in two crates), ADR-011 (ordered solver stages) in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-001 (modular monolith in two crates), ADR-011 (ordered solver stages) in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [14 §1–3](../14-runtime-and-api-contracts.md), [01 §5](../01-product-vision.md) |
 
 ## Context

@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 17 November 2026 |
-| Extends | ADR-002 (conventions), ADR-013 (rest pose on loss) in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-002 (conventions), ADR-013 (rest pose on loss) in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [04](../04-movement-domain-model.md) |
 
 ## Context

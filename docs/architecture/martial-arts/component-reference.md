@@ -6,7 +6,7 @@ and its source document differ, the source document is right and the card is the
 
 Status words follow [01](01-product-vision.md). "Status" rows reflect the tree at commit `0be8e3e`
 as recorded in [08 §1.2](08-tracking-and-sensor-fusion.md) and
-[docs/13](../../13-implementation-status.md).
+[docs/13](../platform/13-implementation-status.md).
 
 Component → brief responsibility: Source adapters (Capture, Device Management) · Session clock
 (Time Synchronization) · Calibration · Camera pipeline (Pose Estimation) · Marker tracking ·
@@ -24,7 +24,7 @@ Analytics store (Progress Analytics) · Local API · Desktop · VR.
 | Not responsible for | Solving, calibration mathematics, anything about training |
 | Inputs | Cameras, IMU feeds, tag detections, XR poses from a client, files (replay, image folders) |
 | Outputs | `SourceEvent` (device announced, observation, diagnostics); `SystemState.devices` |
-| Data model | `DeviceDescriptor`, `DeviceStatus`, `SensorObservation`, `ObservationData` ([docs/04](../../04-contracts.md), [08 §2.2](08-tracking-and-sensor-fusion.md)) |
+| Data model | `DeviceDescriptor`, `DeviceStatus`, `SensorObservation`, `ObservationData` ([docs/04](../platform/04-contracts.md), [08 §2.2](08-tracking-and-sensor-fusion.md)) |
 | Interfaces | `Source::run(SourceContext)`; bounded ingest channel; `PUT /devices/{id}/assignment` |
 | Dependencies | Session clock; validation; supervision |
 | Configuration | `sources[]`, `trackables[]`, `assignments`, `quality` ([13 §4](13-configuration-schemas.md)) |

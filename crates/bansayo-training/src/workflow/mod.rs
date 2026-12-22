@@ -1,4 +1,4 @@
-//! `bansayo.workout/v2` (docs/14-workout-model.md): validation, step-setting inheritance,
+//! `bansayo.workout/v2` (docs/architecture/platform/14-workout-model.md): validation, step-setting inheritance,
 //! expansion into stations with a per-station counting decision (14 W5), migration of the
 //! desktop builder's graph files, exercise and program validation.
 use crate::content::types::TechniqueDef;

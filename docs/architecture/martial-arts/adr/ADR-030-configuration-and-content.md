@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 17 November 2026 |
-| Extends | ADR-012 (YAML through `serde_norway`) in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-012 (YAML through `serde_norway`) in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [13](../13-configuration-schemas.md), [05 §5–6](../05-technique-library.md) |
 
 ## Context

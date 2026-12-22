@@ -1,7 +1,7 @@
 //! The `bansayo.body.v1` reference skeleton at a given height, and its rest T-pose.
 //!
 //! The proportion table below is the single source of the numbers in the golden skeleton.
-//! Fractions of body height H, from docs/03-domain-model.md §3 (Drillis and Contini via Winter).
+//! Fractions of body height H, from docs/architecture/platform/03-domain-model.md §3 (Drillis and Contini via Winter).
 
 use bansayo_contracts::{
     AngleUnit, CalibrationState, JointDef, JointMethod, MethodId, Provenance, SegmentDef,

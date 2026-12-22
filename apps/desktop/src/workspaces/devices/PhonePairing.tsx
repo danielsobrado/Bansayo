@@ -61,7 +61,7 @@ export function PhonePairing() {
       {pairing?.enabled && (
         <>
           <p className="subtle">
-            Configure a trusted HTTPS gateway first (docs/android-secure-desktop-pairing.md).
+            Configure a trusted HTTPS gateway first (docs/guides/android-secure-desktop-pairing.md).
             Android rejects unencrypted engine pairing.
           </p>
           <label>

@@ -2,7 +2,7 @@
 
 This roadmap describes the delivery order. Phases 0 and 1 are implemented, and Phase 2 has
 recorded webcam bring-up results with athlete validation still open. The
-[implementation record](../../13-implementation-status.md) tracks the evidence.
+[implementation record](../platform/13-implementation-status.md) tracks the evidence.
 
 ## 1. Ordering principles
 
@@ -81,7 +81,7 @@ contains two draft Taekwondo kicks. Counted workouts, stable holds and forms sti
 The first field task is to finish the one-webcam roundhouse checks with at least three
 consenting participants. Use those results for rep counts and phase timing before making
 athlete-facing accuracy claims. Class authoring and simulator work can proceed alongside
-those recordings. [Phase 2 owner checklist](../../validation/PHASE2-OWNER-CHECKLIST.md)
+those recordings. [Phase 2 owner checklist](../../validation/protocols/phase2-owner-checklist.md)
 
 | Order | First usable session | What earns the next step |
 |---|---|---|

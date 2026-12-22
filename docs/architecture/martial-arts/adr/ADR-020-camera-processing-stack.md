@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Pending Validation** — validated on one webcam (18 November 2026, below); four cameras together not yet run |
 | Date | 17 November 2026 |
-| Extends | ADR-009 (camera path) in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-009 (camera path) in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [08 §3](../08-tracking-and-sensor-fusion.md), [15 §2.1](../15-performance-and-latency.md) |
 
 ## Implementation note (17 November 2026)

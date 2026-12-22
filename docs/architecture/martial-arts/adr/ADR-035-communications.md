@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 17 November 2026 |
-| Extends | ADR-003, ADR-004, ADR-006 in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-003, ADR-004, ADR-006 in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [14 §3–9](../14-runtime-and-api-contracts.md) |
 
 ## Context

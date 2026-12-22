@@ -1,7 +1,7 @@
 # 14 — Runtime boundaries and API contracts
 
 Which modules exist, which are libraries, which are processes, how they communicate, and the
-exact additions to the wire and HTTP contracts of [docs/04](../../04-contracts.md).
+exact additions to the wire and HTTP contracts of [docs/04](../platform/04-contracts.md).
 
 Decision records: [ADR-018](adr/ADR-018-training-crate-and-runtime-boundaries.md),
 [ADR-035](adr/ADR-035-communications.md). The per-component reference cards (purpose, inputs,
@@ -206,7 +206,7 @@ clients check `capabilities` first.
 
 `GET /api/v1/ingest?source_id=<id>` — client → engine. The source must be configured as
 `kind: client_ingest` and enabled; otherwise `not_found`. The client sends JSON text frames, each
-one `SourceEvent` ([docs/04 §3](../../04-contracts.md)): `device_announced` first, then
+one `SourceEvent` ([docs/04 §3](../platform/04-contracts.md)): `device_announced` first, then
 `observation`s. The engine validates each event exactly as for any source, maps `device_time_us`
 through the offset estimator, and sends nothing but a first `{ "type": "ingest_ready" }` frame and
 close codes (`1008` on a validation failure rate above 10 % in 5 s). Disconnection marks the
@@ -438,7 +438,7 @@ the same estimator), and render timers locally from it.
 
 ## 9. Contract change process
 
-Unchanged from [docs/04](../../04-contracts.md) and existing ADR-004: types are defined once in
+Unchanged from [docs/04](../platform/04-contracts.md) and existing ADR-004: types are defined once in
 `bansayo-contracts`; TypeScript is generated; golden JSON examples are emitted by tests and
 compared. Additions required with the first training implementation: golden examples
 `training_state.json`, `training_event_rep_completed.json`, `observables.json`,

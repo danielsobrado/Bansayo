@@ -5,7 +5,7 @@ analysis, flexibility and coaching platform for Karate, Taekwondo, Muay Thai and
 on desktop and in VR, with any mix of cameras, printed tags, IMUs and future sensors.
 
 This set is **design only**. It builds on, and does not replace, the engine documentation in
-[docs/](../../README.md) (`01`–`13`), whose decisions ADR-001 – ADR-017 remain in force.
+[platform/](../platform/README.md) (`01`–`14`), whose decisions ADR-001 – ADR-017 remain in force.
 
 ## How to read it
 
@@ -21,7 +21,7 @@ This set is **design only**. It builds on, and does not replace, the engine docu
 
 | Tag | Meaning |
 |---|---|
-| **Implemented** | In the tree, with evidence in [docs/13](../../13-implementation-status.md) |
+| **Implemented** | In the tree, with evidence in [docs/13](../platform/13-implementation-status.md) |
 | **Partial** | Exists on simulated inputs only, or without the named part |
 | **Planned** | Specified in `docs/01`–`docs/12` before this set |
 | **Proposed** | Introduced by this set |

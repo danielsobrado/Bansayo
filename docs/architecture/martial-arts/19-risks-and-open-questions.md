@@ -1,7 +1,7 @@
 # 19 — Risks and open questions
 
 What could make this architecture wrong, what was not verified while writing it, and which
-decisions wait for an experiment. Extends [docs/11](../../11-risks-and-validation.md); risk numbers
+decisions wait for an experiment. Extends [docs/11](../platform/11-risks-and-validation.md); risk numbers
 continue from its R21.
 
 ## 1. Risks introduced or sharpened by the training platform

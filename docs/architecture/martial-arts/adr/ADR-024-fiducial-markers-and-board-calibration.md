@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Pending Validation** — the binding crate and the size/distance rules are unconfirmed; the principles below are accepted |
 | Date | 17 November 2026 |
-| Extends | ADR-014, ADR-015, ADR-016 in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-014, ADR-015, ADR-016 in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [09](../09-optical-markers-and-calibration.md), [21](../21-wearable-hardware.md) |
 
 ## Implementation status (18 November 2026)
@@ -15,7 +15,7 @@ YAML switches, latency diagnostics, a raw-corner inspection API, and an opt-in
 desktop overlay. The current implementation is **Phase A inspection only**.
 It does not yet record fiducials in MCAP, solve calibrated 3D marker poses,
 manage marker-cluster devices, perform marker mounting, or fuse markers with
-IMU/body landmarks. See [installation and validation](../../../apriltag.md).
+IMU/body landmarks. See [installation and validation](../../../guides/apriltag.md).
 
 The native detector library's operation and timings on the target Windows
 cameras remain unverified. Upstream's C ABI is used directly through a

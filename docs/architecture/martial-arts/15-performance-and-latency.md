@@ -4,7 +4,7 @@ Budgets for every path from a sensor to a pixel, an event or a stored row, and t
 will be measured.
 
 **Every number in this document is an engineering target.** None has been measured. The only
-timing facts verified so far are the ones in [docs/13](../../13-implementation-status.md): on
+timing facts verified so far are the ones in [docs/13](../platform/13-implementation-status.md): on
 Windows 11 the Tokio timer wakes about every 15.6 ms, which is why ticks come from a plain thread.
 
 ## 1. Principles
@@ -20,7 +20,7 @@ Windows 11 the Tokio timer wakes about every 15.6 ms, which is why ticks come fr
 ## 2. Latency budgets
 
 All figures are p95 targets on the reference machine (the owner's Windows 11 PC with an RTX 4080;
-the machine named in [docs/11](../../11-risks-and-validation.md)). "Frame period" is the camera's.
+the machine named in [docs/11](../platform/11-risks-and-validation.md)). "Frame period" is the camera's.
 
 ### 2.1 Camera path, per stage
 
@@ -117,7 +117,7 @@ maximum over the last 10 s on the `diagnostics` stream topic
 | L-09 | Re-analysis speed | Wall time of re-analysing the L-08 recording | Multiple of real time |
 
 L-01, L-02 and L-05 need a microcontroller with an LED; no other special equipment is assumed.
-Results go into `docs/validation/` as described in [16 §10](16-accuracy-and-validation.md).
+Results go into `docs/validation/reports/` as described in [16 §10](16-accuracy-and-validation.md).
 
 ## 5. Fast movement: what the architecture does about it
 

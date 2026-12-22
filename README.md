@@ -9,7 +9,7 @@ VR application share.
 AprilTag 3 detection is available as an **off-by-default** camera extension using a separately
 installed native C library. It provides a per-camera HTTP inspection endpoint and an opt-in
 marker overlay in the Cameras workspace; it does not yet estimate body poses from printed tags.
-See [installation, configuration and validation](docs/apriltag.md).
+See [installation, configuration and validation](docs/guides/apriltag.md).
 
 ## Status
 
@@ -26,8 +26,8 @@ synthetic calibration scenes, simulated geometry); **no physical camera or heads
 connected yet**, so nothing here establishes measurement accuracy. Joint definitions remain
 `validated: false`.
 
-See the [implementation and validation record](docs/13-implementation-status.md) and
-[architecture documentation](docs/README.md).
+See the [implementation and validation record](docs/architecture/platform/13-implementation-status.md) and
+[documentation index](docs/README.md).
 
 ## Setup
 
@@ -208,7 +208,7 @@ The default endpoint is `http://127.0.0.1:7700/api/v1`. HTTP responses use
 The first stream message is `hello`, including protocol version, conventions, skeleton and state.
 Frame sequence numbers increase across mode changes. Positions use metres, +Y up and +Z forward;
 Hamilton quaternions use `[x,y,z,w]`, and angles use radians. See the
-[complete contracts](docs/04-contracts.md).
+[complete contracts](docs/architecture/platform/04-contracts.md).
 
 The API binds to loopback and checks browser origins. State-changing requests require JSON. The
 default allow-list includes the Vite development URLs and Tauri origins; configure

@@ -65,7 +65,7 @@ running replay is refused (409 / 403 / 409).
 
 Without a headset, `tests/xr_uplink_live.gd` drives the real uplink with synthetic nodes against a
 running engine (see the script header). It is not headset validation; the headset checklist is
-[docs/validation/2026-11-22-phase01-openxr-uplink.md](../../docs/validation/2026-11-22-phase01-openxr-uplink.md)
+[docs/validation/reports/2026-11-22-phase01-openxr-uplink.md](../../docs/validation/reports/2026-11-22-phase01-openxr-uplink.md)
 (currently BLOCKED: no headset tested).
 
 ## Training view
@@ -123,7 +123,7 @@ approximate silhouette around its detected joints. The guide is an unscored 2D e
 Camera viewpoint and occlusion affect what the reflection can show.
 Both avatars use dark silhouettes with colored bones and white keypoint markers. Missing
 landmarks leave gaps in the skeleton. Framing uses a slowly updated torso scale, and the
-confidence label summarizes the available keypoints. [Redesign screenshot and matching camera settings](../../docs/validation/2026-11-19-vr-coaching-visuals.md)
+confidence label summarizes the available keypoints. [Redesign screenshot and matching camera settings](../../docs/validation/reports/2026-11-19-vr-coaching-visuals.md)
 
 ### Taekwondo clinic
 

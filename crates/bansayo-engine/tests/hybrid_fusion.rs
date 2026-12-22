@@ -6,7 +6,7 @@
 //!
 //! These are regression checks of the method on synthetic data. They say nothing about accuracy
 //! on real cameras or trackers. `cargo test -p bansayo-engine --test hybrid_fusion -- --nocapture`
-//! prints the comparison table recorded in docs/validation/hybrid-synthetic.md.
+//! prints the comparison table recorded in docs/validation/reports/2026-11-19-hybrid-synthetic.md.
 use bansayo_contracts::*;
 use bansayo_engine::{
     calibration::Store,

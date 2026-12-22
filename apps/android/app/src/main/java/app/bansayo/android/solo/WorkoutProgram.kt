@@ -15,7 +15,7 @@ internal data class Timed(override val label: String, val seconds: Int) : Workou
 /** Reps the phone cannot see: the athlete taps Next when done. */
 internal data class Manual(override val label: String, val reps: Int) : WorkoutItem
 
-/** The phone's strikes and the exercise each is in shared content (docs/14-workout-model.md §8). */
+/** The phone's strikes and the exercise each is in shared content (docs/architecture/platform/14-workout-model.md §8). */
 internal enum class WorkoutMove(val id: String, override val label: String, val exercise: String, val side: String? = null) : WorkoutItem {
     JAB("jab", "Jab", "muay_thai.jab"),
     CROSS("cross", "Cross", "muay_thai.cross"),

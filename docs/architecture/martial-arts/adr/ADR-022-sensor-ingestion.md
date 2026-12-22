@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** for the structure; each new adapter is Planned or Proposed until built |
 | Date | 17 November 2026 |
-| Extends | ADR-008 (SlimeVR first) in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-008 (SlimeVR first) in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [08 §1–2, §5–6](../08-tracking-and-sensor-fusion.md), [11 §6](../11-vr-architecture.md) |
 
 ## Implementation note (19 November 2026)

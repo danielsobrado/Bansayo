@@ -4,7 +4,7 @@ The discipline-independent representation of human movement that every training 
 Nothing in this document names YOLO, RTMPose, MediaPipe, an IMU part, an ESP32 or a headset; those
 appear only in the adapters of [08](08-tracking-and-sensor-fusion.md).
 
-Conventions of [docs/03](../../03-domain-model.md) (world frame, quaternions, time, provenance,
+Conventions of [docs/03](../platform/03-domain-model.md) (world frame, quaternions, time, provenance,
 origin) are inherited unchanged. Decision record:
 [ADR-019](adr/ADR-019-canonical-movement-representation.md).
 

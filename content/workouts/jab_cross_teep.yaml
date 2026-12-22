@@ -1,4 +1,4 @@
-# The desktop builder's sample combination as a v2 workout (docs/14-workout-model.md §3),
+# The desktop builder's sample combination as a v2 workout (docs/architecture/platform/14-workout-model.md §3),
 # with a warm-up, rest between rounds and a stretch.
 schema: bansayo.workout/v2
 id: muay_thai.workout.jab_cross_teep

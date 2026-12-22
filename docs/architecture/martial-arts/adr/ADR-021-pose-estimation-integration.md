@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Pending Validation** — Halpe-26 not adopted (terms unreadable, 18 November 2026); COCO-17 is the default; inference measured on one camera |
 | Date | 17 November 2026 |
-| Extends | ADR-009 in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-009 in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [08 §3–4](../08-tracking-and-sensor-fusion.md), [04 §2.2](../04-movement-domain-model.md) |
 
 ## Implementation note (17 November 2026)

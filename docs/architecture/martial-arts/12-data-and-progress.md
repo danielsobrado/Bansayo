@@ -5,7 +5,7 @@ recording and re-analysis, and retention.
 
 Decision records: [ADR-029](adr/ADR-029-session-and-analytics-storage.md),
 [ADR-034](adr/ADR-034-capability-profiles-and-comparability.md). Status: **Proposed**, building on
-the **Implemented** input recording and replay of [docs/06](../../06-recording-and-playback.md).
+the **Implemented** input recording and replay of [docs/06](../platform/06-recording-and-playback.md).
 
 ## 1. Athlete profile
 

@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** as policy; each rung beyond the first is built only when its entry condition is met |
 | Date | 17 November 2026 |
-| Extends | ADR-011, ADR-013, ADR-016 in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-011, ADR-013, ADR-016 in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [08 §7](../08-tracking-and-sensor-fusion.md) |
 
 ## Implementation note (19 November 2026)
@@ -35,7 +35,7 @@ Rung 1 is built in `pipeline/solve.rs`, `pipeline/align.rs` and `pipeline/fusion
 - **Modes:** `tracking.mode: hybrid_auto | camera_only | imu_only` selects evidence without
   restarting sources.
 
-Synthetic comparison: [docs/validation/2026-11-19-hybrid-synthetic.md](../../../validation/2026-11-19-hybrid-synthetic.md).
+Synthetic comparison: [docs/validation/reports/2026-11-19-hybrid-synthetic.md](../../../validation/reports/2026-11-19-hybrid-synthetic.md).
 **Validation criterion for real hardware** (owner checklist H-05/H-06): on a recorded front kick
 with a 30 fps camera and 100 Hz trackers, the hybrid knee angle stays within 10° of a 120 fps
 camera reference at publication time, while camera-only 30 fps does not. Rungs 2–4 remain unbuilt;
@@ -107,4 +107,4 @@ which mechanism produced a value, so a later rung is a new method and a new comp
 
 ## Reconsider when
 
-The entry condition of a rung is met by a validation report in `docs/validation/`.
+The entry condition of a rung is met by a validation report in `docs/validation/reports/`.

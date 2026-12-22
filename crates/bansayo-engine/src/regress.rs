@@ -376,7 +376,7 @@ pub fn run_manifest(manifest_path: &Path) -> Result<Report, String> {
                     .join(crate::validation::ANNOTATIONS_FILE);
                 let f = crate::validation::load_annotations(&path).map_err(|e| {
                     format!(
-                        "{e} (annotate the take first: docs/validation/PHASE2-OWNER-CHECKLIST.md)"
+                        "{e} (annotate the take first: docs/validation/protocols/phase2-owner-checklist.md)"
                     )
                 })?;
                 if f.session != g.session {

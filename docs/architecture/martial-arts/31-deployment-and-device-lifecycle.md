@@ -57,7 +57,7 @@ What may run elsewhere: **only clients** (model C), and offline tools working on
 | GPU | Execution-provider probe at start | Ordered list; fallback provider → camera `degraded` with the provider named (exists in design) | Inference time per frame, queue depth |
 
 Every refusal names what was found and what is required; nothing fails silently
-(existing rule, [docs/09](../../09-robustness-and-quality.md)).
+(existing rule, [docs/09](../platform/09-robustness-and-quality.md)).
 
 Firmware updates are **not** performed by the engine. The Devices workspace shows the installed
 and the expected protocol version and links to the flashing instructions; flashing stays a manual,

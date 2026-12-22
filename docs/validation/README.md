@@ -1,21 +1,48 @@
-# Validation records
+# Validation
 
-One Markdown file per experiment run (martial-arts [16 §10](../architecture/martial-arts/16-accuracy-and-validation.md)):
-`YYYY-MM-DD-<id>.md`, for example `2026-12-03-V-19.md`. Copy the matching template from
-[`templates/`](templates/), fill every field, and keep the takes it used.
+Protocols say what to run, reports say what happened. One Markdown file per experiment run
+(martial-arts [16 §10](../architecture/martial-arts/16-accuracy-and-validation.md)).
 
-| File | What |
+## Reports
+
+Newest first. Named `reports/YYYY-MM-DD-<id>.md`, for example `2026-12-03-V-19.md`.
+
+| Date | Report | What |
+|---|---|---|
+| 2026-11-22 | [Phase 01 OpenXR uplink](reports/2026-11-22-phase01-openxr-uplink.md) | Sender ↔ engine machine check; headset checks BLOCKED (no hardware) |
+| 2026-11-19 | [Hybrid owner run 2](reports/2026-11-19-hybrid-owner-run-2.md) | One UGREEN webcam: C-01 to C-07 pass, C-08 and C-09 not run |
+| 2026-11-19 | [Hybrid owner run 1](reports/2026-11-19-hybrid-owner-run-1.md) | C-01 blocked (camera not plugged in), the rest not run |
+| 2026-11-19 | [Hybrid synthetic](reports/2026-11-19-hybrid-synthetic.md) | Fusion rung 1 against simulator ground truth; not a real-world accuracy figure |
+| 2026-11-19 | [VR coaching visuals](reports/2026-11-19-vr-coaching-visuals.md) | Pose-mirror redesign with matched camera settings |
+| 2026-11-18 | [Phase 2 camera bring-up](reports/2026-11-18-phase2-camera-bringup.md) | First physical webcam: formats, rate, manual exposure, stage timings; engine part of L-06 |
+
+## Protocols
+
+| Protocol | What |
 |---|---|
-| [PHASE2-OWNER-CHECKLIST.md](PHASE2-OWNER-CHECKLIST.md) | The roadmap Phase 2 steps that need the owner, a camera and real people |
-| [2026-11-18-phase2-camera-bringup.md](2026-11-18-phase2-camera-bringup.md) | First physical webcam: formats, rate, manual exposure, stage timings; engine part of L-06 |
-| [2026-11-22-phase01-openxr-uplink.md](2026-11-22-phase01-openxr-uplink.md) | Roadmap Phase 01 OpenXR uplink; headset checks BLOCKED (no hardware), sender ↔ engine machine check |
-| [templates/V-19.md](templates/V-19.md) | Repetition counting per technique and profile |
-| [templates/V-20.md](templates/V-20.md) | Phase boundaries |
-| [templates/L-01.md](templates/L-01.md) | Camera exposure → arrival latency |
-| [templates/L-03.md](templates/L-03.md) | Exposure → desktop pixels |
-| [templates/L-06.md](templates/L-06.md) | Movement end → cue |
+| [Whole-system acceptance](protocols/whole-system-acceptance.md) | The complete rig: soak, physical matrix, resources |
+| [Sensor hardware acceptance](protocols/sensor-hardware-acceptance.md) | Mosaico firmware, trackers and cameras |
+| [Rendering hardware acceptance](protocols/rendering-hardware-acceptance.md) | The desktop 3D view against the real rig |
+| [Phase 2 owner checklist](protocols/phase2-owner-checklist.md) | One webcam at profile `basic`, with real people |
+| [Hybrid owner checklist](protocols/hybrid-owner-checklist.md) | Cameras, SlimeVR, hybrid tracking and ESP32 |
+| [Hybrid open items](protocols/hybrid-open-items.md) | Checklist items waiting for hardware |
 
-Rules that apply to every report:
+## Templates
+
+Copy the matching template to `reports/`, fill every field, and keep the takes it used.
+
+| Template | Measures |
+|---|---|
+| [V-19](templates/V-19.md) | Repetition counting per technique and profile |
+| [V-20](templates/V-20.md) | Phase boundaries |
+| [L-01](templates/L-01.md) | Camera exposure → arrival latency |
+| [L-03](templates/L-03.md) | Exposure → desktop pixels |
+| [L-06](templates/L-06.md) | Movement end → cue |
+
+[`examples/`](examples/) holds example input files for the measurement and resource scripts. Their
+limits are provisional, not validated targets.
+
+## Rules for every report
 
 - A figure is quoted only with this report's id, its operating range and its reference.
 - Raw data are the takes' session directories (`recording.mcap`, `motion.mcap`), promoted into

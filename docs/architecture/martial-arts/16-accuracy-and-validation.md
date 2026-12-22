@@ -156,7 +156,7 @@ before and after are never silently mixed.
 
 | Item | Rule |
 |---|---|
-| Report | One Markdown file per experiment run under `docs/validation/` (`YYYY-MM-DD-V-nn.md`): rig, calibration set id, tracking configuration id, engine version, session ids of the recordings, method, results with spread, deviations from this plan |
+| Report | One Markdown file per experiment run under `docs/validation/reports/` (`YYYY-MM-DD-V-nn.md`): rig, calibration set id, tracking configuration id, engine version, session ids of the recordings, method, results with spread, deviations from this plan |
 | Raw data | The sessions' `recording.mcap` (and video where used), kept with "keep" set; they are the regression corpus for later algorithm changes |
 | Validated sigma tables | A versioned data file in the engine (`evidence/validated.v<n>.yaml`): per method, quantity and operating range, the measured sigma and the report it comes from. Loading it switches `sigma_basis` to `validated` for the covered cases and changes `tracking_config_id` |
 | Regression | Every experiment's recording becomes a replay test with a tolerance band around the reported result, so that an algorithm change that moves a validated figure fails a test |

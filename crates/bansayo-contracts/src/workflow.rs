@@ -1,5 +1,5 @@
 //! Workouts as a tree of steps (`bansayo.workout/v2`), exercise definitions
-//! (`bansayo.exercise/v1`) and programs (`bansayo.program/v1`). See docs/14-workout-model.md.
+//! (`bansayo.exercise/v1`) and programs (`bansayo.program/v1`). See docs/architecture/platform/14-workout-model.md.
 //!
 //! Recording is not a workout setting (14 W6): the athlete's consent and `record_defaults` decide.
 use crate::{CoachingLevel, ContentNames, Side};

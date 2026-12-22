@@ -1,7 +1,7 @@
 # bansayo-contracts
 
 Every type that crosses a process boundary or is persisted, with `serde` (JSON) and `ts-rs`
-(TypeScript) derives. The approved specification is `docs/04-contracts.md`.
+(TypeScript) derives. The approved specification is `docs/architecture/platform/04-contracts.md`.
 
 ## Generated output
 

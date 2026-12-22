@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 17 November 2026 |
-| Fulfils | The revisit clause of ADR-005 in [docs/12](../../../12-decisions.md) |
+| Fulfils | The revisit clause of ADR-005 in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [12](../12-data-and-progress.md) |
 
 ## Context

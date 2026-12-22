@@ -137,7 +137,7 @@ Parameters live under `render:` and `quality:` in the token file (`RENDER`, `QUA
   the display rate the GPU idles at low clocks and reads steadily higher (about 2.8 ms at High on
   an RTX 4080, 144 Hz). Uncapped it reads about 0.1 ms, but some runs jump to 7–30 ms while CPU
   time stays at 0.2–0.3 ms.
-- **Real hardware**: [`rendering-hardware-acceptance.md`](rendering-hardware-acceptance.md) is the
+- **Real hardware**: [`rendering-hardware-acceptance.md`](../validation/protocols/rendering-hardware-acceptance.md) is the
   procedure for checking rays, IMU boxes and frame cost on the physical rig.
 
 ## Checks

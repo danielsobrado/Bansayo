@@ -597,7 +597,7 @@ pub struct TechniquePlan {
     pub rest_s: Option<u32>,
 }
 
-/// Runs a `bansayo.workout/v2` workout (docs/14-workout-model.md).
+/// Runs a `bansayo.workout/v2` workout (docs/architecture/platform/14-workout-model.md).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct WorkoutPlan {

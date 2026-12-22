@@ -4,7 +4,7 @@ Status legend used in every document of this set:
 
 | Tag | Meaning |
 |---|---|
-| **Implemented** | Exists in the working tree and is covered by the evidence in [docs/13](../../13-implementation-status.md) |
+| **Implemented** | Exists in the working tree and is covered by the evidence in [docs/13](../platform/13-implementation-status.md) |
 | **Partial** | Exists, but only on simulated inputs or without the part named next to the tag |
 | **Planned** | Specified in `docs/01`–`docs/12` before this task, no code |
 | **Proposed** | Introduced by this architecture set |
@@ -97,7 +97,7 @@ Corrections to the brief's diagram:
    re-runs the solver (existing ADR-005). Training adds a second, derived recording of solved motion
    ([12 §7](12-data-and-progress.md)); it does not replace input recording.
 2. **Calibration is a store read by solver stages**, not a pipeline step every sample passes
-   through (existing [docs/05](../../05-calibration-and-fusion.md)).
+   through (existing [docs/05](../platform/05-calibration-and-fusion.md)).
 3. **"Tracking quality" is not a stage.** Evidence (provenance, confidence, uncertainty, method)
    travels with every value, and a separate observability report says which observables exist.
 4. **Recognition precedes the exercise engine and is separate from fusion.** Fusion ends at the

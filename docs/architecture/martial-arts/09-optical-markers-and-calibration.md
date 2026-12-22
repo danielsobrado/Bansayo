@@ -8,7 +8,7 @@ Status: **Phase A optional AprilTag detection and camera overlays implemented**.
 Wearable carriers, mounting calibration, 3D marker pose estimation, and fusion remain
 **Proposed**. Actual camera calibration uses the existing offline ChArUco procedure;
 this document's AprilTag grid and own-solver path is optional future work.
-See [AprilTag installation and runtime inspection](../../apriltag.md). Numbers derived by
+See [AprilTag installation and runtime inspection](../../guides/apriltag.md). Numbers derived by
 arithmetic are design values to be confirmed by the tests in [16 §3](16-accuracy-and-validation.md).
 
 ## 1. What tags are for — and what they are not
@@ -306,7 +306,7 @@ trackers) are skipped with a statement of what will consequently be unavailable.
 
 ## 9. Invalidation additions
 
-Added to the existing table in `calibration/invalidation.rs` ([docs/05 §5](../../05-calibration-and-fusion.md)).
+Added to the existing table in `calibration/invalidation.rs` ([docs/05 §5](../platform/05-calibration-and-fusion.md)).
 
 | Event | Profiles affected | New state |
 |---|---|---|

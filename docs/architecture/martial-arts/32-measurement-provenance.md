@@ -104,7 +104,7 @@ Stated as rules a test can check.
 | I5 | Re-analysing a **golden session** with pinned content on a new build reproduces its stored measurements within the declared tolerance, or the build declares which of the I2 identifiers it changed | Regression runner ([28](28-dataset-and-regression.md), [ADR-038](adr/ADR-038-golden-sessions.md)) |
 | I6 | A trend, baseline, record or target never spans two comparability classes | Query layer; golden query tests |
 | I7 | No model, learned or otherwise, writes into `measurements` or `scores` except through a metric kind or scoring model with a version | Catalogue boundary ([ADR-030](adr/ADR-030-configuration-and-content.md)) |
-| I8 | A `validated` sigma cites a report that exists in `docs/validation/` | Loader check on the validated table |
+| I8 | A `validated` sigma cites a report that exists in `docs/validation/reports/` | Loader check on the validated table |
 | I9 | Simulated and fixture origins never appear in progress unless requested | Query default |
 
 Future learned components (a recogniser, a pose model, a lifter) are covered by I2 and I7: a new

@@ -28,7 +28,7 @@ table and §1.2 differ, §1.2 is current.
 | Camera intrinsics/extrinsics as profiles | **Partial**: declared by the simulator in memory; the store loads only `mounting` profiles from disk | `calibration/store.rs` |
 | Triangulation (weighted DLT, reprojection gating, skew gating) | **Partial**: simulated cameras only | `pipeline/triangulate.rs` |
 | Skeleton pose | **Partial**: rotations from IMU orientation only; root from triangulated pelvis or floor contact | `pipeline/solve.rs` |
-| Skeleton fit from landmarks, heading alignment, any filter or fusion | **Planned** | [docs/05 §8](../../05-calibration-and-fusion.md) |
+| Skeleton fit from landmarks, heading alignment, any filter or fusion | **Planned** | [docs/05 §8](../platform/05-calibration-and-fusion.md) |
 | Clock offset estimator | **Partial**: implemented and unit-tested, not called by any source | `clock.rs` |
 | Fiducials, depth, ranging, XR input | **Proposed** here | — |
 
@@ -48,7 +48,7 @@ These are defects of fit, found in the code, that every later step depends on.
 
 ### 1.2 Delivered on 17 November 2026 and its place in this design
 
-Source: [docs/13](../../13-implementation-status.md) "Camera and VR vertical slice" and the commit
+Source: [docs/13](../platform/13-implementation-status.md) "Camera and VR vertical slice" and the commit
 messages; the code was not re-read line by line. No physical camera or headset has been connected
 to any of it.
 
@@ -93,7 +93,7 @@ flowchart LR
 | `replay` | As recorded | As recorded | File | **Implemented** | — |
 | `camera` | `camera` | `image`, `landmarks_2d`, `fiducials_2d` | USB (UVC), file, RTSP | Planned | P0 |
 | `slimevr_solarxr` | `imu_tracker` | `orientation`; raw rates only if the feed provides them | WebSocket | Planned | P2 |
-| `esp32_udp` | `imu_tracker`, auxiliary sensors | `orientation`, `angular_velocity`, `acceleration`, `distance`, `contact`, diagnostics | UDP | Planned (draft in [docs/04 §7](../../04-contracts.md)) | P2 |
+| `esp32_udp` | `imu_tracker`, auxiliary sensors | `orientation`, `angular_velocity`, `acceleration`, `distance`, `contact`, diagnostics | UDP | Planned (draft in [docs/04 §7](../platform/04-contracts.md)) | P2 |
 | `client_ingest` | `xr_device` | `pose` | WebSocket from a client | Proposed | P2 |
 | `depth_camera` | `depth_camera` | `landmarks_3d_metric` | Vendor SDK | Extension point | P2 |
 | `range` | `range_sensor`, `contact_sensor` | `distance`, `contact` | Through `esp32_udp` `AUX` | Extension point | P2 |
@@ -161,7 +161,7 @@ flowchart LR
 | Fiducial detection | On the full grey frame at capture resolution, every frame | [09 §3](09-optical-markers-and-calibration.md) |
 | Timestamps | Arrival time on the session clock minus the camera's `time_sync` offset, else minus `latency_ms` from config; `time_quality: estimated` with a `time_sync` profile, else `receive_time` | §4.3 |
 | Preview | Separate HTTP endpoint serving the latest JPEG at ≤ 15 fps, only while a client requests it | Never on the WebSocket |
-| Missing model or GPU | Camera `unavailable` with the path or provider error; fallback provider gives `degraded` (existing rule in [docs/09](../../09-robustness-and-quality.md)) | |
+| Missing model or GPU | Camera `unavailable` with the path or provider error; fallback provider gives `degraded` (existing rule in [docs/09](../platform/09-robustness-and-quality.md)) | |
 
 ### 3.1 Camera requirements (guidance shown in the calibration wizard)
 
@@ -279,7 +279,7 @@ optimisation, no temporal state.
 This removes the present restriction that camera-only setups publish no skeleton pose. With
 `skeleton_fit` enabled, `pose` is produced from cameras alone, each segment labelled by the
 evidence above. `SegmentPose` gains `observed_position_m` (the measured joint centre, the additive
-field already foreseen in [docs/03](../../03-domain-model.md)) and `twist_provenance`.
+field already foreseen in [docs/03](../platform/03-domain-model.md)) and `twist_provenance`.
 
 Body proportions are **not** adapted continuously: changing bone lengths during a session would
 change every FK-derived value. They change only through the body-proportion procedure
@@ -328,12 +328,12 @@ an optical or ranging observation, or from kinematics anchored to one (§7.3).
 | Placement for kicks | Pelvis, both thighs, both shins; feet optional | Minimum for hip and knee observables through occlusion |
 | Placement for punches | Chest, both upper arms, both forearms | |
 | First adapter | SlimeVR Server through SolarXR (existing ADR-008) for orientation | Whether it exposes raw rates is unverified; if not, timing observables need `esp32_udp` |
-| Second adapter | `esp32_udp` with the draft telemetry of [docs/04 §7](../../04-contracts.md), using its `IMU` message with gyroscope and accelerometer and the `SYNC` exchange | Gives `time_quality: synchronized` |
+| Second adapter | `esp32_udp` with the draft telemetry of [docs/04 §7](../platform/04-contracts.md), using its `IMU` message with gyroscope and accelerometer and the `SYNC` exchange | Gives `time_quality: synchronized` |
 
 ### 5.3 Calibration and drift
 
 - **Mounting** by reference pose: Implemented.
-- **Heading alignment**: Planned two-pose procedure ([docs/05 §4](../../05-calibration-and-fusion.md)).
+- **Heading alignment**: Planned two-pose procedure ([docs/05 §4](../platform/05-calibration-and-fusion.md)).
   Until it exists every heading-dependent observable from `imu_mounted` is graded at most B, and
   IMU-only form facing is `not_assessed`.
 - **Heading drift**: bounded by optical correction when cameras or tags see the segment (§7.2);
@@ -554,7 +554,7 @@ stateDiagram-v2
   unavailable --> acquiring: configuration fixed, source restarted
 ```
 
-This is the existing device state machine ([docs/03 §4](../../03-domain-model.md)). What training
+This is the existing device state machine ([docs/03 §4](../platform/03-domain-model.md)). What training
 adds is the propagation above it:
 
 | Failure | Tracking layer | Observables | Training session |

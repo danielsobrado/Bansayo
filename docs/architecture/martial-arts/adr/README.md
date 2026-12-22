@@ -1,6 +1,6 @@
 # Architecture decision records — training platform
 
-ADR-001 – ADR-017 are in [docs/12](../../../12-decisions.md) and remain in force. This folder
+ADR-001 – ADR-017 are in [docs/12](../../platform/12-decisions.md) and remain in force. This folder
 continues the numbering.
 
 A record is **Accepted** only when nothing in it waits for an experiment. **Pending Validation**
@@ -32,6 +32,7 @@ records state their decision criteria; **Proposed** records describe work not ye
 | [039](ADR-039-adaptive-training-rules-and-language-models.md) | Adaptive training by closed rules; language models only explain | Proposed / Experimental |
 | [040](ADR-040-instrumented-equipment-through-sources.md) | Equipment through the source contract; nothing built ahead of a device | Proposed |
 | [041](ADR-041-coaching-exchange-by-bundles.md) | Sharing between people is file bundles; no hosted service | Proposed |
+| [042](ADR-042-android-client.md) | Android client: phone camera, live viewer and admin over LAN mode | Accepted; phone validation pending |
 
 ## The fourteen mandatory technology decisions
 

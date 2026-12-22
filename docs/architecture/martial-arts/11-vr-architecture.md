@@ -3,7 +3,7 @@
 VR is a first-class client of the same training session as the desktop. It renders, guides and
 keeps the athlete safe; it computes no kinematics, metrics, scores or recognition.
 
-Decision record: [ADR-033](adr/ADR-033-vr-runtime.md). Extends [docs/08](../../08-vr-client.md).
+Decision record: [ADR-033](adr/ADR-033-vr-runtime.md). Extends [docs/08](../platform/08-vr-client.md).
 
 ## 1. What exists
 
@@ -12,7 +12,7 @@ enabled, GDScript):
 
 | Script | Does | Status |
 |---|---|---|
-| `engine_client.gd` | Connects to `/api/v1/stream?topics=frame,state`, checks `protocol_version`, reconnects with 0.5–8 s backoff, drops non-increasing `seq`, emits signals | Implemented, **not runtime-validated** (Godot was not installed; see [docs/13](../../13-implementation-status.md)) |
+| `engine_client.gd` | Connects to `/api/v1/stream?topics=frame,state`, checks `protocol_version`, reconnects with 0.5–8 s backoff, drops non-increasing `seq`, emits signals | Implemented, **not runtime-validated** (Godot was not installed; see [docs/13](../platform/13-implementation-status.md)) |
 | `pose_buffer.gd` | Renders 50 ms behind the newest frame; interpolates; never extrapolates; clears after 500 ms | Same |
 | `debug_skeleton.gd` | Capsules from the skeleton definition, styled by provenance | Same |
 | `body_root.gd` | Holds the alignment transform (identity) | Same |

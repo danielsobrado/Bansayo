@@ -18,7 +18,7 @@ Decision record: [ADR-032](adr/ADR-032-desktop-integration.md). No UI is impleme
 | UI primitives: `BodyMap`, `EmptyState`, `OriginBadge`, `Panel`, `ProvenanceTag`, `Reasons`, `Sparkline`, `StatePill` | Reused everywhere a value, state or reason is shown |
 | Workspaces: Overview, Studio, Devices, Cameras, Sessions; `ReferencePoseFlow` | Kept. Studio becomes the technical live-tracking view |
 
-Primitives named in [docs/07](../../07-desktop-ui.md) but absent from the code (`Button`, `Field`,
+Primitives named in [docs/07](../platform/07-desktop-ui.md) but absent from the code (`Button`, `Field`,
 `Select`, `Dialog`, `Drawer`, `Readout`) must be built first; every new screen depends on them.
 
 Rules inherited unchanged: no state library, no router library, no chart library, no

@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Pending Validation** — the client runs on Godot 4.5.1 in desktop mode (commit `21828e3`); it has not run in a headset, and frame and parse budgets are unmeasured |
 | Date | 17 November 2026 |
-| Extends | ADR-010 in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-010 in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [11](../11-vr-architecture.md), [25](../25-mixed-reality-and-avatars.md) |
 
 ## Context

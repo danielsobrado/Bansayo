@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted**; synthetic golden sessions first, real ones when cameras are connected |
 | Date | 17 November 2026 |
-| Extends | ADR-005, ADR-016 in [docs/12](../../../12-decisions.md); [ADR-036](ADR-036-measurement-status-and-immutable-provenance.md) |
+| Extends | ADR-005, ADR-016 in [docs/12](../../platform/12-decisions.md); [ADR-036](ADR-036-measurement-status-and-immutable-provenance.md) |
 | Specified in | [28](../28-dataset-and-regression.md) |
 
 ## Context

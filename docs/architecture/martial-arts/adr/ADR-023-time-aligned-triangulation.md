@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Pending Validation** — decided by experiment V-08 |
 | Date | 17 November 2026 |
-| Would amend | ADR-017 (views combined only within a configured skew) in [docs/12](../../../12-decisions.md) |
+| Would amend | ADR-017 (views combined only within a configured skew) in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [08 §4.3](../08-tracking-and-sensor-fusion.md), [16 §3](../16-accuracy-and-validation.md) |
 
 ## Implementation note (17 November 2026)

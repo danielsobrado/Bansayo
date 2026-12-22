@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 17 November 2026 |
-| Extends | ADR-006, ADR-007 in [docs/12](../../../12-decisions.md) |
+| Extends | ADR-006, ADR-007 in [docs/12](../../platform/12-decisions.md) |
 | Specified in | [10](../10-desktop-architecture.md) |
 
 ## Context

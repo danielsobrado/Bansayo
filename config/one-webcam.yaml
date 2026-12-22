@@ -2,7 +2,7 @@
 # observables only, so counts, phase durations and body-relative heights; nothing in metres,
 # no speeds, no headings. `python scripts/setup.py cameras` writes config/local-cameras.yaml
 # from this file when exactly one camera is attached. Owner steps:
-# docs/validation/PHASE2-OWNER-CHECKLIST.md.
+# docs/validation/protocols/phase2-owner-checklist.md.
 schema_version: 2
 engine:
   publish_rate_hz: 60

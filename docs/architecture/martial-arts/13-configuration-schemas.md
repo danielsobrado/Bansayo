@@ -6,7 +6,7 @@ between what is configured and what is coded.
 Decision record: [ADR-030](adr/ADR-030-configuration-and-content.md). Status: **Proposed**, except
 the existing engine configuration sections, which are **Implemented**.
 
-Type shapes use TypeScript notation, as in [docs/04](../../04-contracts.md); the Rust `serde`
+Type shapes use TypeScript notation, as in [docs/04](../platform/04-contracts.md); the Rust `serde`
 structs in `bansayo-training::content` and `bansayo-engine::config` are the implementation source
 of truth once written. Every struct rejects unknown fields (existing rule).
 

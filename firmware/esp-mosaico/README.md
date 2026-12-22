@@ -67,7 +67,7 @@ For headless operation disable the diagnostic display in menuconfig.
   fields exist in BIMU v1. Optional BMAG v1 auxiliary packets carry compensated
   integer readings from both magnetometers, not AHRS inputs. Each sensor is
   polled at approximately 10 Hz; BMAG is diagnostic-only, using receive time
-  on the backend. See docs/device-inspection.md. Yaw drifts; camera heading correction can be tested later.
+  on the backend. See [device inspection](../../docs/guides/device-inspection.md). Yaw drifts; camera heading correction can be tested later.
 - Sampling uses a periodic RTOS task, with diagnostics at lower rate and
   measured rate reporting; a blocked I2C or UI operation can cause skipped
   intervals. The current firmware is not a hard real-time or FIFO implementation.
@@ -108,7 +108,7 @@ Upstream: https://github.com/esp-mosaico/esp-mosaico-bsp (pinned above).
 
 The firmware sends BIMU v2 (72 bytes): the v1 fields followed by a nonzero 64-bit reference identifier. On startup, local AHRS recalibration or recovery from a long sampling gap, the identifier changes. The engine invalidates old mounting profiles before accepting samples in the new reference. It conservatively requires a new mounting capture after engine restart when the first v2 sample arrives. Legacy BIMU v1 (64 bytes) remains supported, but reboot detection is heuristic and cannot prove reference continuity. Upgrade the backend before flashing the v2 firmware.
 
-For a memory soak, save the serial monitor output after warm-up and run `node scripts/check-mosaico-resources.mjs SERIAL.log LIMITS.json OUTPUT.json` from the repository root. Use the example limits under `docs/validation/` only as initial proposed engineering limits. Resource lines include internal heap and current sampling task's stack high-water mark in bytes, not all BSP task stacks. Record the firmware build and board identity separately.
+For a memory soak, save the serial monitor output after warm-up and run `node scripts/check-mosaico-resources.mjs SERIAL.log LIMITS.json OUTPUT.json` from the repository root. Use the example limits under `docs/validation/examples/` only as initial proposed engineering limits. Resource lines include internal heap and current sampling task's stack high-water mark in bytes, not all BSP task stacks. Record the firmware build and board identity separately.
 
 ## Runtime Wi-Fi setup
 
