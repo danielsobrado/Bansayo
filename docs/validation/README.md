@@ -48,4 +48,5 @@ limits are provisional, not validated targets.
 - Raw data are the takes' session directories (`recording.mcap`, `motion.mcap`), promoted into
   the real golden set with `bansayo-engine promote`; they stay on the validator's machine
   (`<data_dir>/golden/`) and are never committed, because they contain people's movement.
-- Every participant's consent is recorded before the first take (owner checklist, step 4).
+- Every participant's consent is recorded before the first take
+  ([Phase 2 owner checklist](protocols/phase2-owner-checklist.md), step 8).

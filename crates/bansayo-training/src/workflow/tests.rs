@@ -87,7 +87,11 @@ fn full_body_in_20_keeps_the_timed_workout_stations_and_twenty_minutes() {
         exercises: &ex,
     };
     let def = workout("full_body_in_20");
-    assert!(validate_workout(&def, catalog).is_empty(), "{:?}", validate_workout(&def, catalog));
+    assert!(
+        validate_workout(&def, catalog).is_empty(),
+        "{:?}",
+        validate_workout(&def, catalog)
+    );
     let stations = expand(&def, catalog, &|_| true).unwrap();
     let got: Vec<(Option<&str>, u32)> = stations
         .iter()

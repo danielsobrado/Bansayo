@@ -21,9 +21,15 @@ camera landmarks. The **camera path** captures USB cameras (Windows Media Founda
 folders, detects one person per view with YOLOX and RTMPose (COCO-17) on ONNX Runtime, imports
 ChArUco camera calibrations, interpolates free-running cameras to one instant, triangulates, and
 fits the skeleton to the 3D landmarks when no trackers are configured: joint angles then come
-from cameras alone. The camera path is built and tested without hardware (image folders,
-synthetic calibration scenes, simulated geometry); **no physical camera or headset has been
-connected yet**, so nothing here establishes measurement accuracy. Joint definitions remain
+from cameras alone.
+
+**Hardware tested so far:** one USB webcam, for formats, frame rate, manual exposure, stage timings
+and reconnection ([first bring-up](docs/validation/reports/2026-11-18-phase2-camera-bringup.md),
+[owner run 2](docs/validation/reports/2026-11-19-hybrid-owner-run-2.md)), and one ESP-Mosaico IMU
+board on the bench, which boots and reads its IMU; its live telemetry to the phone is
+[not yet confirmed](docs/guides/mosaico-sensor-lab-bring-up.md). Triangulation,
+calibration and fusion have been tested only on simulated or synthetic data, and **no headset has been connected
+yet**. Nothing here establishes measurement accuracy; joint definitions remain
 `validated: false`.
 
 See the [implementation and validation record](docs/architecture/platform/13-implementation-status.md) and
@@ -237,8 +243,9 @@ browser configuration and native-shell checks. Contract tests verify checked-in 
 golden JSON; regenerate intentionally with `BANSAYO_BLESS=1 cargo test -p bansayo-contracts` and
 review the resulting diff.
 
-Physical IMU adapters, camera/IMU fusion beyond the measured root, real IMU heading alignment,
-avatars, exports, technique scoring and the Analysis workspace remain future work. Triangulation is written independently from
+SlimeVR and ESP32 IMU adapters, camera/IMU fusion with optical heading, and technique scoring are
+built but not validated on a full physical rig. Avatars, exports and the Analysis workspace remain
+future work. Triangulation is written independently from
 standard multi-view geometry; no FreeMoCap code is used (it is AGPL-3.0, this project is MIT), so
 there is no FreeMoCap importer. Hardware, OpenXR, long-run performance and measurement accuracy
 require separate validation. Every check listed above passes on Windows 11; a packaged Windows

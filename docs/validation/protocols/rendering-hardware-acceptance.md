@@ -2,7 +2,7 @@
 
 This is a procedure to run on the real rig, not a completed result. The rendering features below
 were checked against the simulator and unit tests only. Sensor accuracy itself is covered by
-[`../sensor-hardware-acceptance.md`](sensor-hardware-acceptance.md); this page checks that the
+[`sensor-hardware-acceptance.md`](sensor-hardware-acceptance.md); this page checks that the
 desktop draws what the engine measures.
 
 Record the commit, the camera models and calibration profiles, the IMU firmware, the desktop GPU

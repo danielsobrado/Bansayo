@@ -1,7 +1,13 @@
 # 14 — Workout model
 
-Status: **Designed.** Phase 1 of the training-runtime roadmap: one workout model shared by the
-editor, the engine and the Android client. Nothing in this document is implemented yet.
+Status: **Implemented**, slices A–F (§9); not yet accepted on hardware. One workout model shared by
+the editor, the engine and the Android client. The training planner's
+[progress record](../../plans/2026-12-08-training-planner/progress.md) lists what was delivered,
+the decisions taken and what is pending.
+
+The text below is the design as decided. "Today" in it means before the work started; §1 describes
+the four shapes that v2 replaced. One known difference: the builder reorders steps with up/down
+buttons, not by dragging (§7).
 
 ## 1. Problem
 

@@ -409,7 +409,8 @@ Bansayo/
     └── validation/             protocols/, reports/ (dated), templates/, examples/
 ```
 
-Directories that do not exist until their milestone arrives: `firmware/`, `models/`. No empty
+The tree shows the PoC layout. Added since: `crates/bansayo-training/`, `apps/android/`, `content/`,
+`design/`, `firmware/`, `golden/`, `models/` and `scripts/`. No empty
 placeholder modules are created for designed-but-unimplemented features.
 
 ### Build
